@@ -1,0 +1,10 @@
+{
+  "name": "com.crazygames.sdk",
+  "displayName": "CrazyGames SDK",
+  "author": { "name": "CrazyGames", "url": "https://docs.crazygames.com/sdk/unity/" },
+  "version": "5.39.0",
+  "unity": "2021.3",
+  "description": "The Unity SDK of CrazyGames (UnityCrazySDK.unitypackage): ads, data, game events, user, store, sitelock.",
+  "keywords": [ "CrazyGames", "SDK", "WebGL" ],
+  "dependencies": {}
+}
