@@ -1,0 +1,37 @@
+# FORK: com.crazygames.sdk 5.39.0
+
+Base: the Unity SDK of CrazyGames 5.39.0 (`CrazySDK.Version`), `https://sdk.crazygames.com/UnityCrazySDK.unitypackage`
+(docs: https://docs.crazygames.com/sdk/intro/, the Unity tabs). The package is a `.unitypackage`, not a UPM package:
+the fork lays its runtime out as one. No license file comes with it.
+
+Taken, under `Runtime/` with their upstream `.meta` files (the guids of the package, so a `CrazyGamesSettings.asset`
+made by the package stays valid): `Assets/CrazySDK/Scripts/{CrazySDK,CrazySettings}.cs`, `Scripts/Modules`,
+`Scripts/SiteLock`, `Scripts/Utils`, and `Assets/Plugins/crazySDK.jslib` as `Runtime/Plugins/crazySDK.jslib`.
+
+Not taken: `Demo` (scenes, uGUI), `WebGLTemplates/CrazyGames` (the jslib loads the SDK script itself; CrazyGames
+ignores the `index.html` of a Unity upload), `Scripts/Editor/Builder` (its own build window; the games build with
+`Internal.WebGlBuild`), `Scripts/Editor/DefineManager` and `CrazyBannerEditor.cs`, `Resources/CrazyBanner.prefab`,
+`Resources/CrazyGamesSettings.asset` (the settings are the game's: the sitelock domains; the game puts its own asset in a
+`Resources` folder, the SDK reads it only by `Resources.Load("CrazyGamesSettings")`), `CHANGELOG.md`.
+
+The vendor code is kept as it is (its own `GameObject` + `AddComponent` modules, `Time.timeScale` during an ad, the
+sitelock in a `RuntimeInitializeOnLoadMethod`): only what does not compile or must not run elsewhere is patched.
+
+## Patches
+
+| File | Why |
+|---|---|
+| `package.json` | the fork is a UPM package (`file:` reference of the game) |
+| `Runtime/CrazyGames.SDK.asmdef` | upstream has no asmdef, the scripts land in `Assembly-CSharp`, which no asmdef can reference. `defineConstraints: ["PLATFORM_CRAZYGAMES \|\| UNITY_EDITOR"]`: the assembly, and with it the sitelock of its `BeforeSceneLoad` hook, is compiled only in the editor and in a CrazyGames player (the `crazygames` build profile of the game); a website or itch player has no `CrazyGames.SDK`. Not auto-referenced |
+| `Runtime/Modules/BannerModule.cs`, `Runtime/Utils/CrazyBanner.cs`, `Runtime/CrazySDK.cs` | banners cut: `CrazyBanner` needs `UnityEngine.UI` (`com.unity.ugui`), which the games that strip uGUI do not have, and no game uses banners. `CrazySDK.Banner` and its module are gone; `RequestBannersSDK` of the jslib stays, unreferenced |
+
+## How to update
+
+1. Download the new `UnityCrazySDK.unitypackage` into an empty temp folder and extract it with `tar -xzf` (each entry is
+   a folder with `pathname`, `asset`, `asset.meta`); run nothing from it.
+2. Read its `CHANGELOG.md`. Replace the taken files above (and their `.meta`) with the new ones, add new runtime files
+   of `Scripts/{Modules,SiteLock,Utils}`; commit as `[Packages] CrazyGames SDK <version> upstream`.
+3. Reapply the patches of the table, one commit each (`git log -- client/packages/com.crazygames.sdk` has them), set
+   `version` in `package.json` and the base here.
+4. Build the game in the editor and its `crazygames` and `web` targets: no compile error, no `CrazyGames.SDK` in the
+   `web` player.
