@@ -29,7 +29,10 @@ the assets and its generated `GlobalPrefabs` / `GlobalAssets`), so the project's
 - `layout` (`Internal.Layout`, `Internal.Layout.Editor`, namespace `Global.UI`): design layouts of `RectTransform`s
   (`DesignContainer`, `DesignGrid`, `DesignItem`) and their inspectors, without uGUI / TMP / inputs, so a game without
   `ui` (sprites only) uses them too.
-- `publish`: platform abstractions (`ISaves`: `Load` once, awaited by `await builder.AddSaves(saves)` in the installer, `IPlatformAuth`, back button, inventory, invites, achievements). The project
+- `publish`: platform abstractions (`ISaves`: `Load` once, awaited by `await builder.AddSaves(saves)` in the installer, `IPlatformAuth`, back button, inventory, invites, achievements; `IPlatformAds`: midgame, rewarded with a `RewardedAdResult`
+  that is `Granted` only for an ad watched to its end, `IsRewardedAvailable`, the observable `IsPlaying`, one ad at a time; `IPlatformMoments`:
+  one-off `PlatformMoment`s by `Report` and the gameplay by `Play(lifetime)`, overlapping plays counted; `NoPlatformAds` / `NoPlatformMoments`
+  elsewhere). The project
   composes its publisher from the platforms; registrations under a runtime `if` around another installer are all
   built by the generator, so a platform choice is made with `#if` or inside one installer.
 - `browser` (`Internal.Browser`): fullscreen, leave confirmation and clipboard of a web page.

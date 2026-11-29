@@ -79,8 +79,9 @@ namespace Internal.EditorTests
         }
 
         // The values of the enum are not sequential: the value is written, not the index. The field is read directly:
-        // under the define of a platform build profile (PLATFORM_TELEGRAM, PLATFORM_STEAM, the active profile of the
-        // editor) PlatformType returns that platform and ignores the field; without one it returns the field.
+        // under the define of a platform build profile (PLATFORM_TELEGRAM, PLATFORM_STEAM, PLATFORM_STRESS,
+        // PLATFORM_CRAZYGAMES, the active profile of the editor) PlatformType returns that platform and ignores the
+        // field; without one it returns the field.
         [Test]
         public void Write_Platform_ReachesTheOptions()
         {
@@ -88,7 +89,7 @@ namespace Internal.EditorTests
 
             var field = typeof(PlatformOptions).GetField("_platform", BindingFlags.NonPublic | BindingFlags.Instance);
             Assert.AreEqual(PlatformType.ItchIO, (PlatformType)field.GetValue(_options.PlatformOptions));
-#if !PLATFORM_TELEGRAM && !PLATFORM_STEAM
+#if !PLATFORM_TELEGRAM && !PLATFORM_STEAM && !PLATFORM_STRESS && !PLATFORM_CRAZYGAMES
             Assert.AreEqual(PlatformType.ItchIO, _options.PlatformOptions.PlatformType);
 #endif
         }

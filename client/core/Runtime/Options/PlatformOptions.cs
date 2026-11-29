@@ -10,9 +10,10 @@ namespace Internal
 
         private static Func<bool> _mobileCheck;
 
-        // A build gets Telegram, Steam or WebStress from the define of its profile (web_telegram, steam_*, web_stress), not from this shared
-        // asset: the builds would overwrite one field. The serialized Telegram or Steam is for the editor only (a
-        // debug run of the platform: the debug API of Telegram, a running Steam client for Steam).
+        // A build gets Telegram, Steam, WebStress or CrazyGames from the define of its profile (web_telegram, steam_*, web_stress,
+        // crazygames), not from this shared asset: the builds would overwrite one field. The serialized Telegram, Steam or
+        // CrazyGames is for the editor only (a debug run of the platform: the debug API of Telegram, a running Steam client
+        // for Steam, the editor mode of the CrazyGames SDK).
         public PlatformType PlatformType
         {
             get
@@ -23,6 +24,8 @@ namespace Internal
                 return PlatformType.Steam;
 #elif PLATFORM_STRESS
                 return PlatformType.WebStress;
+#elif PLATFORM_CRAZYGAMES
+                return PlatformType.CrazyGames;
 #else
                 if (_platform == PlatformType.Telegram && IsEditor == false)
                     throw new InvalidOperationException(
@@ -35,6 +38,10 @@ namespace Internal
                 if (_platform == PlatformType.WebStress && IsEditor == false)
                     throw new InvalidOperationException(
                         "[Platform] PlatformType.WebStress without the PLATFORM_STRESS define: build with the web_stress profile");
+
+                if (_platform == PlatformType.CrazyGames && IsEditor == false)
+                    throw new InvalidOperationException(
+                        "[Platform] PlatformType.CrazyGames without the PLATFORM_CRAZYGAMES define: build with the crazygames profile");
 
                 return _platform;
 #endif

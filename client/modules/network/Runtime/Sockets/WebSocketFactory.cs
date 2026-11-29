@@ -37,6 +37,7 @@ namespace Internal
                 case PlatformType.ItchIO:
                 case PlatformType.Telegram:
                 case PlatformType.WebStress:
+                case PlatformType.CrazyGames:
                     return new JsWebSocket(url, lifetime);
 #if UNITY_EDITOR || !UNITY_WEBGL
                 case PlatformType.IOS:
