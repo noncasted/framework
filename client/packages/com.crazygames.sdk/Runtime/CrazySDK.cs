@@ -17,7 +17,6 @@ namespace CrazyGames
         private static UserModule _userModule;
         private static GameModule _gameModule;
         private static AdModule _adModule;
-        private static BannerModule _bannerModule;
         private static DataModule _dataModule;
         private static AnalyticsModule _analyticsModule;
         private static StoreModule _storeModule;
@@ -49,15 +48,6 @@ namespace CrazyGames
             {
                 EnsureSingletonExists();
                 return _adModule;
-            }
-        }
-
-        public static BannerModule Banner
-        {
-            get
-            {
-                EnsureSingletonExists();
-                return _bannerModule;
             }
         }
 
@@ -227,8 +217,6 @@ namespace CrazyGames
             _gameModule.Init(_sdkSingleton);
             _adModule = singletonObject.AddComponent<AdModule>();
             _adModule.Init(_sdkSingleton);
-            _bannerModule = singletonObject.AddComponent<BannerModule>();
-            _bannerModule.Init(_sdkSingleton);
             _dataModule = singletonObject.AddComponent<DataModule>();
             _dataModule.Init(_sdkSingleton);
             _analyticsModule = singletonObject.AddComponent<AnalyticsModule>();
@@ -359,7 +347,6 @@ namespace CrazyGames
             _userModule = null;
             _gameModule = null;
             _adModule = null;
-            _bannerModule = null;
             _dataModule = null;
             _analyticsModule = null;
             _storeModule = null;
