@@ -41,7 +41,8 @@
 #       "profile": "Assets/Settings/Build Profiles/website.asset",   // relative to client/
 #       "output": "builds/website",                // relative to the root; its name names the stripping backup folder
 #       "deployArgs": ["--target", "web"],         // arguments of the deploy script for this target
-#       "upload": false,                           // optional: build, check and keep in <root>/<output>, never upload
+#       "upload": false,                           // optional: build, check and keep in <root>/<output> (also with
+#                                                  // --no-deploy), never upload; such a target needs no "deployArgs"
 #       "indexContains": ["..."],                  // strings index.html must hold
 #       "indexExcludes": ["..."],                  // strings index.html must not hold
 #       "files": ["TemplateData/..."]              // files the output must hold
@@ -275,7 +276,18 @@ fi
 
 # --- 4. Deploy -------------------------------------------------------------------------------------------------------
 
-if [[ "$NO_DEPLOY" == 1 ]]; then
+UPLOADS=()
+for target in "${TARGETS[@]}"; do
+    if is_kept_target "$target"; then
+        keep_target "$target"
+    else
+        UPLOADS+=("$target")
+    fi
+done
+
+if ((${#UPLOADS[@]} == 0)); then
+    record deploy SKIP 0 "no target to upload"
+elif [[ "$NO_DEPLOY" == 1 ]]; then
     record deploy SKIP 0 "--no-deploy"
 else
     before_upload_script="$(config_value beforeUpload)"
@@ -286,7 +298,7 @@ else
             exit 1
         fi
     fi
-    for target in "${TARGETS[@]}"; do
+    for target in "${UPLOADS[@]}"; do
         if ! deploy_target "$target"; then
             print_summary
             exit 1

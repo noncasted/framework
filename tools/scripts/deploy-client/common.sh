@@ -20,9 +20,15 @@ load_config() {
         for field in profile output; do
             [[ -n "$(target_value "$target" "$field")" ]] || fail_config "$CONFIG: target $target has no \"$field\""
         done
-        [[ "$(jq -r --arg n "$target" '.targets[] | select(.name == $n) | .deployArgs | type' "$CONFIG")" == array ]] \
+        is_kept_target "$target" \
+            || [[ "$(jq -r --arg n "$target" '.targets[] | select(.name == $n) | .deployArgs | type' "$CONFIG")" == array ]] \
             || fail_config "$CONFIG: target $target has no \"deployArgs\" array"
     done
+}
+
+# A target with "upload": false: built, checked and kept in <root>/<output>, never uploaded, no "deployArgs".
+is_kept_target() {
+    [[ "$(jq -r --arg n "$1" '.targets[] | select(.name == $n) | .upload' "$CONFIG")" == false ]]
 }
 
 config_has_target() {

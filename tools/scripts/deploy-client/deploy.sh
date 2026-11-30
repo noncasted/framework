@@ -1,19 +1,19 @@
 # The upload of one target (sourced by deploy-client.sh): the deploy script of the game from the root of the game, then
 # its --list must name the deployed tag as the current release.
 
+# A target with "upload": false: its checked build is kept in <root>/<output> (a portal that takes the files by hand,
+# CrazyGames), with or without --no-deploy: the copies of the builds are removed when the script ends.
+keep_target() {
+    local target="$1" start=$SECONDS kept
+    kept="$ROOT/$(target_value "$target" output)"
+    rm -rf "$kept"
+    mkdir -p "$(dirname "$kept")"
+    cp -a --reflink=auto "$WORK/$target/$(target_value "$target" output)" "$kept"
+    record "keep $target" PASS $((SECONDS - start)) "upload: false, kept in $kept"
+}
+
 deploy_target() {
     local target="$1" script output log list_log start=$SECONDS args tag size
-    # A target with "upload": false is built and checked, then kept in <root>/<output> instead of uploaded (a portal that
-    # takes the files by hand, CrazyGames): the copies of the builds are removed when the script ends.
-    if [[ "$(jq -r --arg n "$target" '.targets[] | select(.name == $n) | .upload' "$CONFIG")" == false ]]; then
-        local kept
-        kept="$ROOT/$(target_value "$target" output)"
-        rm -rf "$kept"
-        mkdir -p "$(dirname "$kept")"
-        cp -a --reflink=auto "$WORK/$target/$(target_value "$target" output)" "$kept"
-        record "deploy $target" SKIP $((SECONDS - start)) "upload: false, kept in $kept"
-        return 0
-    fi
     script="$ROOT/$(config_value deploy)"
     output="$WORK/$target/$(target_value "$target" output)"
     log="$LOG_DIR/deploy-$target.log"
