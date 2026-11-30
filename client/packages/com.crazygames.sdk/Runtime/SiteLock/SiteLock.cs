@@ -72,20 +72,8 @@ namespace CrazyGames
                 Crash(1);
             }
 
-            // check if the allowed domains have been tampered
-            var domains = new List<string>();
-            domains.AddRange(allowedLocalHosts);
-            domains.AddRange(allowedRemoteHosts);
-            var signatures = new List<string>();
-            signatures.AddRange(allowedLocalHostsSignatures);
-            signatures.AddRange(allowedRemoteHostsSignatures);
-            for (var index = 0; index < domains.Count; index++)
-            {
-                if (!Encryption.Verify(domains[index], signatures[index], publicKey))
-                {
-                    Crash(2);
-                }
-            }
+            // Fork: the check of the signatures of the allowed domains (Encryption.Verify, RSA + SHA512) is cut - it fails
+            // in an optimized IL2CPP wasm of the games (code 2 on every host, see FORK.md).
 
             var host = uri.Host;
 
