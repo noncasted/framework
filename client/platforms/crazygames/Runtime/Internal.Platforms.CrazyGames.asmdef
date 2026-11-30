@@ -1,0 +1,22 @@
+{
+    "name": "Internal.Platforms.CrazyGames",
+    "rootNamespace": "",
+    "references": [
+        "GUID:f51ebe6a0ceec4240a699833d6309b23",
+        "GUID:f039cb8c565843dba6da5b3c1ccde7d6",
+        "GUID:d32d853f569e4775b516e10c277ed383",
+        "GUID:3ea5c3f1172040daa713d5ad71728b78",
+        "GUID:1285e02dc23748e996c7f6accba20e8f"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": false,
+    "defineConstraints": [
+        "PLATFORM_CRAZYGAMES || UNITY_EDITOR"
+    ],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

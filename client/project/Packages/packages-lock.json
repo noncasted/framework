@@ -16,6 +16,12 @@
         "com.unity.test-framework": "1.1.31"
       }
     },
+    "com.crazygames.sdk": {
+      "version": "file:../../packages/com.crazygames.sdk",
+      "depth": 0,
+      "source": "local",
+      "dependencies": {}
+    },
     "com.cysharp.memorypack": {
       "version": "file:../../packages/com.cysharp.memorypack",
       "depth": 0,

@@ -8,4 +8,11 @@ build gets `WebTemplate~/audio-session.js` first in the `<head>` of its `index.h
 `navigator.audioSession.type = 'playback'`, so the silent mode of iOS does not mute the sound; `BuiltPageScripts` of the core
 puts such scripts, the startup trace of `telemetry` too), `steam` (`AddSteam(SteamOptions, PlatformOptions)`, the `NoPlatform*` variants of `publish` off Steam: app id, Web API identity
 of the backend auth ticket, the connect key of invites; `#if UNITY_STANDALONE`, needs Steamworks.NET), `telegram`
-(`AddTelegramAPI(PlatformOptions, TelegramEditorOptions)`: the bridge to `window.telegramShell` of the Telegram WebGL template, a debug one in the editor that signs the init data with `TelegramBotToken` of the local backend settings file the game names in `TelegramEditorOptions`; auth and back button are alternatives the game picks).
+(`AddTelegramAPI(PlatformOptions, TelegramEditorOptions)`: the bridge to `window.telegramShell` of the Telegram WebGL template, a debug one in the editor that signs the init data with `TelegramBotToken` of the local backend settings file the game names in `TelegramEditorOptions`; auth and back button are alternatives the game picks), `crazygames`
+(`await AddCrazyGames(PlatformOptions)`: on `PlatformType.CrazyGames` awaits `CrazySDK.Init` of the fork `packages/com.crazygames.sdk` while the scope is built,
+then the saves in its Data module (one JSON key, 1 MB at most, a bigger save throws), `CrazyGamesAds` as `IPlatformAds` (the game stands by `IsPlaying`: the SDK
+pauses `Time.timeScale`, which the updaters do not follow) and `CrazyGamesMoments` as `IPlatformMoments` (plays -> gameplayStart / gameplayStop, `HappyTime` ->
+happytime, `Loaded` sends nothing: the Unity SDK measures the loading up to the first gameplayStart); elsewhere the `NoPlatform*` ads and moments, the saves of
+the other platform are the game's; the SDK calls go through `ICrazyGamesSdk` (a fake in the tests). Both assemblies compile only for `PLATFORM_CRAZYGAMES` and the
+editor, so the call stands under `#if PLATFORM_CRAZYGAMES || UNITY_EDITOR`; the game owns `Resources/CrazyGamesSettings.asset` (without it every call of the SDK
+in the editor throws).

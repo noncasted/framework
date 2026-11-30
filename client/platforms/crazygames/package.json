@@ -1,0 +1,12 @@
+{
+  "name": "com.noncasted.framework.platform.crazygames",
+  "displayName": "Framework Platform CrazyGames",
+  "version": "0.1.0",
+  "unity": "7000.0",
+  "description": "CrazyGames: the init of its Unity SDK, saves in its Data module, its midgame and rewarded ads, the moments of the game (namespace Global.Publisher.CrazyGames).",
+  "dependencies": {
+    "com.noncasted.framework.core": "0.1.0",
+    "com.noncasted.framework.publish": "0.1.0",
+    "com.crazygames.sdk": "5.39.0"
+  }
+}

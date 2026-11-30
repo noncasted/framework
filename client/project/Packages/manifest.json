@@ -1,6 +1,7 @@
 {
   "dependencies": {
     "com.coplaydev.unity-mcp": "file:../../packages/com.coplaydev.unity-mcp",
+    "com.crazygames.sdk": "file:../../packages/com.crazygames.sdk",
     "com.cysharp.memorypack": "file:../../packages/com.cysharp.memorypack",
     "com.cysharp.unitask": "file:../../packages/com.cysharp.unitask",
     "com.rlabrecque.steamworks.net": "https://github.com/rlabrecque/Steamworks.NET.git?path=/com.rlabrecque.steamworks.net#c21a8f0e31c56ae8707130967faf491f7dd7c0d8",
