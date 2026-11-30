@@ -8,6 +8,9 @@ namespace Global.Publisher.CrazyGames
     // which throws outside Play, and its editor ads end by a coroutine, so the tests drive the services with a fake.
     public interface ICrazyGamesSdk
     {
+        // Completes when the SDK has initialised; never, when its script is blocked (CrazyGamesStart waits a timeout).
+        UniTask Init();
+
         AdblockStatus AdblockStatus { get; }
 
         bool HasData(string key);
@@ -41,9 +44,10 @@ namespace Global.Publisher.CrazyGames
         public void GameplayStop() => CrazySDK.Game.GameplayStop();
         public void HappyTime() => CrazySDK.Game.HappyTime();
 
-        // The editor calls back in the call, a WebGL page after crazygames-sdk-v3.js has loaded and answered. Never from
+        // The editor calls back in the call, a WebGL page after crazygames-sdk-v3.js has loaded and answered; a script
+        // blocked by an adblocker or the network calls back never (the jslib has no onerror). Never from
         // RuntimeInitializeOnLoadMethod (the docs of the SDK).
-        public static UniTask Init()
+        public UniTask Init()
         {
             var completion = new UniTaskCompletionSource();
             CrazySDK.Init(() => completion.TrySetResult());

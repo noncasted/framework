@@ -8,6 +8,11 @@ namespace Internal
     {
         [SerializeField] private PlatformType _platform = PlatformType.Website;
 
+        // How long the start waits for the SDK of a platform to initialise (CrazyGames: its script, blocked by an
+        // adblocker or the network, never answers). After it the game starts without the platform: no ads, no moments,
+        // the saves of the website. The init also preloads the saves of the player, so it is not cut short.
+        [SerializeField] [Min(1f)] private float _sdkInitTimeoutSeconds = 8f;
+
         private static Func<bool> _mobileCheck;
 
         // A build gets Telegram, Steam, WebStress or CrazyGames from the define of its profile (web_telegram, steam_*, web_stress,
@@ -47,6 +52,8 @@ namespace Internal
 #endif
             }
         }
+
+        public TimeSpan SdkInitTimeout => TimeSpan.FromSeconds(_sdkInitTimeoutSeconds);
 
         // Unity's own check (it misses iPadOS, which reports itself as a Mac); a platform module with a better check of
         // its own calls SetMobileCheck.

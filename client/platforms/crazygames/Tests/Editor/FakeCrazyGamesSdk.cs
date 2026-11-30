@@ -1,10 +1,11 @@
 using System;
 using System.Collections.Generic;
 using CrazyGames;
+using Cysharp.Threading.Tasks;
 
 namespace Global.Publisher.CrazyGames.Tests
 {
-    // The SDK of a test: the Data module is a dictionary, an ad request waits for the test to start, fail or finish it,
+    // The SDK of a test: the init ends when the test says so (or never), the Data module is a dictionary, an ad request waits for the test to start, fail or finish it,
     // the game calls are written down in their order.
     public class FakeCrazyGamesSdk : ICrazyGamesSdk
     {
@@ -14,6 +15,7 @@ namespace Global.Publisher.CrazyGames.Tests
 
         private readonly Dictionary<string, string> _data = new();
         private readonly List<string> _calls = new();
+        private readonly UniTaskCompletionSource _init = new();
 
         private Action _started;
         private Action<SdkError> _error;
@@ -24,6 +26,8 @@ namespace Global.Publisher.CrazyGames.Tests
         public IReadOnlyList<string> Calls => _calls;
         public CrazyAdType? RequestedType { get; private set; }
         public int Requests { get; private set; }
+
+        public UniTask Init() => _init.Task;
 
         public bool HasData(string key) => _data.ContainsKey(key);
         public string GetData(string key) => _data[key];
@@ -42,6 +46,8 @@ namespace Global.Publisher.CrazyGames.Tests
         public void GameplayStart() => _calls.Add(GameplayStartCall);
         public void GameplayStop() => _calls.Add(GameplayStopCall);
         public void HappyTime() => _calls.Add(HappyTimeCall);
+
+        public void CompleteInit() => _init.TrySetResult();
 
         public void DetectAdblock(AdblockStatus status) => AdblockStatus = status;
 
