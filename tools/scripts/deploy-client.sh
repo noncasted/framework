@@ -41,6 +41,7 @@
 #       "profile": "Assets/Settings/Build Profiles/website.asset",   // relative to client/
 #       "output": "builds/website",                // relative to the root; its name names the stripping backup folder
 #       "deployArgs": ["--target", "web"],         // arguments of the deploy script for this target
+#       "upload": false,                           // optional: build, check and keep in <root>/<output>, never upload
 #       "indexContains": ["..."],                  // strings index.html must hold
 #       "indexExcludes": ["..."],                  // strings index.html must not hold
 #       "files": ["TemplateData/..."]              // files the output must hold

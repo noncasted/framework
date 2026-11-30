@@ -3,6 +3,17 @@
 
 deploy_target() {
     local target="$1" script output log list_log start=$SECONDS args tag size
+    # A target with "upload": false is built and checked, then kept in <root>/<output> instead of uploaded (a portal that
+    # takes the files by hand, CrazyGames): the copies of the builds are removed when the script ends.
+    if [[ "$(jq -r --arg n "$target" '.targets[] | select(.name == $n) | .upload' "$CONFIG")" == false ]]; then
+        local kept
+        kept="$ROOT/$(target_value "$target" output)"
+        rm -rf "$kept"
+        mkdir -p "$(dirname "$kept")"
+        cp -a --reflink=auto "$WORK/$target/$(target_value "$target" output)" "$kept"
+        record "deploy $target" SKIP $((SECONDS - start)) "upload: false, kept in $kept"
+        return 0
+    fi
     script="$ROOT/$(config_value deploy)"
     output="$WORK/$target/$(target_value "$target" output)"
     log="$LOG_DIR/deploy-$target.log"

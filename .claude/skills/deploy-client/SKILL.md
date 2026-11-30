@@ -42,7 +42,8 @@ DEPLOY below is the `deploy` script of the json, ARGS(t) the `deployArgs` of tar
 | `--platforms=<t>&<t>...` (also `,` or `+` between them) | `deploy-client.sh '--platforms=<t>&<t>'`: the same as the targets one by one (quote it, `&` is a shell operator); mixes with positional targets, a target named twice runs once. Each name is a target of the json (`website&telegram&steam` only where the json has those) |
 | `--notest` / `skip-tests` (with any of the above) | `deploy-client.sh [targets] --notest`: no tests |
 | `--no-deploy` (with any of the above) | `deploy-client.sh [targets] --no-deploy`: tests, builds and checks, no upload (a dry run, or a measure of the times) |
-| `--list [t]` | only `DEPLOY ARGS(t) --list` (every target when none is given), then report |
+| a target with `"upload": false` in the json | built, checked and kept in `<root>/<output>` at the deploy stage, never uploaded (a portal that takes the files by hand: CrazyGames) |
+| `--list [t]` | only `DEPLOY ARGS(t) --list` (every target when none is given; a target with `"upload": false` is skipped), then report |
 | `--rollback <t> <tag>` | only `DEPLOY ARGS(t) --rollback <tag>`, then report. The target is required: tags of the targets look alike |
 
 `--notest` only when the user typed it (or `skip-tests`) in this request - never on your own, not even to save time or
