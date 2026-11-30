@@ -148,19 +148,26 @@ namespace CrazyGames
                 return;
             }
 
+#if UNITY_EDITOR
             Debug.Log("CrazyAds: Editor ad simulation, game will resume in 3 seconds");
             var adPreview = new GameObject("CrazyAdPreview").AddComponent<CrazyAdPreview>();
             adPreview.labelText = char.ToUpper(adTypeStr[0]) + adTypeStr.Substring(1) + " ad simulation, the game will resume in 3 seconds";
 
             JSLibCallback_AdStarted();
             StartCoroutine(InvokeRealtimeCoroutine(EndSimulation, 3));
+#else
+            // Not reached in a player (WrapSDKAction simulates only in the editor): the IMGUI preview stays out of the build.
+            JSLibCallback_AdFinished();
+#endif
         }
 
+#if UNITY_EDITOR
         private void EndSimulation()
         {
             DestroyImmediate(GameObject.Find("CrazyAdPreview"));
             JSLibCallback_AdFinished();
         }
+#endif
 
         private void CleanupAd()
         {

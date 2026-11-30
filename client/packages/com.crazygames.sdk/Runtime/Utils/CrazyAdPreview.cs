@@ -1,4 +1,5 @@
-﻿using UnityEngine;
+﻿#if UNITY_EDITOR
+using UnityEngine;
 
 /// <summary>
 /// Renders a placeholder for video ads in editor.
@@ -23,3 +24,4 @@ public class CrazyAdPreview : MonoBehaviour
         GUI.Label(new Rect(0, 0, Screen.width, Screen.height), labelText, guiStyle);
     }
 }
+#endif
