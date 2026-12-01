@@ -211,10 +211,40 @@
     },
     "neon-dodge": {
       "framework": true,
-      "deployed": false,
-      "mode": "services",
+      "server": "ovh",
+      "mode": "monolith",
       "namespace": "neon-dodge",
-      "note": "No Coolify project on either panel."
+      "coolify": {
+        "project": "dtqifgaz03cfzxnmgxhxlslq",
+        "name": "neon-dodge",
+        "environment": "production"
+      },
+      "repository": "noncasted/neon-dodge",
+      "branch": "deploy",
+      "compose": {
+        "services": "backend/Tools/deploy/docker-compose.yaml",
+        "monolith": "backend/Tools/deploy/docker-compose.monolith.yaml"
+      },
+      "resources": [
+        {
+          "uuid": "lpn26pgrxjqblppgd4uxmihw",
+          "type": "application",
+          "role": "backend"
+        },
+        {
+          "uuid": "v7nim7hjtjaameumvtisefdl",
+          "type": "database",
+          "role": "postgres",
+          "name": "postgres"
+        }
+      ],
+      "domains": {
+        "meta": "https://neon-meta.pixel-swarm.xyz",
+        "game": "https://neon-game.pixel-swarm.xyz",
+        "console": "https://neon-console.pixel-swarm.xyz",
+        "client": "https://neon-dodge.pixel-swarm.xyz"
+      },
+      "note": "The client (web) is not on Coolify yet."
     },
     "post-radio": {
       "framework": true,
