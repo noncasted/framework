@@ -8,6 +8,8 @@ namespace Common.Extensions;
 // (localhost, 127.0.0.1, any port) is allowed on top of the list. Outside Development an empty list fails startup;
 // a project without browser clients says so explicitly with NoBrowserOrigins as the whole value.
 // An entry that is not a bare origin (path, query, fragment, user info) fails startup.
+// An entry https://*.example.com allows the subdomains of example.com at any depth (same scheme and port), not
+// example.com itself: hosts that serve every game from its own subdomain (CrazyGames: <slug>.game-files.crazygames.com).
 public sealed class AllowedOrigins
 {
     public AllowedOrigins(IReadOnlyList<string> origins, bool allowLoopback)
@@ -67,20 +69,53 @@ public sealed class AllowedOrigins
             return true;
 
         var normalized = uri.GetLeftPart(UriPartial.Authority);
-        return Origins.Contains(normalized, StringComparer.OrdinalIgnoreCase);
+
+        foreach (var allowed in Origins)
+        {
+            if (string.Equals(allowed, normalized, StringComparison.OrdinalIgnoreCase) == true)
+                return true;
+
+            if (IsWildcardMatch(allowed, normalized) == true)
+                return true;
+        }
+
+        return false;
+    }
+
+    private const string WildcardMarker = "://*.";
+    private const string WildcardProbe = "://wildcard.";
+
+    // allowed: scheme://*.suffix[:port]; origin matches with the same scheme, a host ending in .suffix and the same port.
+    private static bool IsWildcardMatch(string allowed, string origin)
+    {
+        var marker = allowed.IndexOf(WildcardMarker, StringComparison.Ordinal);
+
+        if (marker < 0)
+            return false;
+
+        var scheme = allowed[..marker];
+        var suffix = allowed[(marker + WildcardMarker.Length)..];
+
+        return origin.StartsWith(scheme + "://", StringComparison.OrdinalIgnoreCase) == true
+               && origin.EndsWith("." + suffix, StringComparison.OrdinalIgnoreCase) == true;
     }
 
     private static string Normalize(string origin)
     {
-        if (Uri.TryCreate(origin, UriKind.Absolute, out var uri) == false
+        var isWildcard = origin.Contains(WildcardMarker, StringComparison.Ordinal);
+        var probe = isWildcard == true ? origin.Replace(WildcardMarker, WildcardProbe) : origin;
+
+        if (Uri.TryCreate(probe, UriKind.Absolute, out var uri) == false
+            || (isWildcard == true && uri.Host.Count(c => c == '.') < 2)
             || (uri.Scheme != Uri.UriSchemeHttps && uri.Scheme != Uri.UriSchemeHttp)
             || uri.PathAndQuery != "/"
             || uri.Fragment.Length > 0
             || uri.UserInfo.Length > 0)
         {
-            throw new InvalidOperationException($"{ConfigurationKey}: '{origin}' is not an origin (scheme://host[:port])");
+            throw new InvalidOperationException($"{ConfigurationKey}: '{origin}' is not an origin (scheme://host[:port] or scheme://*.domain[:port])");
         }
 
-        return uri.GetLeftPart(UriPartial.Authority);
+        var normalized = uri.GetLeftPart(UriPartial.Authority);
+        return isWildcard == true ? normalized.Replace(WildcardProbe, WildcardMarker) : normalized;
     }
 }

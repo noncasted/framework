@@ -37,6 +37,36 @@ public class AllowedOriginsTests
     }
 
     [Theory]
+    [InlineData("https://neon-dodge.game-files.crazygames.com", true)]
+    [InlineData("https://A.B.GAME-FILES.crazygames.com", true)]
+    [InlineData("https://www.crazygames.com", true)]
+    [InlineData("https://crazygames.com", false)]
+    [InlineData("https://evilcrazygames.com", false)]
+    [InlineData("https://crazygames.com.evil.io", false)]
+    [InlineData("http://neon-dodge.game-files.crazygames.com", false)]
+    [InlineData("https://x.crazygames.com:8443", false)]
+    [InlineData("https://game.example", true)]
+    public void Production_WildcardEntry_AllowsSubdomainsOnly(string origin, bool allowed)
+    {
+        var origins = Read("Production", "https://game.example, https://*.crazygames.com");
+
+        origins.IsAllowed(origin).Should().Be(allowed);
+    }
+
+    [Theory]
+    [InlineData("https://*.com")]
+    [InlineData("https://*.crazygames.com/game")]
+    [InlineData("https://a.*.crazygames.com")]
+    [InlineData("https://*crazygames.com")]
+    [InlineData("https://*")]
+    public void BadWildcard_FailsStartup(string origin)
+    {
+        var read = () => Read("Production", origin);
+
+        read.Should().Throw<InvalidOperationException>().WithMessage($"*{origin}*");
+    }
+
+    [Theory]
     [InlineData("http://localhost:5000", true)]
     [InlineData("http://127.0.0.1:8080", true)]
     [InlineData("https://localhost", true)]
@@ -164,6 +194,18 @@ public class AllowedOriginsTests
         using var socket = await Connect(host, origin);
 
         socket.State.Should().Be(WebSocketState.Open);
+    }
+
+    [Fact]
+    public async Task WebSocket_WildcardSubdomain_Connects_ApexForbidden()
+    {
+        await using var host = await Start("https://*.crazygames.com");
+
+        using var socket = await Connect(host, "https://neon-dodge.game-files.crazygames.com");
+        socket.State.Should().Be(WebSocketState.Open);
+
+        var apex = () => Connect(host, "https://crazygames.com");
+        (await apex.Should().ThrowAsync<WebSocketException>()).Which.Message.Should().Contain("403");
     }
 
     [Theory]
