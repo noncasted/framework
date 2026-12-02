@@ -83,6 +83,9 @@ namespace Internal
                     if (lifetime.IsTerminated == true)
                         break;
 
+                    if (listener.IsRemoved == true)
+                        continue;
+
                     try
                     {
                         listener.Handler.Invoke(lifetime, value);

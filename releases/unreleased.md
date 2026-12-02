@@ -139,3 +139,24 @@ Do:
 
 Check: the client compiles; on CrazyGames the preview of the portal logs `reportGameCompletedPercentage` at the start and
 `submitScore` after a result.
+
+### Event sources: a subscription whose lifetime ends during a pass is skipped
+
+Who: client and backend, every game (behaviour of `common/Reactive/Events`: `EventSource*`, `ViewableDelegate*`,
+`LifetimedValue<T>` / `ViewableProperty<T>` and everything built on them).
+Why: a handler that ends the lifetime of a later subscription of the same source during the same pass (a run ended
+inside the event that ends it) used to have that later handler still called once, with its lifetime already over
+(neon-dodge: `[SpriteText] ... set while not shown` at the squad result). Now the rest of the pass skips a subscription
+removed during it; a subscription added during a pass is still first called by the next pass, as before.
+
+Search: `git grep -nE 'DuringInvoke|DuringPass|after (its|the) lifetime' -- '*Tests*'` (tests that pinned the old
+call-after-end), then the handlers that terminate a lifetime inside a handler of the same source:
+`git grep -nE '(Advise|View|ViewTrue|AdviseTrue|ViewNotNull)\(.*Terminate\(\)' -- 'client/Assets/*.cs' 'backend/*.cs'`.
+
+Do:
+- A test that counted one more call of a handler whose lifetime ended earlier in the same pass expects no call.
+- Code that relied on that last call (a final value delivered to a subscription its sibling had just ended) takes the
+  value before ending the lifetime, or subscribes on a lifetime that outlives the pass.
+
+Check: the tests of the game pass (pixel-swarm, mines-leader, peace-data-reborn, gamejam-autobattler: no test named after
+the old behaviour by the search above at their HEAD of 2026-12-03).

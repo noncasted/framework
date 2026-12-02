@@ -220,4 +220,21 @@ public class LifetimedValueTests
         lifetimes[0].IsTerminated.Should().BeTrue();
         lifetimes[1].IsTerminated.Should().BeFalse();
     }
+
+    // A listener that ends the lifetime of a later listener during a notification: the later one is not called.
+    [Fact]
+    public void Set_LaterListenerEndedDuringPass_IsSkipped()
+    {
+        var first = new Lifetime();
+        var later = new Lifetime();
+        var value = new LifetimedValue<bool>(false);
+        var received = new List<bool>();
+
+        value.Advise(first, (_, _) => later.Terminate());
+        value.Advise(later, (_, v) => received.Add(v));
+
+        value.Set(true);
+
+        received.Should().BeEmpty();
+    }
 }
