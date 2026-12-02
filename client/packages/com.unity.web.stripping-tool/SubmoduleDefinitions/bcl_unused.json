@@ -2,7 +2,7 @@
   "submodules": [
     {
       "name": "BCL Event Source",
-      "description": "EventSource and the event sources of the BCL: UnityLinker sets System.Diagnostics.Tracing.EventSource.IsSupported to false for IL2CPP, so no event source is ever enabled, but EventSource keeps all its methods (DynamicallyAccessedMembers on the type) once a source is created (ConcurrentDictionary, Task, ArrayPool). Their constructors run and stay. Functions of at least 200 bytes that no measured scene calls; names of Unity 7000.0.0a20, written by client/measurements/tools/unused_definition.py.",
+      "description": "EventSource and the event sources of the BCL: UnityLinker sets System.Diagnostics.Tracing.EventSource.IsSupported to false for IL2CPP, so no event source is ever enabled, but EventSource keeps all its methods (DynamicallyAccessedMembers on the type) once a source is created (ConcurrentDictionary, Task, ArrayPool). Their constructors run and stay. Functions of at least 200 bytes that no measured scene calls; names of Unity 7000.0.0a20 and 7000.0.0a23, written by client/measurements/tools/unused_definition.py.",
       "functions": [
         "ActivityInfo_AddIdToGuid_m38369F2B7E87A8571C4A45C893E93978650FF23D",
         "ActivityTracker_NormalizeActivityName_m4A0973CC409794D3690B58A73E7E0490299685A2",
@@ -119,7 +119,7 @@
     },
     {
       "name": "BCL JavaScript Interop",
-      "description": "JSImport / JSExport of .NET on the browser, kept by the descriptor of CoreLib: Unity calls JavaScript through its .jslib plugins. Functions of at least 200 bytes that no measured scene calls; names of Unity 7000.0.0a20, written by client/measurements/tools/unused_definition.py.",
+      "description": "JSImport / JSExport of .NET on the browser, kept by the descriptor of CoreLib: Unity calls JavaScript through its .jslib plugins. Functions of at least 200 bytes that no measured scene calls; names of Unity 7000.0.0a20 and 7000.0.0a23, written by client/measurements/tools/unused_definition.py.",
       "functions": [
         "HolderAndMarshaler_1_Equals_m8F62D8EA793653B99149B35E8C0944AA3D2A5EF4_fshared",
         "HolderAndMarshaler_1_GetHashCode_mF3F80EE19B76E95BD095A1B3D2C8D98A0BE4AD72_fshared",
@@ -175,7 +175,7 @@
     },
     {
       "name": "BCL Resources",
-      "description": "The lookup of the resource strings of the BCL (ResourceManager, ResourceReader, the resource sets). Only for a build with the feature UseSystemResourceKeys: UnityLinker then sets SR.s_usingResourceKeys to true in its static constructor, so SR.GetResourceString returns the key and never reaches the lookup (whose resources the linker removed). Functions of at least 200 bytes that no measured scene calls; names of Unity 7000.0.0a20, written by client/measurements/tools/unused_definition.py.",
+      "description": "The lookup of the resource strings of the BCL (ResourceManager, ResourceReader, the resource sets). Only for a build with the feature UseSystemResourceKeys: UnityLinker then sets SR.s_usingResourceKeys to true in its static constructor, so SR.GetResourceString returns the key and never reaches the lookup (whose resources the linker removed). Functions of at least 200 bytes that no measured scene calls; names of Unity 7000.0.0a20 and 7000.0.0a23, written by client/measurements/tools/unused_definition.py.",
       "functions": [
         "ManifestBasedResourceGroveler_CaseInsensitiveManifestResourceStreamLookup_m7D61E8145A7EEE24C74CBFAC9C237241B26F4A90",
         "ManifestBasedResourceGroveler_CreateResourceSet_mCCA6CF00E00A6D957A99E40309D4C9BCF557A380",
@@ -214,6 +214,34 @@
         "RuntimeResourceSet_GetObject_m50082285F8F35E5B26C16E0BDA3C848A7389D0BC",
         "SR_InternalGetResourceString_m150F07851C48C80E6B49A66E3B3CC6BE3218A09A",
         "U3CGetEnumeratorU3Ed__5_MoveNext_mA8C21C48C34807BA4AEE1473937AACE145FE709B"
+      ]
+    },
+    {
+      "name": "BCL Time Zone Database",
+      "description": "The reading of the TZif files of the time zone database: the web player has none (no TZ variable, no /etc/localtime, no /usr/share/zoneinfo), so TimeZoneInfo.Local is UTC and FindSystemTimeZoneById throws before any file is parsed. Functions of at least 200 bytes that no measured scene calls; names of Unity 7000.0.0a23, written by client/measurements/tools/unused_definition.py.",
+      "functions": [
+        "TZifHead__ctor_m02E80B12A976BDB6A4F627E8C1BCFD1F8F58A646",
+        "TZifType__ctor_mF3EE8FE9BD63E400000408AAC9299E1AA093B9F4",
+        "TimeZoneInfo_CompareTimeZoneFile_m28170E64D8C1F459F158660A0970E1803CB9CB5A",
+        "TimeZoneInfo_FindTimeZoneIdUsingReadLink_m347CA0CDD4F657D3BAE221EBD023D4A7136C479E",
+        "TimeZoneInfo_FindTimeZoneId_m490F0E85EFB8EAC8F479445BB37A39862F71581B",
+        "TimeZoneInfo_GetTimeZoneFromTzData_mF7CFB811B5813BB08050A558313297F42F34FCF4",
+        "TimeZoneInfo_TZif_CreateAdjustmentRuleForPosixFormat_m01DAF77E20F752A3B72D3343E5D1BFB4ED92D508",
+        "TimeZoneInfo_TZif_CreateTransitionTimeFromPosixRule_m47AD832F8EBE54902D74306786AA516ED50B1030",
+        "TimeZoneInfo_TZif_GenerateAdjustmentRule_mA2192ADAF3D9963F4D21A384FDE4216BDD37C838",
+        "TimeZoneInfo_TZif_GenerateAdjustmentRules_mD54947BBC4698B3C91E268A9E31F25671A774107",
+        "TimeZoneInfo_TZif_ParseJulianDay_m90E92448900323B90694223A676248F7C89205B6",
+        "TimeZoneInfo_TZif_ParseMDateRule_mA9DBC7E1866579A42358D056887C19DC492F834E",
+        "TimeZoneInfo_TZif_ParseOffsetString_m01E09A4440C2122C7763AF96D25402BBA10A9456",
+        "TimeZoneInfo_TZif_ParsePosixDateTime_mF4DE8A7EF68EF796C3CCE96D76BAB1FA04A72D5B",
+        "TimeZoneInfo_TZif_ParsePosixDate_mB55D388F266C2756A696493FB803A874ED451791",
+        "TimeZoneInfo_TZif_ParsePosixFormat_mBF381DB436B795B87BEB4D1E71E027D1576807F7",
+        "TimeZoneInfo_TZif_ParsePosixName_m5792C5E1FEBB1206F7E804BAB2979DA408F1FA8A",
+        "TimeZoneInfo_TZif_ParsePosixOffset_mC405D627B6EC6E723B2857BA4C3F4456CF846694",
+        "TimeZoneInfo_TZif_ParsePosixTime_m30F4713714DD04D1D038BD8F766F8EA9E5B207C8",
+        "TimeZoneInfo_TZif_ParseRaw_m4FB547C37A12B95D49AF2FC10F2951B2B8F5E12C",
+        "TimeZoneInfo_TZif_ToInt64_mDC19FAF9FAC646E777BBD90BAC5F5242330AD57C",
+        "TimeZoneInfo__ctor_m8BD63EF209C24769C0148B110D609E16CE558EBD"
       ]
     }
   ]
