@@ -59,7 +59,7 @@ namespace Global.Publisher.CrazyGames
         }
 
         // The room is the lobby: its code is the room id and the invite param. Each change of isJoinable updates the
-        // room, the end of the lifetime leaves it. The latest show wins: at a hand-over of two lobbies (a presence and a
+        // room with the whole room data (the SDK rejects a joinable room without its invite params), the end of the lifetime leaves it. The latest show wins: at a hand-over of two lobbies (a presence and a
         // room) the ends come in either order, and the end of a show replaced by a newer one neither leaves the room nor
         // updates it.
         public void ShowInLobby(IReadOnlyLifetime lifetime, string lobbyCode, IViewableProperty<bool> isJoinable)
@@ -69,17 +69,12 @@ namespace Global.Publisher.CrazyGames
             var show = new object();
             _shown = show;
 
-            _sdk.UpdateRoom(new UpdateRoomInput
-            {
-                RoomId = lobbyCode,
-                IsJoinable = isJoinable.Value,
-                InviteParams = MakeParams(lobbyCode)
-            });
+            UpdateRoom(lobbyCode, isJoinable.Value);
 
             isJoinable.Advise(lifetime, (_, value) =>
             {
                 if (_shown == show)
-                    _sdk.UpdateRoom(new UpdateRoomInput { IsJoinable = value });
+                    UpdateRoom(lobbyCode, value);
             });
 
             lifetime.Listen(() =>
@@ -102,6 +97,16 @@ namespace Global.Publisher.CrazyGames
         {
             ThrowIfNoCode(lobbyCode);
             return _sdk.InviteLink(MakeParams(lobbyCode));
+        }
+
+        private void UpdateRoom(string lobbyCode, bool isJoinable)
+        {
+            _sdk.UpdateRoom(new UpdateRoomInput
+            {
+                RoomId = lobbyCode,
+                IsJoinable = isJoinable,
+                InviteParams = MakeParams(lobbyCode)
+            });
         }
 
         private void OnJoinRoom(Dictionary<string, string> inviteParams)

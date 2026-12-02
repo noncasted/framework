@@ -4,7 +4,7 @@ using Internal;
 namespace Global.Publisher.CrazyGames
 {
     // The moments of the game told to CrazyGames: the plays as gameplayStart / gameplayStop, the one-off moments by a
-    // table to the calls of its SDK.
+    // table to the calls of its SDK, the completion as reportGameCompletedPercentage.
     public class CrazyGamesMoments : IPlatformMoments
     {
         public CrazyGamesMoments(ICrazyGamesSdk sdk)
@@ -37,6 +37,12 @@ namespace Global.Publisher.CrazyGames
                 default:
                     throw new ArgumentOutOfRangeException(nameof(moment), moment, "[CrazyGamesMoments] Unknown platform moment");
             }
+        }
+
+        public void ReportCompleted(int percentage)
+        {
+            PlatformCompletion.ThrowIfInvalid(percentage);
+            _sdk.ReportGameCompletedPercentage(percentage);
         }
 
         // A play whose lifetime has already ended lasted no time: nothing is sent for it.

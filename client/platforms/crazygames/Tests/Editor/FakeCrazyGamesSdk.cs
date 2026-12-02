@@ -6,13 +6,15 @@ using Cysharp.Threading.Tasks;
 namespace Global.Publisher.CrazyGames.Tests
 {
     // The SDK of a test: the init ends when the test says so (or never), the Data module is a dictionary, an ad request waits for the test to start, fail or finish it,
-    // the game and room calls are written down in their order, the launch params, the joins and the user are set by the test.
+    // the game and room calls are written down in their order, the launch params, the joins and the user are set by the test,
+    // the scores and the auth listeners are kept.
     public class FakeCrazyGamesSdk : ICrazyGamesSdk
     {
         public const string GameplayStartCall = "GameplayStart";
         public const string GameplayStopCall = "GameplayStop";
         public const string HappyTimeCall = "HappyTime";
         public const string LeftRoomCall = "LeftRoom";
+        public const string CompletedCall = "Completed";
         public const string LinkBase = "https://www.crazygames.com/game/fake";
 
         private readonly Dictionary<string, string> _data = new();
@@ -22,6 +24,8 @@ namespace Global.Publisher.CrazyGames.Tests
         private readonly List<Action<Dictionary<string, string>>> _joinRoomListeners = new();
         private readonly List<Dictionary<string, string>> _inviteLinks = new();
         private readonly List<string> _clipboard = new();
+        private readonly List<Action<PortalUser>> _authListeners = new();
+        private readonly List<(string Encrypted, long Score)> _scores = new();
 
         private Action _started;
         private Action<SdkError> _error;
@@ -39,6 +43,8 @@ namespace Global.Publisher.CrazyGames.Tests
         public IReadOnlyList<Action<Dictionary<string, string>>> JoinRoomListeners => _joinRoomListeners;
         public IReadOnlyList<Dictionary<string, string>> InviteLinks => _inviteLinks;
         public IReadOnlyList<string> Clipboard => _clipboard;
+        public IReadOnlyList<Action<PortalUser>> AuthListeners => _authListeners;
+        public IReadOnlyList<(string Encrypted, long Score)> Scores => _scores;
 
         public UniTask Init() => _init.Task;
 
@@ -59,6 +65,17 @@ namespace Global.Publisher.CrazyGames.Tests
         public void GameplayStart() => _calls.Add(GameplayStartCall);
         public void GameplayStop() => _calls.Add(GameplayStopCall);
         public void HappyTime() => _calls.Add(HappyTimeCall);
+        public void ReportGameCompletedPercentage(int percentage) => _calls.Add($"{CompletedCall} {percentage}");
+
+        public void SubmitScore(string encryptedScore, long score) => _scores.Add((encryptedScore, score));
+
+        public void AddAuthListener(Action<PortalUser> listener) => _authListeners.Add(listener);
+
+        public void RemoveAuthListener(Action<PortalUser> listener)
+        {
+            if (_authListeners.Remove(listener) == false)
+                throw new InvalidOperationException("[FakeCrazyGamesSdk] An auth listener that was not added is removed");
+        }
 
         // The link is the base with the params as a query, like the editor answer of the SDK.
         public string InviteLink(Dictionary<string, string> parameters)
@@ -73,7 +90,15 @@ namespace Global.Publisher.CrazyGames.Tests
             return LinkBase + "?" + string.Join("&", query);
         }
 
-        public void UpdateRoom(UpdateRoomInput input) => _roomUpdates.Add(input);
+        // Like the SDK: a joinable room without its invite params is rejected.
+        public void UpdateRoom(UpdateRoomInput input)
+        {
+            if (input.IsJoinable == true && input.InviteParams == null)
+                throw new InvalidOperationException("[FakeCrazyGamesSdk] inviteParams must be provided if isJoinable is true");
+
+            _roomUpdates.Add(input);
+        }
+
         public void LeftRoom() => _calls.Add(LeftRoomCall);
 
         public void AddJoinRoomListener(Action<Dictionary<string, string>> listener) => _joinRoomListeners.Add(listener);
@@ -93,6 +118,15 @@ namespace Global.Publisher.CrazyGames.Tests
         public void StartInstantMultiplayer() => IsInstantMultiplayer = true;
 
         public void LogIn(string username) => Username = username;
+
+        // A login on the platform while the game runs: the user is set, the auth listeners are called.
+        public void LogInWhileRunning(string username)
+        {
+            Username = username;
+
+            foreach (var listener in _authListeners.ToArray())
+                listener(new PortalUser { username = username });
+        }
 
         // A friend joins from the platform while the game runs.
         public void JoinRoom(Dictionary<string, string> inviteParams)
