@@ -1,5 +1,5 @@
 {
-  "description": "aggressive with every size switch at once: the invariant globalization (as aggressive-invariant), the resource keys instead of the exception messages of the BCL (UseSystemResourceKeys), no vectorized branches of the BCL (vector-substitutions.xml: IL2CPP answers false to IsHardwareAccelerated anyway), the IL2CPP code generation Optimize Size, the non-incremental GC, the data of the wasm no code left after the stripping reaches zeroed (tools/dead_data.py) and the stripped wasm optimized once more (--gufa-optimizing -Oz)",
+  "description": "aggressive with every size switch at once: the invariant globalization (as aggressive-invariant), the resource keys instead of the exception messages of the BCL (UseSystemResourceKeys), no vectorized branches of the BCL (vector-substitutions.xml: IL2CPP answers false to IsHardwareAccelerated anyway), the IL2CPP code generation Optimize Size, the non-incremental GC, the data of the wasm no code left after the stripping reaches zeroed (tools/dead_data.py), the stripped wasm optimized once more (--gufa-optimizing -Oz) and the built-in resources no game uses taken out of unity default resources (the primitive meshes, the legacy font, the watermark and Esc-to-exit textures)",
   "parts": [],
   "packages": {
     "com.unity.modules.accessibility": null,
@@ -35,6 +35,15 @@
   "linkerArgs": "--dotnet-runtime-feature=InvariantGlobalization,UseSystemResourceKeys --substitutions=../../stripping/vector-substitutions.xml",
   "dropData": [
     "Il2CppData/Icu/icudt.dat"
+  ],
+  "dropBuiltinResources": [
+    "Mesh:*",
+    "Font:LegacyRuntime",
+    "Material:Font Material",
+    "Texture2D:Font Texture",
+    "Texture2D:UnityWatermark-*",
+    "Texture2D:EscToExit_*",
+    "Texture2D:WarningSign"
   ],
   "zeroDeadData": true,
   "reoptimize": true,

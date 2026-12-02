@@ -37,6 +37,7 @@ import time
 from datetime import datetime, timezone
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import builtin_resources  # noqa: E402
 import dead_data  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -50,6 +51,9 @@ BUILTIN = 'builtin'
 # The package the editor ships with the patches of a fork of the framework ("builtin+framework:<fork folder>"): for an
 # editor whose built-in package has new code under the version the fork was taken from.
 PATCHED_PREFIX = 'builtin+framework:'
+# A fork of the framework with a DLL built from its Source~, embedded in Packages/<name> with the DLL built again for
+# net10.0 ("net10+framework:<fork folder>"): for an editor that compiles scripts against .NET 10 (net10_package).
+NET10_PREFIX = 'net10+framework:'
 OPTIONAL_PREFIX = '?'
 PROFILE = 'Assets/Measurement/Profile/Web.asset'
 
@@ -138,8 +142,8 @@ def assemble_and_build(editor, version, paths, config, strip, flags):
         raise MeasurementError('Unity changed the manifest (packages of a new project?): the build has packages the variant does not list')
     if config.get('linkerArgs'):
         check_linker_args(paths.log, config['linkerArgs'])
-    if config.get('dropData'):
-        drop_data(os.path.join(paths.output, 'Build'), config['dropData'])
+    if config.get('dropData') or config.get('dropBuiltinResources'):
+        drop_data(os.path.join(paths.output, 'Build'), config.get('dropData', []), config.get('dropBuiltinResources', []))
     if config.get('zeroDeadData'):
         try:
             stats = dead_data.zero_build(paths.project)
@@ -175,6 +179,7 @@ def measure(editor, version, variant, skip_build, skip_smoke, trace_missing):
         'overrides': config['applied'],
         'linkerArgs': config.get('linkerArgs'),
         'dropData': config.get('dropData', []),
+        'dropBuiltinResources': config.get('dropBuiltinResources', []),
         'deadData': read_json(os.path.join(project, 'DeadData', 'stats.json')) if config.get('zeroDeadData') else None,
         'files': measure_files(os.path.join(output, 'Build')) + streaming_files(os.path.join(output, 'StreamingAssets')),
         'wasmBeforeStripping': wasm_before_stripping(project),
@@ -245,10 +250,11 @@ def with_overrides(config, version):
     "why": ..., "packages": {...}, "unitypackages": [...], "keep": [...]}]): "unity" is a prefix, "from" the first version
     (by version_key). packages replace entries of the manifest (a fork of one major version does not build in another),
     a unitypackage entry takes the files under "only" from a .unitypackage of a built-in package of the editor, keep
-    removes submodules from the stripping lists (a version that needs them). The applied ones go to
-    the result, so a table row says what it measured."""
+    removes submodules from the stripping lists (a version that needs them). The overrides of
+    template/overrides.json come first and apply to every variant. The applied ones go to the result, so a table row
+    says what it measured."""
     config = dict(config, packages=dict(config['packages']), unitypackages=[], keep=[], applied=[])
-    for override in config.get('overrides', []):
+    for override in read_json(os.path.join(ROOT, 'template', 'overrides.json')) + config.get('overrides', []):
         if applies(override, version):
             config['packages'].update(override.get('packages', {}))
             config['unitypackages'] += override.get('unitypackages', [])
@@ -280,10 +286,16 @@ def assemble(editor, project, config, strip, version):
     manifest = read_json(os.path.join(ROOT, 'template', 'Packages', 'manifest.json'))
     manifest['dependencies'].update(config['packages'])
     packages = os.path.join(project, 'Packages')
-    # null in the packages of a variant takes the package out of the manifest of the template.
-    manifest['dependencies'] = {key: package_reference(editor, key, value, packages) for key, value in sorted(manifest['dependencies'].items())
-                                if value is not None}
     os.makedirs(packages, exist_ok=True)
+    embedded = {key for key, value in manifest['dependencies'].items() if value and value.startswith(NET10_PREFIX)}
+    for name in os.listdir(packages):
+        if os.path.isdir(os.path.join(packages, name)) and name not in embedded:
+            shutil.rmtree(os.path.join(packages, name))
+    # null in the packages of a variant takes the package out of the manifest of the template; an embedded package
+    # (Packages/<name>) needs no entry.
+    references = {key: package_reference(editor, key, value, packages) for key, value in sorted(manifest['dependencies'].items())
+                  if value is not None}
+    manifest['dependencies'] = {key: value for key, value in references.items() if key not in embedded}
     write_json(os.path.join(packages, 'manifest.json'), manifest)
     lock = os.path.join(packages, 'packages-lock.json')
     if os.path.isfile(lock):
@@ -339,9 +351,10 @@ def check_linker_args(log, arguments):
             raise MeasurementError(f'UnityLinker did not get {arguments}: no such command line in {log}')
 
 
-def drop_data(build_dir, names):
+def drop_data(build_dir, names, resources):
     """Takes files out of the UnityWebData1.0 container (.data) after the build, as a post-build step of a game would:
-    the build has no switch for some of them (the ICU data of the BCL is packed even when the BCL never loads it). The
+    the build has no switch for some of them (the ICU data of the BCL is packed even when the BCL never loads it); and
+    objects out of its 'unity default resources' (tools/builtin_resources.py: patterns "<class>:<name glob>"). The
     container is written again and compressed with brotli -q 11. Its default window is 24 bits, Unity's brotli keeps 22:
     the same file is about 1.4% smaller (every step that rewrites a file after the build has that part too)."""
     paths = glob.glob(os.path.join(build_dir, '*.data*'))
@@ -349,6 +362,30 @@ def drop_data(build_dir, names):
         raise MeasurementError(f'drop data: expected one .data.br in {build_dir}, found {paths}')
     path = paths[0]
     content = decompress(path)
+    entries = data_entries(content)
+    missing = set(names) - {name.decode() for name, _ in entries}
+    if missing:
+        raise MeasurementError(f'drop data: no {sorted(missing)} in {path}')
+    kept = []
+    for name, data in entries:
+        if name.decode() in names:
+            continue
+        if resources and name.decode() == builtin_resources.NAME:
+            try:
+                data, dropped = builtin_resources.drop(data, resources)
+            except builtin_resources.ResourcesError as error:
+                raise MeasurementError(f'drop data: {error}')
+            print(f'Dropped {len(dropped)} objects of {builtin_resources.NAME}: {", ".join(dropped)}', flush=True)
+        kept.append((name, data))
+    packed = pack_data(kept)
+    compressed = subprocess.run(['brotli', '-c', '-q', '11'], input=packed, stdout=subprocess.PIPE, check=True).stdout
+    with open(path, 'wb') as file:
+        file.write(compressed)
+    print(f'Dropped {", ".join(names) or "no file"} from {os.path.basename(path)}: {len(content) // 1024} -> {len(packed) // 1024} KiB raw', flush=True)
+
+
+def data_entries(content):
+    """(name, content) of every file of a UnityWebData1.0 container."""
     magic = b'UnityWebData1.0\0'
     if not content.startswith(magic):
         raise MeasurementError('the .data file is not a UnityWebData1.0 container')
@@ -362,21 +399,19 @@ def drop_data(build_dir, names):
         name = content[offset:offset + length]
         offset += length
         entries.append((name, content[start:start + size]))
-    kept = [(name, data) for name, data in entries if name.decode() not in names]
-    missing = set(names) - {name.decode() for name, _ in entries}
-    if missing:
-        raise MeasurementError(f'drop data: no {sorted(missing)} in {path}')
-    header = len(magic) + 4 + sum(12 + len(name) for name, _ in kept)
+    return entries
+
+
+def pack_data(entries):
+    """A UnityWebData1.0 container of (name, content) entries."""
+    magic = b'UnityWebData1.0\0'
+    header = len(magic) + 4 + sum(12 + len(name) for name, _ in entries)
     table, body, start = bytearray(), bytearray(), header
-    for name, data in kept:
+    for name, data in entries:
         table += struct.pack('<III', start, len(data), len(name)) + name
         body += data
         start += len(data)
-    packed = magic + struct.pack('<I', header) + bytes(table) + bytes(body)
-    compressed = subprocess.run(['brotli', '-c', '-q', '11'], input=packed, stdout=subprocess.PIPE, check=True).stdout
-    with open(path, 'wb') as file:
-        file.write(compressed)
-    print(f'Dropped {", ".join(names)} from {os.path.basename(path)}: {len(content) // 1024} -> {len(packed) // 1024} KiB raw', flush=True)
+    return magic + struct.pack('<I', header) + bytes(table) + bytes(body)
 
 
 def reoptimize(editor, build_dir):
@@ -444,6 +479,8 @@ def package_reference(editor, name, value, packages):
         return read_json(os.path.join(builtin_packages(editor), name, 'package.json'))['version']
     if value.startswith(PATCHED_PREFIX):
         return 'file:' + os.path.relpath(patched_builtin(editor, name, value[len(PATCHED_PREFIX):], packages), packages)
+    if value.startswith(NET10_PREFIX):
+        return 'file:' + os.path.relpath(net10_package(name, value[len(NET10_PREFIX):], packages), packages)
     if not value.startswith(FRAMEWORK_PREFIX):
         return value
     target = os.path.join(FRAMEWORK, value[len(FRAMEWORK_PREFIX):])
@@ -488,6 +525,57 @@ def patched_builtin(editor, name, fork, packages):
     with open(stamp_path, 'w') as file:
         file.write(stamp)
     print(f'{name}: the built-in package of the editor with the patches of {fork}', flush=True)
+    return target
+
+
+def net10_package(name, fork, packages):
+    """A fork of the framework whose DLL is built from its Source~ (the trimmed MemoryPack), embedded in
+    Packages/<name> with that DLL built again for net10.0. From 7000.0.0a23 the scripts compile against .NET 10 with
+    NET7_0_OR_GREATER defined, and the MemoryPack generator then writes the static abstract members of
+    IMemoryPackFormatterRegister, which only a net7+ build of MemoryPack.Core has (the fork builds netstandard2.1 for
+    the C# 9 of a10). Embedded, not file:, because a23 gives the compiler only the RoslynAnalyzer DLLs of the packages
+    inside the project: the AnalyzerResolver of AsmDefToCSProjLib matches the full paths of
+    GetAllRoslynAnalyzerPaths, which are Packages/<name>/..., so the generator of a file: package outside the project
+    becomes a removed reference. Copied again only when the fork changes."""
+    source = os.path.join(FRAMEWORK, fork)
+    projects = glob.glob(os.path.join(source, 'Source~', '*.csproj'))
+    if len(projects) != 1:
+        raise MeasurementError(f'{fork}/Source~ has {len(projects)} csproj files, expected one')
+    stamp = hashlib.sha256((git('ls-files', '-s', '--', fork) + git('diff', '--binary', '--', fork)).encode()).hexdigest()
+    target = os.path.join(packages, name)
+    stamp_path = os.path.join(os.path.dirname(packages), 'Net10', name + '.stamp')
+    if os.path.isdir(target) and os.path.isfile(stamp_path) and open(stamp_path).read() == stamp:
+        return target
+
+    work = os.path.join(os.path.dirname(packages), 'Net10', name)
+    shutil.rmtree(work, ignore_errors=True)
+    shutil.copytree(os.path.join(source, 'Source~'), work, ignore=shutil.ignore_patterns('obj', 'bin'))
+    csproj = os.path.join(work, os.path.basename(projects[0]))
+    with open(csproj) as file:
+        content = file.read()
+    assembly = re.search(r'<AssemblyName>([^<]+)</AssemblyName>', content).group(1)
+    content, count = re.subn(r'<TargetFramework>[^<]+</TargetFramework>', '<TargetFramework>net10.0</TargetFramework>', content)
+    if count != 1:
+        raise MeasurementError(f'{csproj}: no single TargetFramework')
+    # The implicit usings of net10.0 lack System.Text, which the sources reach under NET7_0_OR_GREATER (Rune).
+    content = content.replace('</Project>', '  <ItemGroup><Using Include="System.Text" /></ItemGroup>\n</Project>')
+    with open(csproj, 'w') as file:
+        file.write(content)
+    out = os.path.join(work, 'out')
+    built = subprocess.run(['dotnet', 'build', csproj, '-c', 'Release', '-o', out, '-p:ImportDirectoryBuildProps=false',
+                            '-p:ImportDirectoryPackagesProps=false'], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    if built.returncode != 0:
+        raise MeasurementError(f'{fork} for net10.0 does not build:\n{built.stdout[-3000:]}')
+
+    shutil.rmtree(target, ignore_errors=True)
+    shutil.copytree(source, target, ignore=shutil.ignore_patterns('Source~'))
+    dlls = [path for path in glob.glob(os.path.join(target, '**', assembly + '.dll'), recursive=True)]
+    if len(dlls) != 1:
+        raise MeasurementError(f'{fork} has {len(dlls)} copies of {assembly}.dll, expected one')
+    shutil.copyfile(os.path.join(out, assembly + '.dll'), dlls[0])
+    with open(stamp_path, 'w') as file:
+        file.write(stamp)
+    print(f'{name}: {fork} embedded with {assembly}.dll built for net10.0', flush=True)
     return target
 
 
@@ -600,7 +688,8 @@ def measure_files(build_dir):
     for path in sorted(glob.glob(os.path.join(build_dir, '*'))):
         name = os.path.basename(path)
         raw = decompress(path)
-        entry = {'name': name, 'kind': file_kind(name), 'compressed': os.path.getsize(path), 'raw': len(raw)}
+        entry = {'name': name, 'kind': file_kind(name), 'compressed': os.path.getsize(path), 'raw': len(raw),
+                 'gzip': gzip_size(raw)}
         if entry['kind'] == 'wasm':
             entry['sections'] = wasm_sections(raw)
         if entry['kind'] == 'data':
@@ -619,8 +708,13 @@ def streaming_files(folder):
         # AddressablesLink/link.xml is an input of the IL2CPP linker the page never loads.
         if os.path.isfile(path) and os.path.basename(os.path.dirname(path)) != 'AddressablesLink':
             size = os.path.getsize(path)
-            files.append({'name': os.path.relpath(path, folder), 'kind': 'streaming', 'compressed': size, 'raw': size})
+            files.append({'name': os.path.relpath(path, folder), 'kind': 'streaming', 'compressed': size, 'raw': size, 'gzip': size})
     return files
+
+
+def gzip_size(content):
+    """The size served by a CDN that compresses with gzip only (the games on Reddit): gzip -9 of the unpacked file."""
+    return len(subprocess.run(['gzip', '-9', '-c', '-n'], input=content, stdout=subprocess.PIPE, check=True).stdout)
 
 
 def file_kind(name):
@@ -676,21 +770,10 @@ def data_contents(content):
     """The files of the UnityWebData container (.data): the scene and assets (data.unity3d, sharedassets, unity default
     resources), the IL2CPP metadata, the ICU data of the BCL, the resources of the assemblies. brotli is an estimate:
     each file compressed alone with the quality of the build, so the parts do not add up to the file exactly."""
-    magic = b'UnityWebData1.0\0'
-    if not content.startswith(magic):
-        raise MeasurementError('the .data file is not a UnityWebData1.0 container')
-    offset = len(magic)
-    header = struct.unpack_from('<I', content, offset)[0]
-    offset += 4
     contents = []
-    while offset < header:
-        start, size, length = struct.unpack_from('<III', content, offset)
-        offset += 12
-        name = content[offset:offset + length].decode()
-        offset += length
-        compressed = subprocess.run(['brotli', '-c', '-q', '11'], input=content[start:start + size], stdout=subprocess.PIPE,
-                                    check=True).stdout
-        contents.append({'name': name, 'raw': size, 'compressed': len(compressed)})
+    for name, data in data_entries(content):
+        compressed = subprocess.run(['brotli', '-c', '-q', '11'], input=data, stdout=subprocess.PIPE, check=True).stdout
+        contents.append({'name': name.decode(), 'raw': len(data), 'compressed': len(compressed)})
     return contents
 
 

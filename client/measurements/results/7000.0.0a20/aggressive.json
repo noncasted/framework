@@ -2,12 +2,12 @@
   "unity": "7000.0.0a20",
   "variant": "aggressive",
   "description": "base without uGUI, TextMeshPro and the 2D physics: the engine modules nothing uses taken out of the manifest, the text, physics, tilemap, mesh and unused BCL submodules stripped",
-  "measured": "2026-11-19 15:44 UTC",
+  "measured": "2026-12-02 04:21 UTC",
   "build": {
     "unityVersion": "7000.0.0a20",
     "result": "Succeeded",
-    "buildSeconds": 169.6261172,
-    "reportedSize": 16353555,
+    "buildSeconds": 169.7489492,
+    "reportedSize": 14883396,
     "errors": 0,
     "warnings": 0,
     "strippedSubmodules": 129,
@@ -18,32 +18,37 @@
   "overrides": [
     "the .NET 10 BCL of Unity 7000.0.0a16 loads ICU at the start (AppContext setup with icudt.dat): with the submodule ICU stripped the player stops with 'Unable to load required ICU Globalization data'"
   ],
+  "linkerArgs": null,
+  "dropData": [],
+  "deadData": null,
   "files": [
     {
-      "name": "17131b1133f662105a4494e5bb7ddf0a.wasm.br",
+      "name": "25f8b4ba391c5c05e04cf8f8b0559630.wasm.br",
       "kind": "wasm",
-      "compressed": 2963637,
-      "raw": 11006952,
+      "compressed": 2930326,
+      "raw": 10857550,
+      "gzip": 3989839,
       "sections": {
-        "type": 3991,
-        "import": 10333,
-        "function": 51966,
+        "type": 3973,
+        "import": 10273,
+        "function": 51135,
         "table": 9,
         "memory": 7,
         "tag": 3,
         "global": 9,
         "export": 540,
-        "element": 176851,
+        "element": 173163,
         "datacount": 2,
-        "code": 9193924,
-        "data": 1569273
+        "code": 9079631,
+        "data": 1538761
       }
     },
     {
-      "name": "8ed8dec92ebc7535e9034df8a4b7042c.data.br",
+      "name": "3bfd93ccbd8d3919c2ab6bbe176fe552.data.br",
       "kind": "data",
-      "compressed": 1396481,
-      "raw": 4945707,
+      "compressed": 1367789,
+      "raw": 4859330,
+      "gzip": 1713805,
       "contents": [
         {
           "name": "RuntimeInitializeOnLoads.json",
@@ -58,7 +63,7 @@
         {
           "name": "data.unity3d",
           "raw": 261152,
-          "compressed": 193543
+          "compressed": 193261
         },
         {
           "name": "sharedassets0.resource",
@@ -68,7 +73,7 @@
         {
           "name": "boot.config",
           "raw": 114,
-          "compressed": 95
+          "compressed": 92
         },
         {
           "name": "Il2CppData/Icu/icudt.dat",
@@ -77,18 +82,13 @@
         },
         {
           "name": "Il2CppData/Metadata/global-metadata.dat",
-          "raw": 2455224,
-          "compressed": 667063
+          "raw": 2375744,
+          "compressed": 641367
         },
         {
           "name": "Il2CppData/Resources/System.Collections.Concurrent.dll-resources.dat",
           "raw": 5854,
           "compressed": 1797
-        },
-        {
-          "name": "Il2CppData/Resources/System.Collections.dll-resources.dat",
-          "raw": 4704,
-          "compressed": 1695
         },
         {
           "name": "Il2CppData/Resources/System.Linq.dll-resources.dat",
@@ -99,11 +99,6 @@
           "name": "Il2CppData/Resources/System.Memory.dll-resources.dat",
           "raw": 1505,
           "compressed": 753
-        },
-        {
-          "name": "Il2CppData/Resources/System.ObjectModel.dll-resources.dat",
-          "raw": 2055,
-          "compressed": 925
         },
         {
           "name": "Il2CppData/Resources/System.Private.CoreLib.dll-resources.dat",
@@ -128,44 +123,44 @@
       ]
     },
     {
-      "name": "abf5a17549f5cfcd32cc1a2e41624d1c.framework.js.br",
+      "name": "5916b83608ac245ef25a2f44db49ecf6.framework.js.br",
       "kind": "framework",
-      "compressed": 63564,
-      "raw": 320404
+      "compressed": 63490,
+      "raw": 320156,
+      "gzip": 73880
     },
     {
-      "name": "c8d7758930abe305a3dcf5f30cfdb60f.loader.js",
+      "name": "a495a60ed6ee50f3a45e692c8dd5a968.loader.js",
       "kind": "loader",
       "compressed": 28175,
-      "raw": 28175
+      "raw": 28175,
+      "gzip": 9843
     }
   ],
   "wasmBeforeStripping": {
-    "compressed": 4821035,
-    "raw": 20983330
+    "compressed": 4747486,
+    "raw": 20662937
   },
   "managed": {
-    "System.Private.CoreLib.dll": 1832960,
+    "System.Private.CoreLib.dll": 1805824,
     "UnityEngine.CoreModule.dll": 418816,
     "UnityEngine.EntitiesModule.dll": 323584,
     "UnityEngine.ManagedKernelModule.dll": 135168,
     "UniTask.dll": 71680,
-    "MemoryPack.Core.dll": 58368,
-    "System.Linq.dll": 54272,
     "UnityEngine.dll": 51200,
+    "System.Linq.dll": 50176,
     "Unity.Scripting.dll": 44544,
     "System.Runtime.InteropServices.JavaScript.dll": 44032,
+    "MemoryPack.Core.dll": 38400,
     "UnityEngine.BurstModule.dll": 36352,
     "UnityEngine.U2DRuntimeModule.dll": 35840,
-    "System.Collections.Concurrent.dll": 32256,
     "UnityEngine.ScriptingModule.dll": 29184,
     "UnityEngine.AudioModule.dll": 29184,
-    "System.Collections.dll": 27648,
     "Measurement.Runtime.dll": 25600,
+    "System.Collections.Concurrent.dll": 23552,
     "System.Runtime.Serialization.Formatters.dll": 17408,
-    "System.Memory.dll": 16384,
+    "System.Memory.dll": 15872,
     "UnityEngine.MathematicsModule.dll": 15360,
-    "System.ObjectModel.dll": 15360,
     "Framework.Common.dll": 13824,
     "UnityEngine.ContentLoadModule.dll": 13312,
     "UnityEngine.TypeRegistryModule.dll": 12288,
@@ -174,7 +169,7 @@
   "smoke": {
     "status": "ready",
     "line": "[measurement] ready libraries: reactive 165, packet 755 B, text 135 chars, caught expected, task 7; sprites: 64 renderers, 30 frames; audio: 0.50 s clip, playing True",
-    "seconds": 2.3,
+    "seconds": 2.1,
     "errors": [],
     "console": [
       "log:     \"memorysetup-job-temp-allocator-block-size-background=1048576\"\n",
@@ -200,7 +195,7 @@
       "log: OPENGL LOG: Creating OpenGL ES 3.0 graphics device ; Context level  <OpenGL ES 3.0> ; Context handle 0x1\n",
       "log: Input Manager initialize...\n",
       "log: UnloadTime: 0.400000 ms\n",
-      "log: Audio context resumed after 0.080 seconds.",
+      "log: Audio context resumed after 0.071 seconds.",
       "log: [measurement] part libraries\n",
       "log: [measurement] part sprites\n",
       "log: [measurement] part audio\n",
@@ -210,11 +205,11 @@
     ],
     "requests": [
       "/",
-      "/Build/c8d7758930abe305a3dcf5f30cfdb60f.loader.js",
-      "/Build/abf5a17549f5cfcd32cc1a2e41624d1c.framework.js.br",
-      "/Build/17131b1133f662105a4494e5bb7ddf0a.wasm.br",
+      "/Build/a495a60ed6ee50f3a45e692c8dd5a968.loader.js",
+      "/Build/5916b83608ac245ef25a2f44db49ecf6.framework.js.br",
+      "/Build/25f8b4ba391c5c05e04cf8f8b0559630.wasm.br",
       "/favicon.ico",
-      "/Build/8ed8dec92ebc7535e9034df8a4b7042c.data.br"
+      "/Build/3bfd93ccbd8d3919c2ab6bbe176fe552.data.br"
     ],
     "screenshot": "/projects/framework/client/measurements/projects/7000.0.0a20-aggressive/smoke.png"
   }

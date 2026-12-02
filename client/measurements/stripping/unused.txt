@@ -7,7 +7,11 @@
 ? Content Load Backend
 ? Text From Binary Renderer
 ? Content Load Manager
+? Built-in Render Loop
+# Only with the Animation submodules stripped (aggressive.txt): otherwise the animation system binds its curves through them.
+? Animation Bindings
 ? BCL Event Source
 ? BCL JavaScript Interop
+? BCL Time Zone Database
 # Only with UseSystemResourceKeys (linkerArgs of the lean variants): otherwise the BCL looks its messages up.
 ? BCL Resources

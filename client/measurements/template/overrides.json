@@ -1,0 +1,9 @@
+[
+  {
+    "from": "7000.0.0a23",
+    "why": "7000.0.0a23 compiles the scripts against .NET 10 with NET7_0_OR_GREATER, so the MemoryPack generator writes the static abstract code that needs MemoryPack.Core built for net10.0 (the fork builds netstandard2.1 for C# 9), and passes to the compiler only the analyzers of packages inside the project: the MemoryPack fork embedded in Packages with its DLL built for net10.0",
+    "packages": {
+      "com.cysharp.memorypack": "net10+framework:client/packages/com.cysharp.memorypack"
+    }
+  }
+]

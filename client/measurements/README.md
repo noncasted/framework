@@ -9,6 +9,7 @@ client/measurements/tools/measure.py 7000.0.0a16              # every variant of
 client/measurements/tools/measure.py 7000.0.0a16 aggressive   # one variant
 client/measurements/tools/measure.py 7000.0.0a16 --skip-build # measure the last build again
 client/measurements/tools/report.py                           # rebuild RESULTS.md from results/
+client/measurements/tools/gzip_sizes.py 7000.0.0a21-aggressive-lean 7000.0.0a23-aggressive-lean  # gzip of the last builds
 ```
 
 The editor is `/tools/unity/<version>/Editor/Unity` (`UNITY_EDITORS` overrides `/tools/unity`) with WebGL support.
@@ -23,7 +24,7 @@ for the next runs. Needs `brotli`, `node` >= 22 and Chromium (the stand of `tool
 | `template/` | the project every variant starts from: `Assets/Measurement` (the scene content, the editor build) and `Packages/manifest.json` |
 | `template/Assets/Measurement/Profile/Web.asset` | the web build profile of pixel-swarm (`website.asset`): only the name, the page template (`APPLICATION:Minimal`), the defines of Odin and the preloaded assets differ |
 | `parts/<part>/` | content a variant adds over the template (`ui`: a camera canvas with a layout, an image, TextMeshPro and a button; `physics`: 2D bodies; `addressables`: a group of bundles with a prefab and a scene, loaded from StreamingAssets; `assetbundles`: the same as three AssetBundles of the engine, built without type trees as `ContentBuild` builds the bundles of a game) |
-| `variants/<variant>.json` | `parts`, extra `packages` (`framework:<path>` is a folder of this repository), the `strip` lists, the `overrides` of some versions; optional: `profile` (player settings of the web profile: the WebGL entry of a map per platform or a plain value), `linkerArgs` (arguments of UnityLinker, through the diagnostic switch `VMUnityLinkerAdditionalArgs`: the build log must show them), `dropData` (files taken out of the `.data` container after the build, recompressed with `brotli -q 11`), `zeroDeadData` (the data of the wasm no code reaches after the stripping zeroed, `tools/dead_data.py`), `reoptimize` (the stripped wasm optimized once more: `--gufa-optimizing -Oz`). The steps after the build recompress with `brotli -q 11`, whose window (24 bits) is larger than the one of Unity (22): the wasm alone is ~1.4% smaller for that |
+| `variants/<variant>.json` | `parts`, extra `packages` (`framework:<path>` is a folder of this repository), the `strip` lists, the `overrides` of some versions; optional: `profile` (player settings of the web profile: the WebGL entry of a map per platform or a plain value), `linkerArgs` (arguments of UnityLinker, through the diagnostic switch `VMUnityLinkerAdditionalArgs`: the build log must show them), `dropData` (files taken out of the `.data` container after the build, recompressed with `brotli -q 11`), `dropBuiltinResources` (objects taken out of its `unity default resources`, patterns `<class>:<name glob>`, `tools/builtin_resources.py`), `zeroDeadData` (the data of the wasm no code reaches after the stripping zeroed, `tools/dead_data.py`), `reoptimize` (the stripped wasm optimized once more: `--gufa-optimizing -Oz`). The steps after the build recompress with `brotli -q 11`, whose window (24 bits) is larger than the one of Unity (22): the wasm alone is ~1.4% smaller for that |
 | `template/ProjectSettings/` | the project settings of pixel-swarm that change the player (graphics: the built-in shaders off, quality, physics, audio, time, tags, input); the pipeline is set by the build |
 | `stripping/*.txt` | submodule names, one a line; `?` marks a name not every version has (skipped there and listed in the results) |
 | `profiles/<version>/<variant>.json` | the submodules a profiling run called and the candidates for stripping (`--profile`) |
@@ -47,7 +48,7 @@ for the next runs. Needs `brotli`, `node` >= 22 and Chromium (the stand of `tool
 - `aggressive-lean`: every switch that changed the size: `aggressive-invariant` + `UseSystemResourceKeys` (exception
   messages of the BCL are their resource keys) + Optimize Size + the vector substitutions (as `aggressive-novector`) +
   `stripping/unused.txt` (code no measured scene calls: the definitions `engine_unused.json` and `bcl_unused.json` of the
-  stripping tool fork, see below) + `zeroDeadData` + `reoptimize`.
+  stripping tool fork, see below) + `zeroDeadData` + `reoptimize` + `dropBuiltinResources` (see below).
 - `aggressive-lean-assetbundles`: `aggressive-lean` with the part `assetbundles` and its packages, without `unused.txt`
   and the steps after the build: the second scene of the coverage of `unused.txt`.
 - `aggressive-novector`: `aggressive` with the vector types of the BCL not accelerated (ILLink substitutions,
@@ -60,8 +61,17 @@ A variant changes itself for some versions with `overrides` (each has a `why`, w
 `"unity": "6000."` (a prefix) or `"from": "7000.0.0a16"` (that version and later), then `packages` (entries of the
 manifest replaced; `builtin` is the version the editor ships; `builtin+framework:<fork folder>` is the package the editor ships with the
 patches of that fork of the framework, the diff of the fork since its upstream commit without `FORK.md`, copied into
-`projects/<version>-<variant>/Patched/<name>`), `unitypackages` (files under `only` taken from a `.unitypackage` of a built-in package of the
-editor), `keep` (submodules taken out of the stripping lists). Now:
+`projects/<version>-<variant>/Patched/<name>`; `net10+framework:<fork folder>` is a fork with a DLL built from its `Source~`,
+embedded in `Packages/<name>` with that DLL built again for net10.0), `unitypackages` (files under `only` taken from a `.unitypackage` of a built-in package of the
+editor), `keep` (submodules taken out of the stripping lists). The overrides of `template/overrides.json` apply to every
+variant, before its own. Now:
+
+- every variant from 7000.0.0a23: MemoryPack as `net10+framework:`. a23 compiles the scripts with MSBuild against .NET 10
+  with `NET7_0_OR_GREATER`, so the MemoryPack generator writes the static abstract members of
+  `IMemoryPackFormatterRegister`, which only a net7+ build of `MemoryPack.Core` has (the fork is netstandard2.1 for the
+  C# 9 of a10). Embedded, because a23 gives the compiler only the `RoslynAnalyzer` DLLs of the packages inside the
+  project: the generator of a `file:` package outside it becomes a removed reference
+  (`Library/MSBuild/UnityProps/PluginsUpdateHintPaths.targets`) and the player throws "not registered in this provider".
 
 - `base` on Unity 6: the built-in uGUI of the editor (2.6 in 6000.6, 2.7 in 6000.7) instead of the fork of Unity 7000 (which does not build there) and the
   TextMeshPro shaders of its essential resources (`AssetDatabase.ImportPackage` is asynchronous in batchmode).
@@ -115,6 +125,18 @@ of ICU) far from every relocation; then whatever a live symbol points to. The re
 moves). `DeadData/dead.txt` lists the zeroed symbols and, first, every one decided by the literal rule: read it after
 a new Unity version. The variant option `zeroDeadData` runs it after the build.
 
+## Built-in resources
+
+Every player carries `Resources/unity default resources` in its `.data` file, whatever the game uses: 465 KB raw,
+~130 KiB gzip in 7000.0.0a23 (the file of 7000.0.0a21). `tools/builtin_resources.py <build dir>` lists its objects.
+The large ones: the primitive meshes of `GameObject.CreatePrimitive` (154 KB raw), the legacy font `LegacyRuntime` of
+`UI.Text`, `TextMesh` and IMGUI (51 KB), the watermark textures of the trial, educational and development players, the
+Esc-to-exit and warning textures. The games reference only the `Tile` script and the `Soft` texture of the file
+(`{fileID: 13312 | 10001, guid: 0000000000000000e000000000000000}` in their assets), no built-in mesh, no legacy text.
+The variant option `dropBuiltinResources` rewrites the file without the matching objects (its object table and data:
+the types and externals stay); a dropped object reads as missing, `GetBuiltinResource` returns null. A game takes the
+same step only after checking its own references (the grep above) and a run without errors.
+
 ## What the scene runs
 
 Every variant runs `Measurement.MeasurementRun`: the reactive primitives of `common`, UniTask, MemoryPack (the trimmed
@@ -135,6 +157,9 @@ assets on top.
 
 - **Download**: `.wasm` + `.data` + `.framework.js` + `.loader.js` as served (brotli, `webGLCompressionFormat` 0 of
   the profile) and the files of `StreamingAssets` (the catalog and the bundles of Addressables, served as they are). The external symbols file is not loaded by the page and not counted.
+- **gzip** (the `gzip` field of a file in `results/`, from 2026-12-02; `tools/gzip_sizes.py` for older builds): each file
+  unpacked and compressed with `gzip -9`, what a CDN that serves gzip only sends (the games on Reddit). Sizes for
+  the games are compared in gzip.
 - **wasm raw** and the sections (`code`, `data`): the module after decompression. The IL2CPP metadata (types, strings)
   is in the `.data` file, together with the scene and the assets.
 - **wasm before submodule stripping**: the backup the stripping tool keeps in

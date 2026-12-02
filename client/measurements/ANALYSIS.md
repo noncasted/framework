@@ -189,9 +189,94 @@ In gzip the download went from 4,179 to 3,795 (wasm 3,053 to 2,710, data 1,044 t
 - The definitions written from a20 hold: every function of the groups of `engine_unused.json` and `bcl_unused.json`
   is in a21 (one of the 166 of Safe Binary Read is gone), the scene runs (smoke ready).
 
+## 7000.0.0a23 (gzip, 2026-12-02)
+
+KiB of gzip (`tools/gzip_sizes.py`). a20 base and aggressive measured again the same day with the current template (the
+trimmed MemoryPack), a20 lean of 2026-11-22, a21 lean 3,821.9.
+
+| Variant | a20 | a23 | Change | wasm | data |
+|---|---:|---:|---:|---:|---:|
+| base | 7,111.5 | 7,069.4 | -42.1 | +28.4 | -70.5 |
+| aggressive | 5,651.7 | 5,666.7 | +15.0 | +57.5 | -42.4 |
+| aggressive-lean | 3,795.4 | 3,839.7 | +44.3 | +29.0 | +15.5 |
+
+- **a23 compiles the scripts with MSBuild** (`*.gen.csproj` next to every asmdef, the framework folders of `file:`
+  packages too; net10.0, LangVersion latest, `NET7_0_OR_GREATER`). Two consequences for MemoryPack, handled by
+  `template/overrides.json` (README, overrides):
+  - the generator takes `NET7_0_OR_GREATER` as "net7 or later" whatever the LangVersion and writes the static abstract
+    members of `IMemoryPackFormatterRegister`: the netstandard2.1 fork does not compile with them (CS0539), a net10.0
+    build of the same sources does (`net10+framework:`, +5 KB managed, +2 KB of wasm code);
+  - a23 passes to the compiler only the `RoslynAnalyzer` DLLs of packages inside the project: `AnalyzerResolver` of
+    `AsmDefToCSProjLib` matches the full paths of `GetAllRoslynAnalyzerPaths`, which are `Packages/<name>/...`, so the
+    generator of a `file:` package outside the project becomes `<Reference Remove>` and the player throws
+    "not registered in this provider" at the first serialization. Embedded in `Packages/` it is an analyzer again. Every
+    game references the framework by `file:`: its generators (MemoryPack, ContainerGenerator) need the same until Unity
+    fixes it.
+- **The resources of the BCL are gone by default**: the player build program of a23 links with
+  `UseSystemResourceKeys` and copies no `Il2CppData/Resources` unless *Use Embedded Resources* is on
+  (`CopyIl2CppResources => useEmbeddedResources`; a21 copied them always). -42 (aggressive) to -70 (base) KiB of the
+  `.data` file, the IL of CoreLib 210 KB smaller. Exception messages of the BCL become their resource keys
+  (`Arg_NullReferenceException`). lean had it already.
+- **The engine grew again**: the code of lean +68 KB raw from a21 (the boot of a player built as a content directory,
+  `ContentLoad::ContentPlayerBoot` and `ContentLoadManager::RegisterPlayerContentDirectory`, +18 KB; serialization and
+  type trees; CoreLib +7, EntitiesModule +5, CoreModule +4), a new managed `UnityEngine.ScriptingReflectionModule`.
+- **The definitions of `unused.txt` on a23** (coverage of lean and lean-assetbundles): `ContentPlayerBoot` joins
+  Content Load Manager, Platform Audio also takes the templated resamplers (`void PlatformAudio::...`, missed by
+  `^PlatformAudio::`); `unused_definition.py` merges with the names of a20 and drops those a23 calls
+  (`PlatformAudio::StreamFormat::Validate`, `ContentLoadManager::WaitForSceneLoadCompletion`). lean -13.5 KiB.
+- **No new size setting**: the native fields of `PlayerSettings.WebGL` are those of a10; the toolchain is the same as a21
+  (emscripten 4.0.20-git, clang 22, wasm-opt 124); the build program only drops the paths without Wasm 2023. The profile
+  already has `m_CodeOptimization: 6` (`WasmCodeOptimization.DiskSizeMaxLTO`). uGUI 7.0.0 of a23 no longer depends on
+  IMGUI, but the linker removed `IMGUIModule` and `UIElementsModule` from base already on a20.
+- **Feature switches**: UnityLinker sets for IL2CPP `System.Linq.Enumerable.IsSizeOptimized` and turns off EventSource,
+  the debugger, Metrics, COM, UTF-7, custom resource types (`Unity.Linker/LinkerOptions.cs`). Of the rest,
+  `--enable-feature-setting=System.TimeZoneInfo.Invariant` with startup hooks and the metadata updater off gave -2.6 KiB:
+  the TZif code (30 KB raw) stays reachable through other paths. Not taken. `TimeZoneInfo.Local` is UTC on the web anyway,
+  on a10 (Mono BCL) and a23 alike: a Chromium in `Asia/Tokyo` (JS offset -540) gets `DateTime.Now == DateTime.UtcNow`.
+
+### What else lean strips on a23 (2026-12-02)
+
+| aggressive-lean on a23, KiB gzip | total | wasm | data |
+|---|---:|---:|---:|
+| the lists of a20 with the names of a23 (the table above) | 3,839.7 | 2,738.9 | 1,019.2 |
+| + Built-in Render Loop, Animation Bindings, BCL Time Zone Database | 3,790.6 | 2,689.7 | 1,019.2 |
+| + `dropBuiltinResources` | **3,678.6** | 2,689.7 | 907.2 |
+
+- **What is left to strip**: 2,484 KiB of the code of lean (functions of at least 200 B, after the stripping) neither
+  scene calls. A group is a candidate only with a reason that holds for every game; the gain of each was estimated
+  before the build by the stripping of the last build again with the group added (the ids of `StripSimulation`, the
+  passes of the fork, gzip of the wasm), the callers checked in the static call graph (`wasm-opt --print-call-graph` of
+  the debug wasm).
+- **Taken into `unused.txt`** (the definitions of the fork, `unused_definition.py`), -49.1 KiB:
+  - Built-in Render Loop (-36.5 estimated): the forward and deferred loops of the built-in pipeline, its shadow maps,
+    `OnRenderImage`, legacy flares and halos. Reached only from `Camera::Render` with the default perform function and
+    from `ProbeRenderer::Render`; every game sets a URP asset, the measurement its own SRP.
+  - Animation Bindings (-6.4): the curves bound to MonoBehaviour fields, materials, sprites; only for a build that strips
+    the Animation submodules (no game has an Animator or Animation).
+  - BCL Time Zone Database (-4.1): the TZif parsing; the web player has no tz files, so it never runs.
+- **`dropBuiltinResources`**, -112.0 KiB of the `.data` file: `unity default resources` without the primitive meshes, the
+  legacy font and the watermark, Esc-to-exit and warning textures (README, Built-in resources). The games reference
+  none of them; a game takes the step after its own grep and a run without errors.
+- **Not taken**, the estimates for a game that has the reason:
+  - EntitiesModule, the code the empty ECS world of the engine never runs (structural changes, blob assets, its
+    shutdown): -34.7. Every scene calls 153 KB of it (the world is created and updated every frame); the rest runs only
+    for entities, which no game makes, but the coverage of a game is the proof.
+  - The 2D tessellator `UnityEngine.U2D.UTess` (SpriteShape, the shapes of URP 2D lights): -16.1; peace-data-reborn has
+    2D lights.
+  - Skinned meshes (`SkinnedMeshRenderer`, the skinning jobs): -11.7; no game has one today.
+  - AudioMixer: -7.1; the web player supports the volume of mixer groups, so a game with a mixer runs it.
+- **Not candidates**: `GenerateTypeTreeTransfer` (149 KB): AssetBundles without type trees still make the player
+  generate the type trees of the loaded classes (a20 too), so a game calls those of its own classes; the write path of
+  `SerializationBackendV2` (`Instantiate` of a MonoBehaviour); the SRP batcher, `GfxDeviceGLES`, `prcore` (texture
+  conversion per device), the parsing and formatting of the BCL.
+
 ## Next
 
 - The same method as `unused.txt` on a game (pixel-swarm): its own coverage, then the groups that hold for it.
+- The coverage of a game (pixel-swarm) for the EntitiesModule group, and `dropBuiltinResources` on a game.
+- A game on a23: the MemoryPack fork for net10.0 next to the netstandard2.1 one (two DLLs with the define constraints
+  `NET7_0_OR_GREATER` / `!NET7_0_OR_GREATER`; a23 lists the symbol in `PlayerDefineConstraintSymbols.txt`) and its
+  analyzers passed to the compiler (an embedded copy, a `csc.rsp` with `-a:` next to each asmdef, or a fixed Unity).
 - `lean` on `base` and on a game (pixel-swarm), with its own start and scenes checked.
 - A variant with Addressables and the client core of the framework (the container, scopes), which the scene does
   not have, so their cost per version is measured too.

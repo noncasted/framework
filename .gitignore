@@ -11,3 +11,6 @@ __pycache__/
 # Working notes of the sessions (tasks, audit reports) stay local
 docs/tasks/
 docs/audits/
+
+# The project files Unity 7000.0.0a23+ writes next to every asmdef, the framework folders of file: packages too
+*.gen.csproj
