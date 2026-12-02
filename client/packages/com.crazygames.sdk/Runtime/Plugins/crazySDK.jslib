@@ -182,6 +182,13 @@ mergeInto(LibraryManager.library, {
   IsOfflineModeSDK: function () {
     return window.CrazyGames.SDK.game.isOfflineMode;
   },
+  // FORK: the flag of the SDK, the URL param instantJoin of the frame as upstream when the SDK has none.
+  IsInstantMultiplayerSDK: function () {
+    if (window.CrazyGames.SDK.game.isInstantMultiplayer === true) {
+      return true;
+    }
+    return new URLSearchParams(window.location.search).get('instantJoin') === 'true';
+  },
   RequestInviteUrlSDK: function (paramsStr) {
     var params = JSON.parse(window.unityStringify(paramsStr));
     var url = '';

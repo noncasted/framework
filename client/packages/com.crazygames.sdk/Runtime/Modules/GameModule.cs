@@ -30,7 +30,8 @@ namespace CrazyGames
 
         [Obsolete("IsInstantJoin is deprecated, please use IsInstantMultiplayer")]
         public bool IsInstantJoin => Application.isEditor ? false : GetInviteLinkParameter("instantJoin") == "true";
-        public bool IsInstantMultiplayer => Application.isEditor ? false : GetInviteLinkParameter("instantJoin") == "true";
+        // FORK: the flag of the SDK (SDK.game.isInstantMultiplayer), with the URL param instantJoin of the frame as upstream when the SDK has none.
+        public bool IsInstantMultiplayer => _crazySDK.WrapSDKFunc(IsInstantMultiplayerSDK, () => false);
 
         /// <summary>
         /// Returns 'true' if the game was downloaded in the CrazyGames app and is played without an internet connection.
@@ -314,6 +315,9 @@ namespace CrazyGames
         private static extern bool IsOfflineModeSDK();
 
         [DllImport("__Internal")]
+        private static extern bool IsInstantMultiplayerSDK();
+
+        [DllImport("__Internal")]
         private static extern string RequestInviteUrlSDK(string urlParams);
 
         [DllImport("__Internal")]
@@ -364,6 +368,11 @@ namespace CrazyGames
         private void ReportGameCompletedPercentageSDK(int percentage) { }
 
         private bool IsOfflineModeSDK()
+        {
+            return false;
+        }
+
+        private bool IsInstantMultiplayerSDK()
         {
             return false;
         }
