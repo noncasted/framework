@@ -35,6 +35,7 @@ A game stands on a release, not on a random commit, and gets the list of what to
 | [0.18.2](0.18.2.md) | 2026-11-26 | The folder tree of a task: the fixed cells of a gameplay assembly in `GAMEPLAY_ARCHITECTURE.md`, `plan-architecture` asks to approve the tree, `orchestrate --architecture` starts no code before it | No |
 | [0.18.3](0.18.3.md) | 2026-11-26 | `framerate` owns `QualitySettings.vSyncCount` (a limit: vSync off, the rate of the screen: vSync 1); `IUpdater.RunPostUpdate`; mines-leader deploys on the monolith | No |
 | [0.18.4](0.18.4.md) | 2026-11-27 | Content: the link.xml of the bundles keeps the serialized classes of their data (`[SerializeReference]` types were stripped by IL2CPP) | No (rebuild the client) |
+| [0.19.0](0.19.0.md) | 2026-12-02 | The platform CrazyGames (optional: saves, ads, moments, invites by link), `IPlatformAds` / `IPlatformMoments`; invites by kind with joinable lobbies; the presence code of a user, `EntryStatus.Waiting`, a running match by a code; `Cors:AllowedOrigins` wildcards; `"upload": false` of `deploy-client`; the stripping tool on 7000.0.0a23 with three new groups | Yes: `IPlatformInvites.Invite` / `ShowInLobby(…, isJoinable)`, `ILobbyCodes` fakes, the protocol golden files and `ProtocolHash`, `new LobbySessions(…, IRunningMatchFactory, …)` |
 
 ## Versions
 
