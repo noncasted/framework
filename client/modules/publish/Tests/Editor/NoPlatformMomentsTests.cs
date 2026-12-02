@@ -20,6 +20,20 @@ namespace Global.Publisher.Tests
             Assert.Throws<ArgumentOutOfRangeException>(() => new NoPlatformMoments().Report((PlatformMoment)999));
         }
 
+        [TestCase(0)]
+        [TestCase(100)]
+        public void ReportCompleted_InRange_IsAccepted(int percentage)
+        {
+            Assert.DoesNotThrow(() => new NoPlatformMoments().ReportCompleted(percentage));
+        }
+
+        [TestCase(-1)]
+        [TestCase(101)]
+        public void ReportCompleted_OutOfRange_Throws(int percentage)
+        {
+            Assert.Throws<ArgumentOutOfRangeException>(() => new NoPlatformMoments().ReportCompleted(percentage));
+        }
+
         [Test]
         public void Play_OverlappingLifetimes_AreAccepted()
         {

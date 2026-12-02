@@ -15,5 +15,10 @@ namespace Global.Publisher
         public void Play(IReadOnlyLifetime lifetime)
         {
         }
+
+        public void ReportCompleted(int percentage)
+        {
+            PlatformCompletion.ThrowIfInvalid(percentage);
+        }
     }
 }

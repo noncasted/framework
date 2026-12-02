@@ -12,10 +12,13 @@ of the backend auth ticket, the connect key of invites; `#if UNITY_STANDALONE`, 
 (`await AddCrazyGames(PlatformOptions)`: on `PlatformType.CrazyGames` awaits `CrazySDK.Init` of the fork `packages/com.crazygames.sdk` while the scope is built,
 then the saves in its Data module (one JSON key, 1 MB at most, a bigger save throws), `CrazyGamesAds` as `IPlatformAds` (the game stands by `IsPlaying`: the SDK
 pauses `Time.timeScale`, which the updaters do not follow) and `CrazyGamesMoments` as `IPlatformMoments` (plays -> gameplayStart / gameplayStop, `HappyTime` ->
-happytime, `Loaded` sends nothing: the Unity SDK measures the loading up to the first gameplayStart) and `CrazyGamesInvites` as `IPlatformInvites` (`Invite == Link`: the lobby code
+happytime, `Loaded` sends nothing: the Unity SDK measures the loading up to the first gameplayStart, `ReportCompleted` -> reportGameCompletedPercentage),
+`CrazyGamesLeaderboard` as `IPlatformLeaderboard` when `PlatformOptions.CrazyGamesLeaderboardKey` (the Encryption Key of the portal, 32 bytes base64) is set
+(the score encrypted by `CrazyGamesScoreCipher`, AES-CTR of the Unity code of the docs, + its plain value -> submitScore; no key -> `NoPlatformLeaderboard`) and `CrazyGamesInvites` as `IPlatformInvites` (`Invite == Link`: the lobby code
 travels as the invite param `room`; a start by an invite or a join while running -> `JoinRequest`, `ShowInLobby` -> `updateRoom` with the code as the room id and each
 change of `isJoinable`, its end -> `leftRoom`; the latest show wins: the end of a replaced one neither leaves nor updates the room; `IsInstantMultiplayer` from the SDK; the only alternative with `IScopeSetup` of the installer, so the calling scope
-has no other such group, C-DI-6); elsewhere the `NoPlatform*` ads, moments and invites, the saves of
-the other platform are the game's; the SDK calls go through `ICrazyGamesSdk` (a fake in the tests). Both assemblies compile only for `PLATFORM_CRAZYGAMES` and the
+has no other such group, C-DI-6); elsewhere the `NoPlatform*` ads, moments, invites and leaderboard, the saves of
+the other platform are the game's; the SDK calls go through `ICrazyGamesSdk` (a fake in the tests; also the auth listener of a login while the game runs,
+which the game reacts to itself: with the Data module the saves must be read again, neon-dodge reloads the page). Both assemblies compile only for `PLATFORM_CRAZYGAMES` and the
 editor, so the call stands under `#if PLATFORM_CRAZYGAMES || UNITY_EDITOR`; the game owns `Resources/CrazyGamesSettings.asset` (without it every call of the SDK
 in the editor throws).
