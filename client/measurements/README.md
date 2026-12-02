@@ -108,6 +108,9 @@ Below the submodules, by the functions:
 - `tools/strip_simulation.py <version> <variant>` repeats the submodule stripping of the last build outside Unity with
   the names kept (the same code section byte for byte): `StripSimulation/survivors.tsv` lists the functions that
   survive it, with their size.
+- `tools/game_coverage.py <game root> <build dir> <unity project> <out dir> [--end <s>] [--gpu]` does the same for a
+  build of a game (a kept copy of `deploy-client --no-deploy`: the debug wasm of its project): the instrumented copy
+  plays on the headless stand of the game (web-bench, `--autorun`, the meta cut) and writes `<out>/called.txt`.
 - `tools/unused_definition.py <version> <project>...` writes `engine_unused.json` and `bcl_unused.json` of the stripping
   tool fork: groups of code (a pattern of the names, or an assembly and a pattern of the C# signatures of the MethodMap
   of IL2CPP) whose functions of at least 200 bytes no `called.txt` of the given projects lists. A group goes there only

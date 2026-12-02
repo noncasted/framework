@@ -265,6 +265,18 @@ trimmed MemoryPack), a20 lean of 2026-11-22, a21 lean 3,821.9.
     2D lights.
   - Skinned meshes (`SkinnedMeshRenderer`, the skinning jobs): -11.7; no game has one today.
   - AudioMixer: -7.1; the web player supports the volume of mixer groups, so a game with a mixer runs it.
+- **Checked on a game** (pixel-swarm on its 7000.0.0a10, `tools/game_coverage.py`: 410 s of the autorun, the menu and
+  stage 1 to squad level 15, 21,873 functions called): it calls no function of any engine group of `engine_unused.json`,
+  the three new ones included (all 27 of the Built-in Render Loop are in its wasm under the same names), nor the
+  AudioMixer. It does call the type tree of its scripts (`SerializationBackendV2::V2TreeEmitLeafGroup` and 37 more): the
+  scenes here do not, which is why the type tree is no candidate. Its build without the built-in resources played
+  290 s with the same console (the cut meta only), `.data` 2,100 -> 1,989 KiB gzip. The BCL groups and EntitiesModule
+  are not checked: a10 has the Mono BCL and almost no EntitiesModule; that needs a game on a23.
+- **The games strip none of the groups of the fork**: the `SubmodulesToStrip` of pixel-swarm, mines-leader,
+  peace-data-reborn and gamejam-autobattler name no group of `engine_unused.json` / `bcl_unused.json`. For pixel-swarm,
+  estimated on its debug wasm with its own list: the six old groups -98.4 KiB gzip, Built-in Render Loop + Animation
+  Bindings -38.3, Clipper and 2D Rendering Sprite Tiling (not called by its run) -19.6; all -156.6 KiB of the wasm, with
+  the built-in resources about -268 KiB.
 - **Not candidates**: `GenerateTypeTreeTransfer` (149 KB): AssetBundles without type trees still make the player
   generate the type trees of the loaded classes (a20 too), so a game calls those of its own classes; the write path of
   `SerializationBackendV2` (`Instantiate` of a MonoBehaviour); the SRP batcher, `GfxDeviceGLES`, `prcore` (texture
@@ -272,8 +284,8 @@ trimmed MemoryPack), a20 lean of 2026-11-22, a21 lean 3,821.9.
 
 ## Next
 
-- The same method as `unused.txt` on a game (pixel-swarm): its own coverage, then the groups that hold for it.
-- The coverage of a game (pixel-swarm) for the EntitiesModule group, and `dropBuiltinResources` on a game.
+- The groups of the fork and the built-in resources in the games (their `SubmodulesToStrip`, a step after the build).
+- The coverage of a game on a23 for the EntitiesModule group and the BCL groups.
 - A game on a23: the MemoryPack fork for net10.0 next to the netstandard2.1 one (two DLLs with the define constraints
   `NET7_0_OR_GREATER` / `!NET7_0_OR_GREATER`; a23 lists the symbol in `PlayerDefineConstraintSymbols.txt`) and its
   analyzers passed to the compiler (an embedded copy, a `csc.rsp` with `-a:` next to each asmdef, or a fixed Unity).
