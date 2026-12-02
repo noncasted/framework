@@ -31,10 +31,14 @@ public static class HostingExtensions
 
     // A game server: the sessions it hosts, the lobby sessions among them and the handlers of the meta requests. The
     // game registers what builds its sessions: ISessionSearch, IKnownUsersMatches, ILobbyFactory, ILobbyMatches and
-    // ILobbyEntryPolicy (LobbyEntryPolicy.Always when every running match can be entered at any time).
+    // ILobbyEntryPolicy (LobbyEntryPolicy.Always when every running match can be entered at any time); IRunningMatchFactory
+    // when its players publish their running matches by a code (RunningMatchFactory.None otherwise).
     public static IHostApplicationBuilder AddSessionHosting(this IHostApplicationBuilder builder, LobbyOptions lobbies)
     {
         builder.Services.TryAddSingleton(TimeProvider.System);
+
+        // No running match published by a code unless the game registers its factory.
+        builder.Services.TryAddSingleton<IRunningMatchFactory, RunningMatchFactory.None>();
         builder.Services.AddSingleton(lobbies);
 
         builder.Add<SessionsCollection>()

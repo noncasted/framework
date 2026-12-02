@@ -65,6 +65,7 @@ public class HostingTestWorld : ILobbyFactory, ILobbyMatches, IKnownUsersMatches
             Codes,
             Leases,
             EntryPolicy,
+            new RunningMatchFactory.None(),
             Options,
             Discovery,
             NullLogger<LobbySessions>.Instance);

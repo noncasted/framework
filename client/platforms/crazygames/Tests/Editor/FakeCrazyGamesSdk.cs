@@ -6,16 +6,22 @@ using Cysharp.Threading.Tasks;
 namespace Global.Publisher.CrazyGames.Tests
 {
     // The SDK of a test: the init ends when the test says so (or never), the Data module is a dictionary, an ad request waits for the test to start, fail or finish it,
-    // the game calls are written down in their order.
+    // the game and room calls are written down in their order, the launch params, the joins and the user are set by the test.
     public class FakeCrazyGamesSdk : ICrazyGamesSdk
     {
         public const string GameplayStartCall = "GameplayStart";
         public const string GameplayStopCall = "GameplayStop";
         public const string HappyTimeCall = "HappyTime";
+        public const string LeftRoomCall = "LeftRoom";
+        public const string LinkBase = "https://www.crazygames.com/game/fake";
 
         private readonly Dictionary<string, string> _data = new();
         private readonly List<string> _calls = new();
         private readonly UniTaskCompletionSource _init = new();
+        private readonly List<UpdateRoomInput> _roomUpdates = new();
+        private readonly List<Action<Dictionary<string, string>>> _joinRoomListeners = new();
+        private readonly List<Dictionary<string, string>> _inviteLinks = new();
+        private readonly List<string> _clipboard = new();
 
         private Action _started;
         private Action<SdkError> _error;
@@ -26,6 +32,13 @@ namespace Global.Publisher.CrazyGames.Tests
         public IReadOnlyList<string> Calls => _calls;
         public CrazyAdType? RequestedType { get; private set; }
         public int Requests { get; private set; }
+        public Dictionary<string, string> InviteParams { get; private set; }
+        public bool IsInstantMultiplayer { get; private set; }
+        public string Username { get; private set; }
+        public IReadOnlyList<UpdateRoomInput> RoomUpdates => _roomUpdates;
+        public IReadOnlyList<Action<Dictionary<string, string>>> JoinRoomListeners => _joinRoomListeners;
+        public IReadOnlyList<Dictionary<string, string>> InviteLinks => _inviteLinks;
+        public IReadOnlyList<string> Clipboard => _clipboard;
 
         public UniTask Init() => _init.Task;
 
@@ -46,6 +59,47 @@ namespace Global.Publisher.CrazyGames.Tests
         public void GameplayStart() => _calls.Add(GameplayStartCall);
         public void GameplayStop() => _calls.Add(GameplayStopCall);
         public void HappyTime() => _calls.Add(HappyTimeCall);
+
+        // The link is the base with the params as a query, like the editor answer of the SDK.
+        public string InviteLink(Dictionary<string, string> parameters)
+        {
+            _inviteLinks.Add(parameters);
+
+            var query = new List<string>();
+
+            foreach (var (key, value) in parameters)
+                query.Add($"{key}={value}");
+
+            return LinkBase + "?" + string.Join("&", query);
+        }
+
+        public void UpdateRoom(UpdateRoomInput input) => _roomUpdates.Add(input);
+        public void LeftRoom() => _calls.Add(LeftRoomCall);
+
+        public void AddJoinRoomListener(Action<Dictionary<string, string>> listener) => _joinRoomListeners.Add(listener);
+
+        public void RemoveJoinRoomListener(Action<Dictionary<string, string>> listener)
+        {
+            if (_joinRoomListeners.Remove(listener) == false)
+                throw new InvalidOperationException("[FakeCrazyGamesSdk] A join room listener that was not added is removed");
+        }
+
+        public void CopyToClipboard(string text) => _clipboard.Add(text);
+
+        public UniTask<string> GetUsername() => UniTask.FromResult(Username);
+
+        public void StartByInvite(Dictionary<string, string> inviteParams) => InviteParams = inviteParams;
+
+        public void StartInstantMultiplayer() => IsInstantMultiplayer = true;
+
+        public void LogIn(string username) => Username = username;
+
+        // A friend joins from the platform while the game runs.
+        public void JoinRoom(Dictionary<string, string> inviteParams)
+        {
+            foreach (var listener in _joinRoomListeners.ToArray())
+                listener(inviteParams);
+        }
 
         public void CompleteInit() => _init.TrySetResult();
 

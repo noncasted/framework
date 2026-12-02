@@ -37,6 +37,7 @@ public class SessionEndpoints : ICoordinatorSetupCompleted
         await Listen<SessionPayloads.LobbyCreate.Request, SessionPayloads.LobbyCreate.Response>(lifetime, CreateLobby);
         await Listen<SessionPayloads.LobbyJoin.Request, SessionPayloads.LobbyJoin.Response>(lifetime, JoinLobby);
         await Listen<SessionPayloads.MatchJoin.Request, SessionPayloads.MatchJoin.Response>(lifetime, JoinMatch);
+        await Listen<SessionPayloads.RunningCreate.Request, SessionPayloads.RunningCreate.Response>(lifetime, CreateRunning);
     }
 
     private Task Listen<TRequest, TResponse>(IReadOnlyLifetime lifetime, Func<TRequest, Task<TResponse>> handler)
@@ -73,6 +74,17 @@ public class SessionEndpoints : ICoordinatorSetupCompleted
         var created = await _lobbySessions.Create(request.UserId);
 
         return new SessionPayloads.LobbyCreate.Response
+        {
+            SessionId = created.SessionId,
+            Code = created.Code
+        };
+    }
+
+    private async Task<SessionPayloads.RunningCreate.Response> CreateRunning(SessionPayloads.RunningCreate.Request request)
+    {
+        var created = await _lobbySessions.CreateRunning(request.UserId);
+
+        return new SessionPayloads.RunningCreate.Response
         {
             SessionId = created.SessionId,
             Code = created.Code

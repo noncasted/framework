@@ -9,7 +9,17 @@ namespace Cluster.Lobbies;
 public interface ILobbyCodes
 {
     Task<string> Register(Guid serverId, Guid sessionId);
+
+    // A lobby created by creatorId: it takes the presence code of the creator when no lobby holds it (ILobbyRegistry).
+    Task<string> RegisterFor(Guid serverId, Guid sessionId, Guid creatorId);
+
     Task<LobbyRegistryEntry?> Find(string code);
+
+    // The presence of a user outside any lobby (LobbyPresence): held by one connection at a time.
+    Task<string> HoldPresence(Guid ownerId, Guid holderId);
+    Task ReleasePresence(string code, Guid holderId);
+    Task<LobbyPresence?> FindPresence(string code);
+
     Task MarkStarted(string code, Guid sessionId, Guid matchSessionId);
 
     // The code of sessionId (its lobby, started or not) now leads to the lobby returnSessionId on the same server, not
@@ -37,9 +47,29 @@ public class LobbyCodes : ILobbyCodes
         return GetRegistry().Register(serverId, sessionId);
     }
 
+    public Task<string> RegisterFor(Guid serverId, Guid sessionId, Guid creatorId)
+    {
+        return GetRegistry().RegisterFor(serverId, sessionId, creatorId);
+    }
+
     public Task<LobbyRegistryEntry?> Find(string code)
     {
         return GetRegistry().Find(code);
+    }
+
+    public Task<string> HoldPresence(Guid ownerId, Guid holderId)
+    {
+        return GetRegistry().HoldPresence(ownerId, holderId);
+    }
+
+    public Task ReleasePresence(string code, Guid holderId)
+    {
+        return GetRegistry().ReleasePresence(code, holderId);
+    }
+
+    public Task<LobbyPresence?> FindPresence(string code)
+    {
+        return GetRegistry().FindPresence(code);
     }
 
     public Task MarkStarted(string code, Guid sessionId, Guid matchSessionId)

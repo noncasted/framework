@@ -338,6 +338,7 @@ public class LobbySessionsTests
             world.Codes,
             world.Leases,
             world.EntryPolicy,
+            new RunningMatchFactory.None(),
             world.Options,
             world.Discovery,
             NullLogger<LobbySessions>.Instance);

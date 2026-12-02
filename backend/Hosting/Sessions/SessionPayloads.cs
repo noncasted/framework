@@ -60,6 +60,23 @@ public static class SessionPayloads
         }
     }
 
+    public class RunningCreate
+    {
+        [GenerateSerializer]
+        public class Request
+        {
+            [Id(0)] public required Guid UserId { get; init; }
+        }
+
+        // The running match and the code it holds.
+        [GenerateSerializer]
+        public class Response
+        {
+            [Id(0)] public required Guid SessionId { get; init; }
+            [Id(1)] public required string Code { get; init; }
+        }
+    }
+
     public class LobbyJoin
     {
         [GenerateSerializer]

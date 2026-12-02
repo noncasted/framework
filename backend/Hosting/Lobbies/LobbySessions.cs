@@ -33,6 +33,12 @@ public interface ILobbySessions
     // The search: a place in the lobby of the late players of a running public match (no code). Full when the
     // match has no free place, NotFound when it is over.
     LobbyJoined JoinLate(Guid matchSessionId, Guid userId);
+
+    // A running match of the user alone (IRunningMatchFactory), published under a code as a lobby that has started it:
+    // the creator's presence code when it has one (ILobbyCodes.RegisterFor). The others get to it by JoinMatch of the
+    // code (ILobbyEntryPolicy decides). The code stays with the match until it is closed, then goes on as after any
+    // match of a lobby (ILobbyCodeAfterMatch).
+    Task<LobbyCreated> CreateRunning(Guid userId);
 }
 
 // The composer of the lobby sessions: a lobby is created and entered here, the late players of a running match go to
@@ -45,11 +51,13 @@ public class LobbySessions : ILobbySessions
         ILobbyCodes codes,
         ILobbyCodeLeases codeLeases,
         ILobbyEntryPolicy entryPolicy,
+        IRunningMatchFactory runningFactory,
         LobbyOptions options,
         IServiceDiscovery serviceDiscovery,
         ILogger<LobbySessions> logger)
     {
         _factory = factory;
+        _runningFactory = runningFactory;
         _collection = collection;
         _codes = codes;
         _codeLeases = codeLeases;
@@ -64,6 +72,7 @@ public class LobbySessions : ILobbySessions
     }
 
     private readonly ILobbyFactory _factory;
+    private readonly IRunningMatchFactory _runningFactory;
     private readonly ISessionsCollection _collection;
     private readonly ILobbyCodes _codes;
     private readonly ILobbyCodeLeases _codeLeases;
@@ -75,10 +84,63 @@ public class LobbySessions : ILobbySessions
 
     public async Task<LobbyCreated> Create(Guid userId)
     {
-        // The code is registered before the session exists: the session is built with its code. A join that
-        // resolves the code in between finds no session and is answered NotFound.
+        var (session, code) = await CreateLobby(userId);
+
+        _logger.LogInformation("{UserId} [Lobby] Lobby session {SessionID} created with code {Code}",
+            userId,
+            session.Id,
+            code);
+
+        return new LobbyCreated
+        {
+            SessionId = session.Id,
+            Code = code
+        };
+    }
+
+    public async Task<LobbyCreated> CreateRunning(Guid userId)
+    {
+        var (lobby, code) = await CreateLobby(userId);
+        ISession match;
+
+        try
+        {
+            match = _runningFactory.Create(lobby.Id, userId);
+
+            if (match.Type != SessionType.Match)
+                throw new InvalidOperationException($"The running match factory built {match.Type} session {match.Id}");
+
+            // The lobby is new and alive (its close is what the leases order against): the code passes before anybody
+            // but its creator can hold a place in it.
+            _codeLeases.PassToMatch(lobby.Id, match, userId, [userId], isClosedOnly: true);
+        }
+        finally
+        {
+            // The lobby only carried the code to the match: left with nobody, it is closed at once (a lobby that has
+            // not passed its code releases it).
+            lobby.CancelReservation(userId);
+        }
+
+        _logger.LogInformation("{UserId} [Lobby] Running match {SessionID} published with code {Code}",
+            userId,
+            match.Id,
+            code);
+
+        return new LobbyCreated
+        {
+            SessionId = match.Id,
+            Code = code
+        };
+    }
+
+    // The lobby with a place reserved for the creator and the code it holds. The code is registered before the session
+    // exists: the session is built with its code. A join that resolves the code in between finds no session and is
+    // answered NotFound. A creator with a presence code (ILobbyCodes.HoldPresence) gets that code: the invites it has
+    // sent lead to the new room.
+    private async Task<(ISession Session, string Code)> CreateLobby(Guid userId)
+    {
         var sessionId = Guid.NewGuid();
-        var code = await _codes.Register(_serviceDiscovery.Self.Id, sessionId);
+        var code = await _codes.RegisterFor(_serviceDiscovery.Self.Id, sessionId, userId);
 
         ISession session;
 
@@ -111,16 +173,7 @@ public class LobbySessions : ILobbySessions
 
         _reservations.OnReserved(session, userId);
 
-        _logger.LogInformation("{UserId} [Lobby] Lobby session {SessionID} created with code {Code}",
-            userId,
-            sessionId,
-            code);
-
-        return new LobbyCreated
-        {
-            SessionId = sessionId,
-            Code = code
-        };
+        return (session, code);
     }
 
     public LobbyJoined Join(Guid lobbySessionId, Guid matchSessionId, string code, Guid userId)

@@ -24,7 +24,9 @@ public interface ILobbyCodeLeases
 
     // Called from the queue of the lobby session, while the lobby is alive. leaderId and userIds: the leader and the
     // users of the lobby at the start (ILobbyMatches.Create gets them) - the lobby the code returns to needs them.
-    void PassToMatch(Guid lobbySessionId, ISession match, Guid leaderId, IReadOnlyList<Guid> userIds);
+    // isClosedOnly: what follows the match (ILobbyCodeAfterMatch) hears only of its close, not of its first leave - a
+    // running match published by its owner (ILobbySessions.CreateRunning) keeps the code while a late player leaves it.
+    void PassToMatch(Guid lobbySessionId, ISession match, Guid leaderId, IReadOnlyList<Guid> userIds, bool isClosedOnly = false);
 
     // The code of the lobby leads to its running match. False for a lobby that has not started or whose code is
     // released or returned; whether the match takes a new player now is up to ILobbyEntryPolicy.
@@ -56,7 +58,7 @@ public class LobbyCodeLeases : ILobbyCodeLeases, ILobbyListings
         ListenClose(lobby);
     }
 
-    public void PassToMatch(Guid lobbySessionId, ISession match, Guid leaderId, IReadOnlyList<Guid> userIds)
+    public void PassToMatch(Guid lobbySessionId, ISession match, Guid leaderId, IReadOnlyList<Guid> userIds, bool isClosedOnly = false)
     {
         LobbyCodeLease? lease;
 
@@ -85,6 +87,9 @@ public class LobbyCodeLeases : ILobbyCodeLeases, ILobbyListings
         var code = new LobbyMatchCode(this, lease, match.Id, leaderId, userIds.ToList());
 
         match.Lifetime.Listen(() => _afterMatch.OnMatchClosed(code));
+
+        if (isClosedOnly == true)
+            return;
 
         // The users of a session are added and removed in its queue. A seat ends when its user leaves for good (a lost
         // connection waits for its return); the seats end with the match too.

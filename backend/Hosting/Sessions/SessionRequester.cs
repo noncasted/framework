@@ -24,6 +24,10 @@ public interface ISessionRequester
     // A new private lobby session, the user gets a place in it and its code.
     Task<SharedSessionRequests.Result> CreateLobby(Guid userId);
 
+    // A running match of the user alone published under a code (its presence code when it has one): the user hosts it,
+    // the others enter it by JoinMatch of the code (ILobbySessions.CreateRunning). Ok carries the match and the code.
+    Task<SharedSessionRequests.Result> CreateRunning(Guid userId);
+
     // A place in the lobby session that holds the code (in the lobby of the late players, if the lobby has started
     // its match); the refusal (NotFound / Full / Started) is a result too.
     Task<SharedSessionRequests.Result> JoinLobby(Guid userId, string code);
@@ -131,6 +135,28 @@ public class SessionRequester : ISessionRequester
             userId,
             response.Code,
             response.SessionId,
+            serverUrl);
+
+        return Accepted(userId, response.SessionId, serverUrl, response.Code);
+    }
+
+    public async Task<SharedSessionRequests.Result> CreateRunning(Guid userId)
+    {
+        var targetServer = _balancer.Pick();
+        var serverUrl = targetServer.Url.ServerUrlToWebSocket();
+
+        var request = new SessionPayloads.RunningCreate.Request
+        {
+            UserId = userId
+        };
+
+        var pipeId = new MessagePipeServiceRequestId(targetServer, request.GetType());
+        var response = await _messaging.SendPipe<SessionPayloads.RunningCreate.Response>(pipeId, request);
+
+        _logger.LogInformation("{UserId} [Lobby] [Meta] Running match {SessionID} with code {Code} on server {ServerURL}",
+            userId,
+            response.SessionId,
+            response.Code,
             serverUrl);
 
         return Accepted(userId, response.SessionId, serverUrl, response.Code);

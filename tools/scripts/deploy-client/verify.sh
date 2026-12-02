@@ -61,8 +61,10 @@ content_check() {
     local -n failures="$4"
     CONTENT_SUMMARY="content ?"
 
+    # The folder, not its files: ContentShipment makes it anew for every build, but a bundle the build did not change keeps
+    # the time of its first build in the copy (a build on the Library of the last one may change none).
     shipped="$client/Library/ContentShipped"
-    if [[ ! -d "$shipped" ]] || [[ -z "$(find "$shipped" -type f -newermt "@$started" -print -quit)" ]]; then
+    if [[ ! -d "$shipped" ]] || (($(stat -c %Y "$shipped") < started)) || [[ -z "$(find "$shipped" -type f -print -quit)" ]]; then
         failures+=("no content bundles of this build in Library/ContentShipped")
         return
     fi

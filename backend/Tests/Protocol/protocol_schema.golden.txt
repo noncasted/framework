@@ -5,7 +5,7 @@ enum Shared.SharedMatchMetrics+MatchMetricsStatus System.Byte Ok=0,Duplicate=1,R
 enum Shared.SharedMatchMetrics+MatchSeriesKind System.Byte Counter=0,Gauge=1
 enum Shared.SharedMatchMetrics+MatchStreamKind System.Byte Client=0,Server=1
 enum Shared.SharedSessionPeer+SignalKind System.Byte Description=0,Candidate=1
-enum Shared.SharedSessionRequests+EntryStatus System.Int32 Ok=0,NotFound=1,Full=2,Started=3
+enum Shared.SharedSessionRequests+EntryStatus System.Int32 Ok=0,NotFound=1,Full=2,Started=3,Waiting=4
 type Framework.Tests.Protocol.TestEntityPayload Kind:System.Int32
 type Framework.Tests.Protocol.TestEventPayload Value:System.Int32
 type Shared.EmptyResponse HasError:System.Boolean,Message:System.String

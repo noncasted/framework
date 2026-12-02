@@ -15,7 +15,21 @@ public interface ILobbyRegistry : IGrainWithGuidKey
     // Returns a new code that no other registered lobby holds.
     Task<string> Register(Guid serverId, Guid sessionId);
 
+    // Register for a lobby created by creatorId: the code of the presence of the creator (HoldPresence) when no other
+    // lobby holds it, so the room keeps the code its invites carry; a new code otherwise.
+    Task<string> RegisterFor(Guid serverId, Guid sessionId, Guid creatorId);
+
     Task<LobbyRegistryEntry?> Find(string code);
+
+    // The code of the presence of the user (LobbyPresence): the one it holds already, taken over by holderId, or a new one.
+    Task<string> HoldPresence(Guid ownerId, Guid holderId);
+
+    // The holder is gone: the code is no longer the owner's. A lobby that holds it keeps it until its own release. The
+    // release of a holder the presence was taken over from changes nothing.
+    Task ReleasePresence(string code, Guid holderId);
+
+    // The presence of the code, null when no user holds it outside a lobby.
+    Task<LobbyPresence?> FindPresence(string code);
 
     // The lobby has started its match: the code stays taken (it is never given to a new lobby) until it is
     // released, the entry gets the match session.
@@ -68,12 +82,23 @@ public class LobbyRegistry : Grain, ILobbyRegistry
         return Task.CompletedTask;
     }
 
-    public async Task<string> Register(Guid serverId, Guid sessionId)
+    public Task<string> Register(Guid serverId, Guid sessionId)
+    {
+        return RegisterFor(serverId, sessionId, Guid.Empty);
+    }
+
+    public async Task<string> RegisterFor(Guid serverId, Guid sessionId, Guid creatorId)
     {
         var code = string.Empty;
 
         await _state.Write(state => {
-            code = LobbyCodeGenerator.GenerateUnique(state.Entries.ContainsKey);
+            var presence = creatorId == Guid.Empty ? null : state.FindPresenceOf(creatorId);
+
+            // A presence code already held by a lobby (a room of the code left by its owner, still played by the
+            // others): the new room gets its own code, the old one keeps the presence code.
+            code = presence != null && state.Entries.ContainsKey(presence) == false
+                ? presence
+                : LobbyCodeGenerator.GenerateUnique(state.IsTaken);
 
             state.Add(code, new LobbyRegistryEntry
             {
@@ -94,6 +119,57 @@ public class LobbyRegistry : Grain, ILobbyRegistry
     {
         var state = await _state.ReadValue();
         return state.Entries.GetValueOrDefault(code);
+    }
+
+    public async Task<string> HoldPresence(Guid ownerId, Guid holderId)
+    {
+        if (ownerId == Guid.Empty || holderId == Guid.Empty)
+            throw new ArgumentException($"A presence needs an owner and a holder: {ownerId}, {holderId}");
+
+        var code = string.Empty;
+
+        await _state.Write(state => {
+            var held = state.FindPresenceOf(ownerId);
+
+            if (held != null)
+            {
+                code = held;
+                state.Presences[held].TakeOver(holderId);
+                return;
+            }
+
+            code = LobbyCodeGenerator.GenerateUnique(state.IsTaken);
+            state.AddPresence(code, new LobbyPresence { OwnerId = ownerId });
+            state.Presences[code].TakeOver(holderId);
+        });
+
+        _logger.LogInformation("[LobbyRegistry] Code {Code} is the presence of user {UserId}, holder {HolderId}",
+            code,
+            ownerId,
+            holderId);
+
+        return code;
+    }
+
+    public async Task ReleasePresence(string code, Guid holderId)
+    {
+        var state = await _state.ReadValue();
+
+        if (state.Presences.TryGetValue(code, out var presence) == false || presence.HolderId != holderId)
+        {
+            _logger.LogInformation("[LobbyRegistry] Presence {Code} is not held by {HolderId} any more: kept", code, holderId);
+            return;
+        }
+
+        await _state.Write(value => value.RemovePresence(code));
+
+        _logger.LogInformation("[LobbyRegistry] Presence {Code} of user {UserId} released", code, presence.OwnerId);
+    }
+
+    public async Task<LobbyPresence?> FindPresence(string code)
+    {
+        var state = await _state.ReadValue();
+        return state.Presences.GetValueOrDefault(code);
     }
 
     public async Task MarkStarted(string code, Guid sessionId, Guid matchSessionId)

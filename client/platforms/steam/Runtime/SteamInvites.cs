@@ -9,7 +9,8 @@ namespace Global.Publisher.Steam
     // Invites through Steam without a Steam lobby: the lobby of the game travels as a connect string. The user in a
     // lobby has it in the rich presence ("connect"), so the friends list offers "Join game"; the overlay dialog sends
     // invites with it. A friend that accepts gets GameRichPresenceJoinRequested_t while the game runs, or Steam starts
-    // the game with the connect string on its command line.
+    // the game with the connect string on its command line. The connect string is set only while the lobby is
+    // joinable: a full or started lobby offers no "Join game".
     public class SteamInvites : IPlatformInvites, IScopeSetup
     {
         public SteamInvites(SteamOptions options, ILog<SteamInvites> log)
@@ -26,7 +27,8 @@ namespace Global.Publisher.Steam
 
         private readonly ViewableProperty<string> _joinRequest = new(null);
 
-        public bool IsSupported => true;
+        public InviteKind Invite => InviteKind.Dialog;
+        public bool IsInstantMultiplayer => false;
         public IViewableProperty<string> JoinRequest => _joinRequest;
 
         public void OnSetup(IReadOnlyLifetime lifetime)
@@ -50,13 +52,16 @@ namespace Global.Publisher.Steam
             _joinRequest.Set(null);
         }
 
-        public void ShowInLobby(IReadOnlyLifetime lifetime, string lobbyCode)
+        public void ShowInLobby(IReadOnlyLifetime lifetime, string lobbyCode, IViewableProperty<bool> isJoinable)
         {
 #if UNITY_STANDALONE
-            if (SteamFriends.SetRichPresence("connect", $"{_connectKey} {lobbyCode}") == false)
-                throw new InvalidOperationException("[Steam] The rich presence is not set");
+            isJoinable.ViewTrue(lifetime, joinableLifetime =>
+            {
+                if (SteamFriends.SetRichPresence("connect", $"{_connectKey} {lobbyCode}") == false)
+                    throw new InvalidOperationException("[Steam] The rich presence is not set");
 
-            lifetime.Listen(SteamFriends.ClearRichPresence);
+                joinableLifetime.Listen(SteamFriends.ClearRichPresence);
+            });
 #else
             throw new PlatformNotSupportedException("[Steam] Steamworks is only in standalone builds");
 #endif
@@ -72,6 +77,12 @@ namespace Global.Publisher.Steam
 #else
             throw new PlatformNotSupportedException("[Steam] Steamworks is only in standalone builds");
 #endif
+        }
+
+        // Steam has no invite links: the overlay dialog (Invite == Dialog) carries the lobby.
+        public string MakeInviteLink(string lobbyCode)
+        {
+            throw new NotSupportedException("[Steam] Invites go through the overlay dialog, not a link");
         }
 
         // The code after ConnectKey, or null when the words have none.

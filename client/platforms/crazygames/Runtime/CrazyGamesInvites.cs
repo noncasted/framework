@@ -1,0 +1,134 @@
+using System;
+using System.Collections.Generic;
+using CrazyGames;
+using Internal;
+
+namespace Global.Publisher.CrazyGames
+{
+    // Invites through CrazyGames: the lobby of the game travels as the invite param "room". A link of InviteLink opens
+    // the game with it; the room data of UpdateRoom lets the friends drawer offer Join / Invite while the lobby is
+    // joinable. A friend that joins gets the params at the start of the page (InviteParams) or, while the game runs,
+    // through the join room listener.
+    public class CrazyGamesInvites : IPlatformInvites, IScopeSetup
+    {
+        public CrazyGamesInvites(ICrazyGamesSdk sdk)
+        {
+            _sdk = sdk;
+            _onJoinRoom = OnJoinRoom;
+        }
+
+        public const string RoomParam = "room";
+
+        private static readonly ILog _log = Logs.Of<CrazyGamesInvites>();
+
+        private readonly ICrazyGamesSdk _sdk;
+
+        // Made once: the same delegate is removed from the SDK at the end.
+        private readonly Action<Dictionary<string, string>> _onJoinRoom;
+
+        private readonly ViewableProperty<string> _joinRequest = new(null);
+
+        // The current ShowInLobby; null when the user is in no room of the platform.
+        private object _shown;
+
+        public InviteKind Invite => InviteKind.Link;
+        public bool IsInstantMultiplayer => _sdk.IsInstantMultiplayer;
+        public IViewableProperty<string> JoinRequest => _joinRequest;
+
+        public void OnSetup(IReadOnlyLifetime lifetime)
+        {
+            var launchParams = _sdk.InviteParams;
+
+            if (launchParams != null)
+            {
+                var launchCode = ReadCode(launchParams);
+                _log.Info("Started by an invite into the lobby {Code}", launchCode);
+                _joinRequest.Set(launchCode);
+            }
+
+            _sdk.AddJoinRoomListener(_onJoinRoom);
+            lifetime.Listen(() => _sdk.RemoveJoinRoomListener(_onJoinRoom));
+        }
+
+        public void ConsumeJoinRequest()
+        {
+            if (_joinRequest.Value == null)
+                throw new InvalidOperationException("[CrazyGames] There is no join request to consume");
+
+            _joinRequest.Set(null);
+        }
+
+        // The room is the lobby: its code is the room id and the invite param. Each change of isJoinable updates the
+        // room, the end of the lifetime leaves it. The latest show wins: at a hand-over of two lobbies (a presence and a
+        // room) the ends come in either order, and the end of a show replaced by a newer one neither leaves the room nor
+        // updates it.
+        public void ShowInLobby(IReadOnlyLifetime lifetime, string lobbyCode, IViewableProperty<bool> isJoinable)
+        {
+            ThrowIfNoCode(lobbyCode);
+
+            var show = new object();
+            _shown = show;
+
+            _sdk.UpdateRoom(new UpdateRoomInput
+            {
+                RoomId = lobbyCode,
+                IsJoinable = isJoinable.Value,
+                InviteParams = MakeParams(lobbyCode)
+            });
+
+            isJoinable.Advise(lifetime, (_, value) =>
+            {
+                if (_shown == show)
+                    _sdk.UpdateRoom(new UpdateRoomInput { IsJoinable = value });
+            });
+
+            lifetime.Listen(() =>
+            {
+                if (_shown != show)
+                    return;
+
+                _shown = null;
+                _sdk.LeftRoom();
+            });
+        }
+
+        // CrazyGames has no dialog to pick the friends: Invite == Link.
+        public void OpenInviteDialog(string lobbyCode)
+        {
+            throw new NotSupportedException("[CrazyGames] Invites go through a link, not a dialog");
+        }
+
+        public string MakeInviteLink(string lobbyCode)
+        {
+            ThrowIfNoCode(lobbyCode);
+            return _sdk.InviteLink(MakeParams(lobbyCode));
+        }
+
+        private void OnJoinRoom(Dictionary<string, string> inviteParams)
+        {
+            var code = ReadCode(inviteParams);
+            _log.Info("A join request into the lobby {Code}", code);
+            _joinRequest.Set(code);
+        }
+
+        // Every invite of the game carries the room: params without it are not ours.
+        private static string ReadCode(Dictionary<string, string> inviteParams)
+        {
+            if (inviteParams == null || inviteParams.TryGetValue(RoomParam, out var code) == false)
+                throw new InvalidOperationException("[CrazyGames] Invite params without a lobby");
+
+            return code;
+        }
+
+        private static Dictionary<string, string> MakeParams(string lobbyCode)
+        {
+            return new Dictionary<string, string> { { RoomParam, lobbyCode } };
+        }
+
+        private static void ThrowIfNoCode(string lobbyCode)
+        {
+            if (string.IsNullOrEmpty(lobbyCode) == true)
+                throw new InvalidOperationException($"[CrazyGames] An invite into a lobby without a code: '{lobbyCode}'");
+        }
+    }
+}

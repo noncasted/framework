@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using CrazyGames;
 using Cysharp.Threading.Tasks;
 
@@ -23,6 +24,28 @@ namespace Global.Publisher.CrazyGames
         void GameplayStart();
         void GameplayStop();
         void HappyTime();
+
+        // The params of the invite or the join the page was started with (a link of InviteLink, the room data of
+        // UpdateRoom); null when it was started otherwise.
+        Dictionary<string, string> InviteParams { get; }
+
+        // The page was started by Instant Multiplayer: a new private room at once.
+        bool IsInstantMultiplayer { get; }
+
+        string InviteLink(Dictionary<string, string> parameters);
+
+        // The room of the user for the Join / Invite of the friends drawer: any subset of the fields per call.
+        void UpdateRoom(UpdateRoomInput input);
+        void LeftRoom();
+
+        // A join while the game runs; with no listener the SDK reloads the page with the invite params.
+        void AddJoinRoomListener(Action<Dictionary<string, string>> listener);
+        void RemoveJoinRoomListener(Action<Dictionary<string, string>> listener);
+
+        void CopyToClipboard(string text);
+
+        // The name of the logged in user, null when nobody is logged in.
+        UniTask<string> GetUsername();
     }
 
     // Stateless: every call goes to the static CrazySDK.
@@ -43,6 +66,33 @@ namespace Global.Publisher.CrazyGames
         public void GameplayStart() => CrazySDK.Game.GameplayStart();
         public void GameplayStop() => CrazySDK.Game.GameplayStop();
         public void HappyTime() => CrazySDK.Game.HappyTime();
+
+        public Dictionary<string, string> InviteParams => CrazySDK.Game.InviteParams;
+        public bool IsInstantMultiplayer => CrazySDK.Game.IsInstantMultiplayer;
+
+        public string InviteLink(Dictionary<string, string> parameters) => CrazySDK.Game.InviteLink(parameters);
+
+        public void UpdateRoom(UpdateRoomInput input) => CrazySDK.Game.UpdateRoom(input);
+        public void LeftRoom() => CrazySDK.Game.LeftRoom();
+
+        public void AddJoinRoomListener(Action<Dictionary<string, string>> listener)
+        {
+            CrazySDK.Game.AddJoinRoomListener(listener);
+        }
+
+        public void RemoveJoinRoomListener(Action<Dictionary<string, string>> listener)
+        {
+            CrazySDK.Game.RemoveJoinRoomListener(listener);
+        }
+
+        public void CopyToClipboard(string text) => CrazySDK.Game.CopyToClipboard(text);
+
+        public UniTask<string> GetUsername()
+        {
+            var completion = new UniTaskCompletionSource<string>();
+            CrazySDK.User.GetUser(user => completion.TrySetResult(user?.username));
+            return completion.Task;
+        }
 
         // The editor calls back in the call, a WebGL page after crazygames-sdk-v3.js has loaded and answered; a script
         // blocked by an adblocker or the network calls back never (the jslib has no onerror). Never from

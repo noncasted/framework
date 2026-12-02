@@ -17,7 +17,7 @@ public class LobbyCreateFailureTests
         world.FailLobbyCreation(new InvalidOperationException("The game has failed to build the lobby"));
 
         var codes = Substitute.For<ILobbyCodes>();
-        codes.Register(Arg.Any<Guid>(), Arg.Any<Guid>()).Returns("AAAAAA");
+        codes.RegisterFor(Arg.Any<Guid>(), Arg.Any<Guid>(), Arg.Any<Guid>()).Returns("AAAAAA");
         codes.Release(Arg.Any<string>(), Arg.Any<Guid>()).Returns(Task.FromException(new TimeoutException("The registry is not reachable")));
 
         var lobbies = new LobbySessions(
@@ -26,6 +26,7 @@ public class LobbyCreateFailureTests
             codes,
             world.Leases,
             world.EntryPolicy,
+            new RunningMatchFactory.None(),
             world.Options,
             world.Discovery,
             NullLogger<LobbySessions>.Instance);

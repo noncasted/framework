@@ -41,6 +41,95 @@ public class LobbyRegistryTests(OrleansTestClusterFixture fixture) : Integration
         codes.Should().HaveCount(50);
     }
 
+    // The presence of a user: a code of its own outside any lobby, the same one for the same user, taken over by the
+    // newest holder.
+    [Fact]
+    public async Task HoldPresence_SameOwner_KeepsTheCode_NewHolderTakesItOver()
+    {
+        var registry = GetGrain<ILobbyRegistry>(Guid.NewGuid());
+        var ownerId = Guid.NewGuid();
+        var firstHolder = Guid.NewGuid();
+        var secondHolder = Guid.NewGuid();
+
+        var code = await registry.HoldPresence(ownerId, firstHolder);
+        var again = await registry.HoldPresence(ownerId, secondHolder);
+        var other = await registry.HoldPresence(Guid.NewGuid(), Guid.NewGuid());
+
+        LobbyCode.IsValid(code).Should().BeTrue();
+        again.Should().Be(code);
+        other.Should().NotBe(code);
+        (await registry.Find(code)).Should().BeNull();
+
+        var presence = await registry.FindPresence(code);
+        presence!.OwnerId.Should().Be(ownerId);
+        presence.HolderId.Should().Be(secondHolder);
+
+        // The holder the code was taken over from releases nothing; the current one releases it.
+        await registry.ReleasePresence(code, firstHolder);
+        (await registry.FindPresence(code)).Should().NotBeNull();
+
+        await registry.ReleasePresence(code, secondHolder);
+        (await registry.FindPresence(code)).Should().BeNull();
+    }
+
+    // A lobby the owner creates takes the code of its presence; released, the code is the owner's presence again and
+    // the next lobby of the owner takes it once more. A lobby of another user never gets it.
+    [Fact]
+    public async Task RegisterFor_OwnerWithPresence_TakesThePresenceCode_AndGivesItBack()
+    {
+        var registry = GetGrain<ILobbyRegistry>(Guid.NewGuid());
+        var ownerId = Guid.NewGuid();
+        var code = await registry.HoldPresence(ownerId, Guid.NewGuid());
+        var firstLobby = Guid.NewGuid();
+        var secondLobby = Guid.NewGuid();
+
+        (await registry.RegisterFor(Guid.NewGuid(), firstLobby, ownerId)).Should().Be(code);
+        (await registry.Find(code))!.SessionId.Should().Be(firstLobby);
+        (await registry.RegisterFor(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid())).Should().NotBe(code);
+
+        await registry.Release(code, firstLobby);
+
+        (await registry.Find(code)).Should().BeNull();
+        (await registry.FindPresence(code))!.OwnerId.Should().Be(ownerId);
+        (await registry.RegisterFor(Guid.NewGuid(), secondLobby, ownerId)).Should().Be(code);
+    }
+
+    // The room of the presence code is still played by the others: a new room of the owner gets a new code.
+    [Fact]
+    public async Task RegisterFor_PresenceCodeHeldByALobby_GivesANewCode()
+    {
+        var registry = GetGrain<ILobbyRegistry>(Guid.NewGuid());
+        var ownerId = Guid.NewGuid();
+        var code = await registry.HoldPresence(ownerId, Guid.NewGuid());
+        var firstLobby = Guid.NewGuid();
+        await registry.RegisterFor(Guid.NewGuid(), firstLobby, ownerId);
+
+        var next = await registry.RegisterFor(Guid.NewGuid(), Guid.NewGuid(), ownerId);
+
+        next.Should().NotBe(code);
+        (await registry.Find(code))!.SessionId.Should().Be(firstLobby);
+    }
+
+    // The presence ends while its lobby lives: the lobby keeps the code until its own release, then it is free.
+    [Fact]
+    public async Task ReleasePresence_WithALobby_LobbyKeepsTheCode()
+    {
+        var registry = GetGrain<ILobbyRegistry>(Guid.NewGuid());
+        var ownerId = Guid.NewGuid();
+        var holderId = Guid.NewGuid();
+        var lobby = Guid.NewGuid();
+        var code = await registry.HoldPresence(ownerId, holderId);
+        await registry.RegisterFor(Guid.NewGuid(), lobby, ownerId);
+
+        await registry.ReleasePresence(code, holderId);
+
+        (await registry.Find(code))!.SessionId.Should().Be(lobby);
+        (await registry.FindPresence(code)).Should().BeNull();
+
+        await registry.Release(code, lobby);
+        (await registry.Find(code)).Should().BeNull();
+    }
+
     [Fact]
     public async Task Find_UnknownCode_ReturnsNull()
     {

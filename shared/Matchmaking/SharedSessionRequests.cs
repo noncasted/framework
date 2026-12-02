@@ -50,6 +50,11 @@ namespace Shared
 
             // The lobby of the code has started its match and the match can't be entered now.
             Started = 3,
+
+            // The code is the presence of a player out of any room (a platform that shows every player joinable): the
+            // player is told who wants to join; no room exists yet, the joiner asks for the code again until the
+            // owner has made the room of it (the game decides how long).
+            Waiting = 4,
         }
 
         // A new ticket into a session the user already holds a place in, which it got not from a Result: the match a

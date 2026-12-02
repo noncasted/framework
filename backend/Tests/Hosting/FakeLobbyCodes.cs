@@ -110,6 +110,27 @@ public class FakeLobbyCodes : ILobbyCodes
         }
     }
 
+    // The rules of the presences are the registry's own (LobbyRegistryTests): these lobbies are created by users without one.
+    public Task<string> RegisterFor(Guid serverId, Guid sessionId, Guid creatorId)
+    {
+        return Register(serverId, sessionId);
+    }
+
+    public Task<string> HoldPresence(Guid ownerId, Guid holderId)
+    {
+        throw new NotSupportedException("No presences in the fake registry");
+    }
+
+    public Task ReleasePresence(string code, Guid holderId)
+    {
+        throw new NotSupportedException("No presences in the fake registry");
+    }
+
+    public Task<LobbyPresence?> FindPresence(string code)
+    {
+        return Task.FromResult<LobbyPresence?>(null);
+    }
+
     public Task<string> Register(Guid serverId, Guid sessionId)
     {
         lock (_entries)
