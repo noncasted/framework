@@ -15,7 +15,7 @@ pauses `Time.timeScale`, which the updaters do not follow) and `CrazyGamesMoment
 happytime, `Loaded` sends nothing: the Unity SDK measures the loading up to the first gameplayStart, `ReportCompleted` -> reportGameCompletedPercentage),
 `CrazyGamesLeaderboard` as `IPlatformLeaderboard` when `PlatformOptions.CrazyGamesLeaderboardKey` (the Encryption Key of the portal, 32 bytes base64) is set
 (the score encrypted by `CrazyGamesScoreCipher`, AES-CTR of the Unity code of the docs, + its plain value -> submitScore; no key -> `NoPlatformLeaderboard`) and `CrazyGamesInvites` as `IPlatformInvites` (`Invite == Link`: the lobby code
-travels as the invite param `room`; a start by an invite or a join while running -> `JoinRequest`, `ShowInLobby` -> `updateRoom` with the code as the room id and each
+travels as the invite param `room`; a start by an invite or a join while running -> `JoinRequest`; params without a non-empty `room` are outside input and are ignored with a warning; `ShowInLobby` -> `updateRoom` with the code as the room id and each
 change of `isJoinable`, its end -> `leftRoom`; the latest show wins: the end of a replaced one neither leaves nor updates the room; `IsInstantMultiplayer` from the SDK; the only alternative with `IScopeSetup` of the installer, so the calling scope
 has no other such group, C-DI-6); elsewhere the `NoPlatform*` ads, moments, invites and leaderboard, the saves of
 the other platform are the game's; the SDK calls go through `ICrazyGamesSdk` (a fake in the tests; also the auth listener of a login while the game runs,

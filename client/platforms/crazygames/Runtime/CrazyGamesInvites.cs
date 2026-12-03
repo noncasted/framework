@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using CrazyGames;
 using Internal;
 
@@ -8,7 +9,7 @@ namespace Global.Publisher.CrazyGames
     // Invites through CrazyGames: the lobby of the game travels as the invite param "room". A link of InviteLink opens
     // the game with it; the room data of UpdateRoom lets the friends drawer offer Join / Invite while the lobby is
     // joinable. A friend that joins gets the params at the start of the page (InviteParams) or, while the game runs,
-    // through the join room listener.
+    // through the join room listener. Params without a lobby are not the game's (see TryReadCode) and are ignored.
     public class CrazyGamesInvites : IPlatformInvites, IScopeSetup
     {
         public CrazyGamesInvites(ICrazyGamesSdk sdk)
@@ -41,9 +42,16 @@ namespace Global.Publisher.CrazyGames
 
             if (launchParams != null)
             {
-                var launchCode = ReadCode(launchParams);
-                _log.Info("Started by an invite into the lobby {Code}", launchCode);
-                _joinRequest.Set(launchCode);
+                if (TryReadCode(launchParams, out var launchCode) == true)
+                {
+                    _log.Info("Started by an invite into the lobby {Code}", launchCode);
+                    _joinRequest.Set(launchCode);
+                }
+                else
+                {
+                    _log.Warning("Started by invite params without a lobby, the game starts as without an invite: {Params}",
+                        Describe(launchParams));
+                }
             }
 
             _sdk.AddJoinRoomListener(_onJoinRoom);
@@ -111,18 +119,36 @@ namespace Global.Publisher.CrazyGames
 
         private void OnJoinRoom(Dictionary<string, string> inviteParams)
         {
-            var code = ReadCode(inviteParams);
+            if (TryReadCode(inviteParams, out var code) == false)
+            {
+                _log.Warning("A join request with invite params without a lobby is ignored: {Params}", Describe(inviteParams));
+                return;
+            }
+
             _log.Info("A join request into the lobby {Code}", code);
             _joinRequest.Set(code);
         }
 
-        // Every invite of the game carries the room: params without it are not ours.
-        private static string ReadCode(Dictionary<string, string> inviteParams)
+        // Every invite of the game carries a non-empty room. The params come from outside (a link edited by hand or
+        // encoded twice, a param of another version), so params without it, or with an empty one, are not an error of
+        // the game: the caller ignores them with a warning, and the game goes on as if there were no invite.
+        private static bool TryReadCode(Dictionary<string, string> inviteParams, out string code)
         {
-            if (inviteParams == null || inviteParams.TryGetValue(RoomParam, out var code) == false)
-                throw new InvalidOperationException("[CrazyGames] Invite params without a lobby");
+            if (inviteParams == null || inviteParams.TryGetValue(RoomParam, out code) == false)
+            {
+                code = null;
+                return false;
+            }
 
-            return code;
+            return string.IsNullOrEmpty(code) == false;
+        }
+
+        private static string Describe(Dictionary<string, string> inviteParams)
+        {
+            if (inviteParams == null)
+                return "null";
+
+            return "{" + string.Join(", ", inviteParams.Select(pair => $"{pair.Key}={pair.Value}")) + "}";
         }
 
         private static Dictionary<string, string> MakeParams(string lobbyCode)

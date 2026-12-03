@@ -1,7 +1,10 @@
 using System;
 using System.Collections.Generic;
+using System.Text.RegularExpressions;
 using Internal;
 using NUnit.Framework;
+using UnityEngine;
+using UnityEngine.TestTools;
 
 namespace Global.Publisher.CrazyGames.Tests
 {
@@ -58,12 +61,53 @@ namespace Global.Publisher.CrazyGames.Tests
             Assert.AreEqual(Code, _invites.JoinRequest.Value);
         }
 
+        // A link encoded twice gives params without "room": the game starts as without an invite.
         [Test]
-        public void StartByInviteWithoutRoom_Throws()
+        public void StartByInviteWithoutRoom_StartsWithoutJoinRequest()
         {
-            _sdk.StartByInvite(new Dictionary<string, string> { { "other", "1" } });
+            _sdk.StartByInvite(new Dictionary<string, string> { { "other", "room%3DABCD" } });
+            LogAssert.Expect(LogType.Warning, new Regex("without a lobby.*other=room%3DABCD"));
 
-            Assert.Throws<InvalidOperationException>(() => _invites.OnSetup(_scope));
+            _invites.OnSetup(_scope);
+
+            Assert.IsNull(_invites.JoinRequest.Value);
+            Assert.AreEqual(1, _sdk.JoinRoomListeners.Count);
+        }
+
+        [Test]
+        public void StartByInviteWithEmptyRoom_StartsWithoutJoinRequest()
+        {
+            _sdk.StartByInvite(Params(""));
+            LogAssert.Expect(LogType.Warning, new Regex("without a lobby"));
+
+            _invites.OnSetup(_scope);
+
+            Assert.IsNull(_invites.JoinRequest.Value);
+        }
+
+        [Test]
+        public void JoinWithoutRoom_IsIgnored()
+        {
+            _invites.OnSetup(_scope);
+            LogAssert.Expect(LogType.Warning, new Regex("join request .*without a lobby is ignored"));
+            LogAssert.Expect(LogType.Warning, new Regex("join request .*without a lobby is ignored"));
+
+            _sdk.JoinRoom(new Dictionary<string, string> { { "other", "1" } });
+            _sdk.JoinRoom(Params(""));
+
+            Assert.IsNull(_invites.JoinRequest.Value);
+        }
+
+        [Test]
+        public void JoinWithoutRoom_KeepsTheRequestBefore()
+        {
+            _invites.OnSetup(_scope);
+            _sdk.JoinRoom(Params(Code));
+            LogAssert.Expect(LogType.Warning, new Regex("without a lobby is ignored"));
+
+            _sdk.JoinRoom(new Dictionary<string, string>());
+
+            Assert.AreEqual(Code, _invites.JoinRequest.Value);
         }
 
         [Test]
