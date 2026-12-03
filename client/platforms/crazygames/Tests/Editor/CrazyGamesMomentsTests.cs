@@ -117,5 +117,23 @@ namespace Global.Publisher.CrazyGames.Tests
         {
             Assert.Throws<ArgumentOutOfRangeException>(() => _moments.Report((PlatformMoment)999));
         }
+
+        [TestCase(0)]
+        [TestCase(42)]
+        [TestCase(100)]
+        public void Completed_IsSentAsPercentage(int percentage)
+        {
+            _moments.ReportCompleted(percentage);
+
+            CollectionAssert.AreEqual(new[] { $"{FakeCrazyGamesSdk.CompletedCall} {percentage}" }, _sdk.Calls);
+        }
+
+        [TestCase(-1)]
+        [TestCase(101)]
+        public void Completed_OutOfRange_ThrowsAndSendsNothing(int percentage)
+        {
+            Assert.Throws<ArgumentOutOfRangeException>(() => _moments.ReportCompleted(percentage));
+            CollectionAssert.IsEmpty(_sdk.Calls);
+        }
     }
 }

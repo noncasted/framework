@@ -13,6 +13,11 @@ namespace Internal
         // the saves of the website. The init also preloads the saves of the player, so it is not cut short.
         [SerializeField] [Min(1f)] private float _sdkInitTimeoutSeconds = 8f;
 
+        // The Encryption Key of the CrazyGames leaderboard (Developer Portal, Leaderboard settings: 32 bytes in base64),
+        // which encrypts a submitted score; empty - the game has no leaderboard there and submits nothing. Not a secret:
+        // a client-side key is in every build by design, the portal checks the bounds and the cooldown of the scores.
+        [SerializeField] private string _crazyGamesLeaderboardKey = string.Empty;
+
         private static Func<bool> _mobileCheck;
 
         // A build gets Telegram, Steam, WebStress or CrazyGames from the define of its profile (web_telegram, steam_*, web_stress,
@@ -54,6 +59,8 @@ namespace Internal
         }
 
         public TimeSpan SdkInitTimeout => TimeSpan.FromSeconds(_sdkInitTimeoutSeconds);
+
+        public string CrazyGamesLeaderboardKey => _crazyGamesLeaderboardKey;
 
         // Unity's own check (it misses iPadOS, which reports itself as a Mac); a platform module with a better check of
         // its own calls SetMobileCheck.

@@ -31,8 +31,9 @@ the assets and its generated `GlobalPrefabs` / `GlobalAssets`), so the project's
   `ui` (sprites only) uses them too.
 - `publish`: platform abstractions (`ISaves`: `Load` once, awaited by `await builder.AddSaves(saves)` in the installer, `IPlatformAuth`, back button, inventory, invites, achievements; `IPlatformAds`: midgame, rewarded with a `RewardedAdResult`
   that is `Granted` only for an ad watched to its end, `IsRewardedAvailable`, the observable `IsPlaying`, one ad at a time; `IPlatformMoments`:
-  one-off `PlatformMoment`s by `Report` and the gameplay by `Play(lifetime)`, overlapping plays counted; `NoPlatformAds` / `NoPlatformMoments`
-  elsewhere). The project
+  one-off `PlatformMoment`s by `Report`, the gameplay by `Play(lifetime)`, overlapping plays counted, the share of the game completed by
+  `ReportCompleted(0..100)` (`PlatformCompletion.Of`); `IPlatformLeaderboard`: `Submit(long)` a whole score to the leaderboard of the
+  platform; `NoPlatformAds` / `NoPlatformMoments` / `NoPlatformLeaderboard` elsewhere). The project
   composes its publisher from the platforms; registrations under a runtime `if` around another installer are all
   built by the generator, so a platform choice is made with `#if` or inside one installer.
 - `browser` (`Internal.Browser`): fullscreen, leave confirmation and clipboard of a web page.
@@ -46,11 +47,12 @@ the assets and its generated `GlobalPrefabs` / `GlobalAssets`), so the project's
   the settings of the player in the saves (`ISaves`): the volumes as the `IAudioVolume` of `audio`, the defaults from the options asset of the game; a game with settings of its own derives
   `SettingsSave`, `Settings<TSave>` (`OnPush`) and `SettingsOptions<TSave>` and injects its own interface over
   `ISettings<TSave>`. A language is a field of the save of the game (`OnLoad`, `OnPush`). Depends on `audio`, `publish`.
-- `resolution` (`AddResolution()`, namespace `Global.Resolution`): the render resolution of a phone or a tablet on the web,
+- `resolution` (`AddResolution(isOwnPage)`, namespace `Global.Resolution`): the render resolution of a phone or a tablet on the web,
   Auto / Low / High (`ResolutionMode`; Auto is Low on iOS and iPadOS). The settings of the game implement `IResolutionSetting`.
   The build puts `WebTemplate~/render-resolution.js` first into the `<head>` (`RenderResolutionInjection`); the template calls
   `renderResolution.pixelRatio(canvas, max)` before `createUnityInstance` and `renderResolution.follow(module, canvas, max)` on a
-  mobile page (device / k with k a whole number, the short side at least 360, `?dpr=native|<n>`). `AddResolutionTelemetry` in the
+  mobile page (device / k with k a whole number, the short side at least 360, `?dpr=native|<n>`). `isOwnPage` false (a portal
+  that loads the build into its own page, CrazyGames): no page script, the setting changes nothing. `AddResolutionTelemetry` in the
   scope of the telemetry: `settings.resolution`.
 - `framerate` (`AddFrameRate(AutoFrameRateOptions)`, after `AddUpdater`, namespace `Global.FrameRate`): `Application.targetFrameRate`,
   strongest first: `?fps=native|<n>` of the page, the choice of the settings (`IFrameRateSetting`, Auto / 30 / 60), Auto: the rate

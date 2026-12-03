@@ -8,12 +8,12 @@ using UnityEditor.Build.Content;
 using UnityEditor.Build.Pipeline;
 using UnityEditor.Build.Pipeline.Interfaces;
 using UnityEngine.Build.Pipeline;
-using UnityEngine;
 
 namespace Internal
 {
     // Builds the laid out bundles with the Scriptable Build Pipeline (LZ4 by chunks: a bundle is read from its file as it is
-    // loaded) into a folder of the target; its cache (Library/BuildCache) builds again only what changed. The assets of a
+    // loaded; the preloaded bundles of WebGL uncompressed, ContentBundleBuildParameters) into a folder of the target; its
+    // cache (Library/BuildCache) builds again only what changed. The assets of a
     // bundle are in it under their GUIDs (the keys of the catalog), its scenes in a bundle of their own under their paths.
     // Without type trees for a player (about a third of the bytes: safe because the bundles are built with every player, so
     // both serialize the same types); the editor loads none without them, so the tests keep them. Not BuildPipeline.BuildAssetBundles:
@@ -49,7 +49,7 @@ namespace Internal
             }
 
             var group = BuildPipeline.GetBuildTargetGroup(target);
-            var parameters = new BundleBuildParameters(target, group, output) { BundleCompression = BuildCompression.LZ4 };
+            var parameters = new ContentBundleBuildParameters(target, group, output, Uncompressed(plans, target));
 
             if (isTypeTree == false)
                 parameters.ContentBuildFlags |= ContentBuildFlags.DisableWriteTypeTree;
@@ -131,6 +131,15 @@ namespace Internal
             }
 
             return all;
+        }
+
+        // The files of the preloaded bundles of WebGL: the .data that holds them is compressed whole (ContentBundleBuildParameters).
+        private static IEnumerable<string> Uncompressed(IReadOnlyList<ContentBundlePlan> plans, BuildTarget target)
+        {
+            if (target != BuildTarget.WebGL)
+                return Array.Empty<string>();
+
+            return plans.Where(plan => plan.IsPreloaded).SelectMany(plan => new[] { AssetsName(plan), ScenesName(plan) });
         }
 
         // Lowercase, as BuildPipeline.BuildAssetBundles named them.

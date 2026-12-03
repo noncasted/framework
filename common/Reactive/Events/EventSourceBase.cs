@@ -4,7 +4,8 @@ using System.Collections.Generic;
 namespace Internal
 {
     // Not thread-safe: the owner synchronizes (the Unity main thread, the execution queue of a session). Handlers may
-    // advise and dispose during a pass: the list defers the changes to its end (ModifiableList).
+    // advise and dispose during a pass: the list defers the changes to its end (ModifiableList), and a subscription whose
+    // lifetime has ended during the pass is not delivered to (IsRemoved): its handler never runs after its lifetime.
     public class EventSourceBase<T> : IEventSourceBase<T>
     {
         protected readonly ModifiableList<Subscription> Listeners = new();
@@ -53,8 +54,12 @@ namespace Internal
 
             public readonly T Handler;
 
+            // Its lifetime has ended: a pass going on still visits it and skips it.
+            public bool IsRemoved { get; private set; }
+
             public void Remove()
             {
+                IsRemoved = true;
                 _owner.Remove(this);
             }
         }

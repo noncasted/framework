@@ -117,7 +117,8 @@ var icon = _content.LoadNow(lifetime, reference);                         // the
    of every `IContentLayoutStep` (below);
 4. lays out every `ContentBundle` of the project and checks it (`ContentBundleLayout`, above);
 5. builds them with the Scriptable Build Pipeline (`ContentBundleBuilder` over `ContentPipeline.BuildAssetBundles`, package
-   `com.unity.scriptablebuildpipeline`, a dependency of the core) into `Temp/ContentBundles/<target>` (LZ4 by chunks, no type trees:
+   `com.unity.scriptablebuildpipeline`, a dependency of the core) into `Temp/ContentBundles/<target>` (LZ4 by chunks; a preloaded
+   bundle of WebGL uncompressed: the `.data` is compressed whole, and brotli of an LZ4 file gains almost nothing; no type trees:
    about a third of the bytes, safe because the bundles are built with every player; the editor loads no bundle without them, so the
    tests keep them). Its cache (`Library/BuildCache`) builds again only what changed. Not `BuildPipeline.BuildAssetBundles`: it writes
    the type trees into every scene bundle whatever the options, and the player then checks each type against them and compiles that

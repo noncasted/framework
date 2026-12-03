@@ -11,6 +11,9 @@ namespace Internal
 
             foreach (var listener in Listeners)
             {
+                if (listener.IsRemoved == true)
+                    continue;
+
                 try
                 {
                     listener.Handler.Invoke();
@@ -33,6 +36,9 @@ namespace Internal
 
             foreach (var listener in Listeners)
             {
+                if (listener.IsRemoved == true)
+                    continue;
+
                 try
                 {
                     listener.Handler.Invoke(value);
@@ -55,6 +61,9 @@ namespace Internal
 
             foreach (var listener in Listeners)
             {
+                if (listener.IsRemoved == true)
+                    continue;
+
                 try
                 {
                     listener.Handler.Invoke(value1, value2);
@@ -77,6 +86,9 @@ namespace Internal
 
             foreach (var listener in Listeners)
             {
+                if (listener.IsRemoved == true)
+                    continue;
+
                 try
                 {
                     listener.Handler.Invoke(value1, value2, value3);

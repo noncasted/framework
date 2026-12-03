@@ -134,8 +134,8 @@ namespace Global.Publisher.CrazyGames.Tests
             isJoinable.Set(true);
 
             Assert.AreEqual(3, _sdk.RoomUpdates.Count);
-            AssertJoinableOnly(_sdk.RoomUpdates[1], false);
-            AssertJoinableOnly(_sdk.RoomUpdates[2], true);
+            AssertRoom(_sdk.RoomUpdates[1], Code, false);
+            AssertRoom(_sdk.RoomUpdates[2], Code, true);
 
             lobby.Terminate();
         }
@@ -194,7 +194,7 @@ namespace Global.Publisher.CrazyGames.Tests
 
             Assert.AreEqual(3, _sdk.RoomUpdates.Count);
             Assert.AreEqual(Code, _sdk.RoomUpdates[1].RoomId);
-            AssertJoinableOnly(_sdk.RoomUpdates[2], false);
+            AssertRoom(_sdk.RoomUpdates[2], Code, false);
 
             presence.Terminate();
 
@@ -233,10 +233,11 @@ namespace Global.Publisher.CrazyGames.Tests
             return new Dictionary<string, string> { { CrazyGamesInvites.RoomParam, code } };
         }
 
-        private static void AssertJoinableOnly(global::CrazyGames.UpdateRoomInput update, bool isJoinable)
+        // Every update carries the whole room: the SDK rejects a joinable room without its invite params.
+        private static void AssertRoom(global::CrazyGames.UpdateRoomInput update, string code, bool isJoinable)
         {
-            Assert.IsNull(update.RoomId);
-            Assert.IsNull(update.InviteParams);
+            Assert.AreEqual(code, update.RoomId);
+            CollectionAssert.AreEqual(Params(code), update.InviteParams);
             Assert.AreEqual(isJoinable, update.IsJoinable);
         }
     }

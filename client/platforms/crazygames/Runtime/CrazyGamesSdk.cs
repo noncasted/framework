@@ -25,6 +25,18 @@ namespace Global.Publisher.CrazyGames
         void GameplayStop();
         void HappyTime();
 
+        // 0..100: how much of the game the player has completed.
+        void ReportGameCompletedPercentage(int percentage);
+
+        // A score of the leaderboard of the game: the score encrypted by the key of the portal (CrazyGamesScoreCipher)
+        // and the same score in plain.
+        void SubmitScore(string encryptedScore, long score);
+
+        // A login of the user on the platform while the game runs (a logout reloads the page, no call); an editor
+        // SDK never calls it.
+        void AddAuthListener(Action<PortalUser> listener);
+        void RemoveAuthListener(Action<PortalUser> listener);
+
         // The params of the invite or the join the page was started with (a link of InviteLink, the room data of
         // UpdateRoom); null when it was started otherwise.
         Dictionary<string, string> InviteParams { get; }
@@ -66,6 +78,16 @@ namespace Global.Publisher.CrazyGames
         public void GameplayStart() => CrazySDK.Game.GameplayStart();
         public void GameplayStop() => CrazySDK.Game.GameplayStop();
         public void HappyTime() => CrazySDK.Game.HappyTime();
+
+        public void ReportGameCompletedPercentage(int percentage)
+        {
+            CrazySDK.Game.ReportGameCompletedPercentage(percentage);
+        }
+
+        public void SubmitScore(string encryptedScore, long score) => CrazySDK.User.SubmitScore(encryptedScore, score);
+
+        public void AddAuthListener(Action<PortalUser> listener) => CrazySDK.User.AddAuthListener(listener);
+        public void RemoveAuthListener(Action<PortalUser> listener) => CrazySDK.User.RemoveAuthListener(listener);
 
         public Dictionary<string, string> InviteParams => CrazySDK.Game.InviteParams;
         public bool IsInstantMultiplayer => CrazySDK.Game.IsInstantMultiplayer;

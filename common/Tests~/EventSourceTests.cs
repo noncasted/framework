@@ -55,8 +55,10 @@ public class EventSourceTests
         source.ListenersCount.Should().Be(0);
     }
 
+    // A handler that ends the lifetime of a later subscription during the pass (the end of a run inside the event that
+    // ends it): the later handler is not called with its lifetime over, now or later.
     [Fact]
-    public void LifetimeTerminated_DuringInvoke_HandlerStillRemovedAfterwards()
+    public void LifetimeTerminated_DuringInvoke_HandlerSkipped_AndRemoved()
     {
         var outer = new Lifetime();
         var inner = new Lifetime();
@@ -69,7 +71,7 @@ public class EventSourceTests
         source.Invoke();
         source.Invoke();
 
-        innerCalls.Should().Be(1);
+        innerCalls.Should().Be(0);
     }
 
     [Fact]
