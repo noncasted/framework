@@ -49,7 +49,8 @@ deploy/                 registry.json: where each project is deployed; observabi
 tools/scripts/          scripts shared by the projects; deploy/: `prod`, the deploy registry and the production logs and traces
                         over ssh (skill backend-logs); web-bench/: the headless stand and the devices of the web client
                         (skill device-lab); lightbox/: the image window of Claude Code, `lightbox-show` and `lightbox-pick`
-                        (skill visualize), linked into ~/.local/bin by its install.sh
+                        (skill visualize), linked into ~/.local/bin by its install.sh; merge-check/: the work of Claude Code
+                        sessions not in main of any repository, its skill and hooks (global, installed by its install.sh)
 releases/               releases: X.Y.Z.md with the steps a game takes to update, unreleased.md, README.md (format, versions)
 Directory.Packages.props  package versions of the dotnet projects; the `Directory.Packages.props` of a project imports it
 ```
@@ -103,11 +104,11 @@ game goes here, a pattern tied to the assets or rules of one game stays in that 
 ## Tests
 
 `tools/scripts/test-all.sh` runs the whole suite on the current tree, uncommitted edits included: `dotnet build
-framework.slnx`, then backend, common and `ContainerGenerator.Verify`; next to them `control`, `telemetry`, `deploy` and `measurements` (python, the tests of these skills, of `tools/scripts/deploy` and of `backend/measurements/tools`), Unity EditMode (`client/project`, needs
+framework.slnx`, then backend, common and `ContainerGenerator.Verify`; next to them `control`, `telemetry`, `deploy`, `measurements` and `merge-check` (python, the tests of these skills, of `tools/scripts/deploy`, of `backend/measurements/tools` and of `tools/scripts/merge-check`), Unity EditMode (`client/project`, needs
 its `Library`) and PlayMode (second copy in `.build/test-all/playmode`, kept between runs). It prints a table stage / time /
 tests / result, the failed tests and the logs (`.build/test-all/logs`); any failure gives a non-zero code. It leaves
 `Analyzers/ContainerGenerator.dll` alone: after a change of the generator the Unity stages use the committed dll until a
-Release build replaces it. The expected numbers: backend 1860, common 96, Verify 188, control 24, telemetry 86, deploy 44, measurements 25, EditMode 1422 (4 of them skipped, the
+Release build replaces it. The expected numbers: backend 1860, common 96, Verify 188, control 24, telemetry 86, deploy 44, measurements 25, merge-check 15, EditMode 1422 (4 of them skipped, the
 benchmarks of `ContainerBenchmarkTests`), PlayMode 151 (24 of them skipped, the end to end tests of the telemetry without their host);
 the script does not check them, a smaller number is a lost test.
 

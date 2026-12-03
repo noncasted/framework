@@ -1,0 +1,239 @@
+#!/usr/bin/env python3
+"""merge-check: find the work of Claude Code sessions that did not reach the target branch (main) of a repository.
+
+  merge-check scan [--repo PATH] [--days N] [--json]   what is not in the target, by session: live, closed, old
+  merge-check ignore <branch-glob> | unignore <glob>    a branch never to merge (git config merge-check.ignore)
+  merge-check hook stop | end | start                   the hooks of Claude Code (JSON of the hook on stdin)
+
+The target is the branch of the main worktree; `git config merge-check.target <branch>` overrides it.
+"""
+
+import argparse
+import json
+import os
+import subprocess
+import sys
+import time
+
+sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
+
+import gitrepo  # noqa: E402
+import scan  # noqa: E402
+import transcripts  # noqa: E402
+
+DAYS = 14
+
+
+def ago(epoch):
+    if not epoch:
+        return "?"
+    minutes = int((time.time() - epoch) / 60)
+    if minutes < 60:
+        return f"{minutes} мин назад"
+    if minutes < 48 * 60:
+        return f"{minutes // 60} ч назад"
+    return f"{minutes // 1440} дн назад"
+
+
+def short(text, limit=110):
+    text = " ".join(text.split())
+    return text if len(text) <= limit else text[:limit - 1] + "…"
+
+
+def describe(item, repo):
+    where = f" (worktree {os.path.relpath(item.worktree, repo.root)})" if item.worktree and item.worktree != repo.root else ""
+    if item.kind == "branch":
+        return f"ветка {item.ref}: +{len(item.commits)} коммитов, отстаёт на {item.behind}{where}"
+    if item.kind == "detached":
+        return f"detached HEAD {item.ref[:10]} без ветки: +{len(item.commits)} коммитов{where}"
+    tree = "main tree" if item.worktree == repo.root else os.path.relpath(item.worktree, repo.root)
+    if not item.sessions:
+        return f"незакоммиченные файлы в {tree} без известной сессии: {len(item.files)}"
+    counts = [f"{len(item.files)} правлены" if item.files else "", f"{len(item.probable)} вероятно (по Bash)" if item.probable else ""]
+    return f"незакоммиченные файлы в {tree}: {', '.join(c for c in counts if c)}"
+
+
+def brief(item, repo):
+    if item.kind == "branch":
+        return f"{item.ref} +{len(item.commits)}"
+    if item.kind == "detached":
+        return f"detached {item.ref[:10]} +{len(item.commits)}"
+    tree = "main tree" if item.worktree == repo.root else os.path.basename(item.worktree)
+    return f"{len(item.files) + len(item.probable)} файлов в {tree}"
+
+
+def print_report(repo, items, days):
+    print(f"{repo.root} -> {repo.target}  (сессии за {days} дн)")
+    groups = [
+        ("closed", "НЕ ВЛИТО, сессии закрыты"),
+        ("live", "В РАБОТЕ, сессия жива (не трогать)"),
+        ("old", f"БЕЗ СЕССИИ: ветки без сессий за {days} дн, файлы без известного автора"),
+    ]
+    if not items:
+        print("всё в target, незакоммиченных правок сессий нет")
+    for state, title in groups:
+        chosen = [i for i in items if i.state == state]
+        if not chosen:
+            continue
+        print(f"\n{title}:")
+        for item in chosen:
+            print(f"  - {describe(item, repo)}, {ago(item.last_time)}")
+            for line in item.commits[:8]:
+                print(f"      {short(line, 100)}")
+            if len(item.commits) > 8:
+                print(f"      ... ещё {len(item.commits) - 8}")
+            files = [(p, "") for p in item.files] + [(p, "  (вероятно)") for p in item.probable]
+            limit = 20 if state != "old" else 5
+            for path, mark in files[:limit]:
+                print(f"      {os.path.relpath(path, item.worktree)}{mark}")
+            if len(files) > limit:
+                print(f"      ... всего {len(files)}")
+            for s in item.sessions:
+                print(f"      сессия {s.id} «{short(s.label(), 60)}»{' [жива]' if s.live else ''}, {ago(s.last_time)}")
+                if s.last_prompt:
+                    print(f"        последний запрос: {short(s.last_prompt)}")
+            for s in item.hints:
+                print(f"      возможно: сессия {s.id} «{short(s.label(), 60)}»{' [жива]' if s.live else ''}, {ago(s.last_time)}")
+    wip = gitrepo.wip_refs(repo)
+    if wip:
+        print(f"\nкопии control: {len(wip)} снимков refs/copies/*/wip, несданное покажет `control copy list`")
+
+
+def cmd_scan(args):
+    repo, items = scan.scan_path(os.path.abspath(args.repo), args.days)
+    if repo is None:
+        sys.exit(f"merge-check: {args.repo} is not in a git repository")
+    if args.json:
+        json.dump({"root": repo.root, "target": repo.target, "ignore": repo.ignore,
+                   "items": [i.to_json(repo) for i in items], "wip_refs": gitrepo.wip_refs(repo)},
+                  sys.stdout, ensure_ascii=False, indent=1)
+        print()
+    else:
+        print_report(repo, items, args.days)
+
+
+def cmd_ignore(args, add):
+    repo = gitrepo.open_repo(os.getcwd())
+    if add:
+        gitrepo.git(repo.root, "config", "--add", "merge-check.ignore", args.glob)
+    else:
+        gitrepo.git(repo.root, "config", "--unset", "merge-check.ignore", f"^{args.glob}$")
+    print(f"merge-check.ignore of {repo.root}: {gitrepo.git(repo.root, 'config', '--get-all', 'merge-check.ignore', check=False).split()}")
+
+
+# Hooks ---------------------------------------------------------------------------------------------------------------
+
+def own_problems(session, cwd):
+    """Lines about this session's own work not in the target, over every repository it touched."""
+    repos = {}
+    for path in [cwd, *(c for c, _ in session.places), *session.edited]:
+        top = gitrepo.find_toplevel(path)
+        if top is None:
+            continue
+        common = gitrepo.common_dir_of(top)
+        if common not in repos:
+            repos[common] = gitrepo.open_repo(top)
+    lines = []
+    for repo in repos.values():
+        trees, branches = scan.touched(repo, session)
+        parts = []
+        for branch in sorted(branches):
+            if branch == repo.target or repo.ignored(branch) or not gitrepo.git(
+                    repo.root, "rev-parse", "--verify", "--quiet", f"refs/heads/{branch}", check=False).strip():
+                continue
+            commits = gitrepo.unique_commits(repo, branch)
+            if commits:
+                parts.append(f"ветка {branch} +{len(commits)} не в {repo.target}")
+        for wt in repo.worktrees:
+            if wt.path in trees and wt.exists:
+                dirty = set(gitrepo.dirty_files(wt))
+                owners = scan.assign(dirty, [(session, scan.claim(dirty, trees[wt.path]))])
+                dirty = set(owners)
+                if dirty:
+                    tree = "" if wt.main else f" ({os.path.basename(wt.path)})"
+                    parts.append(f"{len(dirty)} файлов не закоммичено{tree}")
+        if parts:
+            lines.append(f"{repo.name}: {', '.join(parts)}")
+    return lines
+
+
+def hook_input():
+    data = json.load(sys.stdin)
+    return data, data.get("cwd") or os.getcwd()
+
+
+def hook_stop():
+    data, cwd = hook_input()
+    lines = own_problems(transcripts.load_one(data["transcript_path"]), cwd)
+    if lines:
+        print(json.dumps({"systemMessage": "⚠⚠⚠ НЕ ВЛИТО В MAIN ⚠⚠⚠  " + " | ".join(lines)}, ensure_ascii=False))
+
+
+def hook_end():
+    data, cwd = hook_input()
+    session = transcripts.load_one(data["transcript_path"])
+    lines = own_problems(session, cwd)
+    if not lines:
+        return
+    title = f"Сессия «{short(session.label(), 50)}» закрыта, правки не в main"
+    body = "\n".join(lines) + f"\n\n{cwd}\nclaude --resume {session.id}\nили /merge-check в репозитории"
+    subprocess.run(["notify-send", "-u", "critical", "-a", "Claude Code merge-check", title, body], check=False)
+    log = os.path.join(transcripts.CACHE_DIR, "closed-unmerged.log")
+    os.makedirs(transcripts.CACHE_DIR, exist_ok=True)
+    with open(log, "a") as f:
+        f.write(json.dumps({"time": time.time(), "session": session.id, "cwd": cwd, "lines": lines}, ensure_ascii=False) + "\n")
+
+
+def hook_start():
+    data, cwd = hook_input()
+    repo, items = scan.scan_path(cwd, DAYS)
+    if repo is None:
+        return
+    closed = [i for i in items if i.state == "closed" and data.get("session_id") not in {s.id for s in i.sessions}]
+    if not closed:
+        return
+    names = [brief(i, repo) for i in closed if i.kind != "files"]
+    trees = {}
+    for item in closed:
+        if item.kind == "files":
+            files, sessions = trees.setdefault(item.worktree, (set(), set()))
+            files.update(item.files, item.probable)
+            sessions.update(s.id for s in item.sessions)
+    for tree, (files, sessions) in trees.items():
+        where = "main tree" if tree == repo.root else os.path.basename(tree)
+        names.append(f"{len(files)} файлов не закоммичено в {where} ({len(sessions)} сессий)")
+    text = f"merge-check: закрытые сессии оставили не влитое в {repo.target}: " + ", ".join(names[:6])
+    if len(names) > 6:
+        text += f" и ещё {len(names) - 6}"
+    print(json.dumps({
+        "systemMessage": "⚠ " + text + ". Запусти /merge-check",
+        "hookSpecificOutput": {"hookEventName": "SessionStart",
+                               "additionalContext": text + ". Mention it to the user in the first reply and offer /merge-check."},
+    }, ensure_ascii=False))
+
+
+def main():
+    parser = argparse.ArgumentParser(prog="merge-check", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = parser.add_subparsers(dest="command", required=True)
+    p = sub.add_parser("scan")
+    p.add_argument("--repo", default=".")
+    p.add_argument("--days", type=float, default=DAYS)
+    p.add_argument("--json", action="store_true")
+    for name in ("ignore", "unignore"):
+        sub.add_parser(name).add_argument("glob")
+    sub.add_parser("hook").add_argument("event", choices=["stop", "end", "start"])
+    args = parser.parse_args()
+    if args.command == "scan":
+        cmd_scan(args)
+    elif args.command in ("ignore", "unignore"):
+        cmd_ignore(args, args.command == "ignore")
+    elif args.event == "stop":
+        hook_stop()
+    elif args.event == "end":
+        hook_end()
+    else:
+        hook_start()
+
+
+if __name__ == "__main__":
+    main()
