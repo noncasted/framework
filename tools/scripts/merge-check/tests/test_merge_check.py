@@ -175,6 +175,25 @@ class ScanTests(Fixture):
         _, items = self.scan()
         self.assertEqual([("detached", "closed")], [(i.kind, i.state) for i in items])
 
+    def clone_detached(self):
+        """A clone on a detached HEAD, like a submodule: origin/HEAD names the default branch."""
+        clone = os.path.join(self.tmp, "proj", "sub")
+        git(self.tmp, "clone", "-q", self.repo, clone)
+        git(clone, "checkout", "-q", "--detach")
+        return clone
+
+    def test_detached_main_worktree_targets_the_default_branch(self):
+        clone = self.clone_detached()
+        self.assertEqual("main", gitrepo.open_repo(clone).target)
+
+    def test_detached_main_worktree_on_a_pushed_commit_is_clean(self):
+        clone = self.clone_detached()
+        self.commit_on(self.repo, "f.txt", "f\n", "upstream")
+        git(clone, "fetch", "-q")
+        git(clone, "checkout", "-q", "--detach", "origin/main")  # local main stays behind, like a moved submodule pointer
+        _, items = scan.scan_path(clone, 7)
+        self.assertEqual([], items)
+
     def test_transcript_is_read_incrementally(self):
         now = time.time()
         first = self.write("a.txt", "x\n")

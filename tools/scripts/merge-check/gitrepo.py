@@ -75,11 +75,19 @@ def open_repo(path):
     common = common_dir_of(toplevel)
     worktrees = _worktrees(toplevel)
     main = worktrees[0]
-    target = git(main.path, "config", "--get", "merge-check.target", check=False).strip() or main.branch
-    if target is None:
-        raise RuntimeError(f"the main worktree {main.path} is detached and merge-check.target is not set")
+    target = git(main.path, "config", "--get", "merge-check.target", check=False).strip() or main.branch \
+        or _default_branch(main.path)
     ignore = git(main.path, "config", "--get-all", "merge-check.ignore", check=False).split()
     return Repo(common, main.path, target, worktrees, ignore)
+
+
+def _default_branch(path):
+    """The branch origin/HEAD names, for a main worktree on a detached HEAD (a submodule)."""
+    head = git(path, "symbolic-ref", "-q", "--short", "refs/remotes/origin/HEAD", check=False).strip()
+    if not head:
+        raise RuntimeError(f"the main worktree {path} is detached, origin/HEAD is not set and merge-check.target "
+                           f"is not set (git -C {path} config merge-check.target <branch>)")
+    return head.removeprefix("origin/")
 
 
 def _worktrees(cwd):
@@ -134,7 +142,8 @@ def last_commit_time(repo, ref):
 
 
 def on_any_branch(repo, sha):
-    return bool(git(repo.root, "for-each-ref", "--contains", sha, "--format=x", "refs/heads").strip())
+    """A commit a local or a remote branch holds is not lost (a submodule sits on a pushed commit)."""
+    return bool(git(repo.root, "for-each-ref", "--contains", sha, "--format=x", "refs/heads", "refs/remotes").strip())
 
 
 def dirty_files(worktree):
