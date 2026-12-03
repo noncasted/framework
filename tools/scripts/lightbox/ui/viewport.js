@@ -1,23 +1,27 @@
 "use strict";
 
-// A zoomable, pannable image inside a box. The view {k, cx, cy}: k is the zoom over "fit to the box", (cx, cy) the
-// point of the image (0..1) at the centre of the box. Several viewports may share one view object (synced zoom).
+// A zoomable, pannable image or video inside a box. The view {k, cx, cy}: k is the zoom over "fit to the box", (cx, cy)
+// the point of the image (0..1) at the centre of the box. Several viewports may share one view object (synced zoom).
+// The media (store.py): {kind: "image", src} | {kind: "frames", frames, durations} | {kind: "video", src, duration};
+// a Timeline (timeline.js) moves the frames and videos by seek(t).
 class Viewport {
   constructor(element, handlers = {}) {
     this.element = element;
     this.img = element.querySelector("img");
+    this.video = element.querySelector("video");
     this.badge = element.querySelector(".zoom");
     this.handlers = handlers;
     this.view = { k: 1, cx: 0.5, cy: 0.5 };
     this.size = null;
-    this.frames = [];
-    this.timer = 0;
-    this.img.addEventListener("load", () => {
-      if (!this.size) {
-        this.size = { w: this.img.naturalWidth || 512, h: this.img.naturalHeight || 512 };
-        this.handlers.onSize?.(this.size);
-      }
-      this.layout();
+    this.media = null;
+    this.objectUrl = null;
+    this.ends = [];      // frames: the time each frame ends at, seconds
+    this.frame = -1;
+    this.preloaded = [];
+    this.img.addEventListener("load", () => this.sized(this.img.naturalWidth, this.img.naturalHeight));
+    this.video.addEventListener("loadedmetadata", () => {
+      this.sized(this.video.videoWidth, this.video.videoHeight);
+      this.handlers.onDuration?.();
     });
     element.addEventListener("wheel", (e) => this.onWheel(e), { passive: false });
     element.addEventListener("pointerdown", (e) => this.onPointerDown(e));
@@ -28,19 +32,95 @@ class Viewport {
     new ResizeObserver(() => this.layout()).observe(element);
   }
 
-  show(frames, delay) {
-    clearInterval(this.timer);
+  sized(w, h) {
+    if (!this.size) {
+      this.size = { w: w || 512, h: h || 512 };
+      this.handlers.onSize?.(this.size);
+    }
+    this.layout();
+  }
+
+  show(media) {
+    this.stop();
     this.size = null;
-    this.frames = frames;
-    this.img.src = frames[0];
-    if (frames.length > 1) {
-      for (const src of frames) new Image().src = src;
-      let index = 0;
-      this.timer = setInterval(() => { index = (index + 1) % frames.length; this.img.src = frames[index]; }, delay);
+    this.media = media;
+    const video = media.kind === "video";
+    this.img.hidden = video;
+    this.video.hidden = !video;
+    if (video) {
+      // The GStreamer player of WebKit does not load from the cv: scheme of the page; a blob of the file it plays.
+      fetch(media.src).then((response) => response.blob()).then((blob) => {
+        if (this.media !== media) return;
+        this.objectUrl = URL.createObjectURL(blob);
+        this.video.src = this.objectUrl;
+      });
+    } else if (media.kind === "frames") {
+      let end = 0;
+      this.ends = media.durations.map((d) => (end += d));
+      this.preloaded = media.frames.map((src) => { const image = new Image(); image.src = src; return image; });
+      this.frame = 0;
+      this.img.src = media.frames[0];
+    } else {
+      this.img.src = media.src;
     }
   }
 
-  stop() { clearInterval(this.timer); }
+  stop() {
+    if (this.media?.kind === "video") {
+      this.video.pause();
+      this.video.removeAttribute("src");
+      this.video.load();
+      if (this.objectUrl) URL.revokeObjectURL(this.objectUrl);
+      this.objectUrl = null;
+    }
+    this.media = null;
+    this.preloaded = [];
+  }
+
+  // Seconds of the media; 0 for a still image.
+  duration() {
+    if (this.media?.kind === "frames") return this.ends[this.ends.length - 1];
+    if (this.media?.kind === "video") return Number.isFinite(this.video.duration) ? this.video.duration : this.media.duration;
+    return 0;
+  }
+
+  // The moment after t (seconds) the picture changes by itself: the end of the frame shown; never for a video or an image.
+  nextChange(t) {
+    if (this.media?.kind !== "frames") return Infinity;
+    const end = this.ends.find((e) => e > t);
+    return end ?? Infinity;
+  }
+
+  // Show the moment t (seconds) of the timeline; past the end of the media, its last frame.
+  seek(t, playing) {
+    if (this.media?.kind === "frames") {
+      let index = this.ends.findIndex((end) => end > t);
+      if (index < 0) index = this.ends.length - 1;
+      if (index !== this.frame) { this.frame = index; this.img.src = this.media.frames[index]; }
+    } else if (this.media?.kind === "video" && this.objectUrl) {
+      this.seekVideo(t, playing);
+    }
+  }
+
+  // A playing timeline lets the video play by itself and corrects it only when it drifts away; a paused one seeks.
+  seekVideo(t, playing) {
+    const v = this.video, end = this.duration();
+    if (t >= end - 0.02) {
+      if (!v.paused) v.pause();
+      if (!v.ended && !v.seeking && end - v.currentTime > 0.05) v.currentTime = Math.max(0, end - 0.001);
+      return;
+    }
+    if (!playing) {
+      if (!v.paused) v.pause();
+      if (Math.abs(v.currentTime - t) > 0.001) v.currentTime = t;
+      return;
+    }
+    if (!v.seeking && Math.abs(v.currentTime - t) > 0.25) v.currentTime = t;
+    if (v.paused) {
+      // A pause of the timeline before the start of the playback interrupts it; nothing else is expected to fail.
+      v.play().catch((error) => { if (error.name !== "AbortError") throw error; });
+    }
+  }
 
   fit() { return this.size ? Math.min(this.element.clientWidth / this.size.w, this.element.clientHeight / this.size.h) : 1; }
   scale() { return this.fit() * this.view.k; }
@@ -51,11 +131,12 @@ class Viewport {
     const w = this.size.w * s, h = this.size.h * s;
     const left = this.element.clientWidth / 2 - this.view.cx * w;
     const top = this.element.clientHeight / 2 - this.view.cy * h;
-    this.img.style.width = `${w}px`;
-    this.img.style.height = `${h}px`;
-    this.img.style.transform = `translate(${left}px, ${top}px)`;
+    const shown = this.media?.kind === "video" ? this.video : this.img;
+    shown.style.width = `${w}px`;
+    shown.style.height = `${h}px`;
+    shown.style.transform = `translate(${left}px, ${top}px)`;
     const devicePercent = s * devicePixelRatio * 100;
-    this.img.classList.toggle("pixelated", devicePercent >= 199.5);
+    shown.classList.toggle("pixelated", devicePercent >= 199.5);
     if (this.badge) this.badge.textContent = `${this.size.w}×${this.size.h}  ${formatPercent(devicePercent)}`;
   }
 
@@ -132,7 +213,21 @@ const $ = (id) => document.getElementById(id);
 function viewportElement() {
   const element = document.createElement("div");
   element.className = "viewport";
-  element.innerHTML = '<img alt=""><span class="zoom"></span>';
+  element.innerHTML = '<img alt=""><video muted playsinline preload="auto" hidden></video><span class="zoom"></span>';
   return element;
 }
 
+
+// The picture of a media for a thumbnail.
+function thumbnail(media) {
+  return media.kind === "frames" ? media.frames[0] : media.kind === "video" ? media.poster : media.src;
+}
+
+// "12 кадров, 1.2 с" for a tile, "" for a still image.
+function mediaSummary(media) {
+  if (media.kind === "frames") return `${media.frames.length} кадров, ${formatSeconds(media.durations.reduce((a, b) => a + b, 0))} с`;
+  if (media.kind === "video") return `видео, ${formatSeconds(media.duration)} с`;
+  return "";
+}
+
+function formatSeconds(t) { return t.toFixed(2); }

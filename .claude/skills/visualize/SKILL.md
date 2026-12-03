@@ -107,12 +107,14 @@ Then give one line per variant and a recommendation with the reason, and let the
 the frame of D"). Do not implement before the answer.
 
 - With Лайтбокс (`lightbox-pick` on the PATH): pass the variant sources, not the sheet, so each one zooms on its own, and run it in
-  the background (`run_in_background: true`); its JSON is the answer, `note` carries the mix:
+  the background (`run_in_background: true`); its JSON is the answer, `note` carries the mix; an empty `selected` with a `note` means none fits, the note says why
+  (make new variants from it):
   ```
   lightbox-pick --title "<topic>: <short brief>" --from "/visualize <topic>: <tools that drew them>" \
       "A=<dir>/A_<slug>.png:<caption>" "B=<dir>/B_<slug>/:<caption>" ...
   ```
-  A folder of frames plays at `--delay` ms. A cancelled pick (exit 3) is no answer: ask in text.
+  A folder of frames plays at `--delay` ms; GIFs, videos and folders share one timeline with a slider (the longest
+  sets its length, a shorter one holds its last frame). A cancelled pick (exit 3) is no answer: ask in text.
 - Without it: read the sheet PNG so it is in the conversation and ask in text.
 
 Under `/auto` the user is not there: take the recommended variant, record the choice and the alternatives in the

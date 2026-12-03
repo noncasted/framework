@@ -10,7 +10,7 @@
   <button class="tab active" data-pane="view">Просмотр <span id="view-count">0</span></button>
   <button class="tab" data-pane="pick" id="pick-tab" hidden>Выбор</button>
   <span class="spacer"></span>
-  <span class="hint">колесо — зум, тащить левой кнопкой или зажатым колесом — сдвиг, 0 — вписать, 1 — 1:1, двойной клик — крупно</span>
+  <span class="hint">колесо — зум, тащить левой кнопкой или зажатым колесом — сдвиг, 0 — вписать, 1 — 1:1, двойной клик — крупно, пробел — пауза анимаций</span>
 </header>
 
 <section id="view" class="pane active">
@@ -18,7 +18,8 @@
     <div class="from" id="view-from">Пока ничего не показано</div>
     <div class="meta" id="view-meta"></div>
   </div>
-  <div class="viewport" id="view-port"><img alt=""><span class="zoom"></span></div>
+  <div class="viewport" id="view-port"><img alt=""><video muted playsinline preload="auto" hidden></video><span class="zoom"></span></div>
+  <div class="timeline" id="view-timeline" hidden><button class="play"></button><input type="range" min="0" step="any" value="0"><span class="clock"></span></div>
   <div class="strip" id="view-strip"></div>
 </section>
 
@@ -39,8 +40,9 @@
     <span class="hint">клик по картинке или буква — отметить, «Выбрать» — сразу этот</span>
   </div>
   <div class="grid" id="grid"></div>
+  <div class="timeline" id="pick-timeline" hidden><button class="play"></button><input type="range" min="0" step="any" value="0"><span class="clock"></span></div>
   <footer class="answer">
-    <input id="note" placeholder="Комментарий: например «B, но рамка из D»" autocomplete="off">
+    <input id="note" placeholder="Комментарий: «B, но рамка из D» или, без отметок, «ни один не подходит: …»" autocomplete="off">
     <span id="marked">Отмечено: —</span>
     <button id="submit" class="primary">Отправить отмеченные</button>
     <button id="cancel">Отмена</button>
@@ -55,11 +57,13 @@
     <button id="detail-choose" class="primary">Выбрать этот</button>
     <button id="detail-close">Закрыть (Esc)</button>
   </div>
-  <div class="viewport" id="detail-port"><img alt=""><span class="zoom"></span></div>
+  <div class="viewport" id="detail-port"><img alt=""><video muted playsinline preload="auto" hidden></video><span class="zoom"></span></div>
+  <div class="timeline" id="detail-timeline" hidden><button class="play"></button><input type="range" min="0" step="any" value="0"><span class="clock"></span></div>
   <div class="meta" id="detail-meta"></div>
 </div>
 
 <script src="cv://ui/viewport.js"></script>
+<script src="cv://ui/timeline.js"></script>
 <script src="cv://ui/pick.js"></script>
 <script src="cv://ui/app.js"></script>
 </body>

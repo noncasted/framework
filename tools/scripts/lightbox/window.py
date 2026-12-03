@@ -4,59 +4,15 @@ import os
 import select
 import shutil
 import socket
+import subprocess
 import threading
 import time
 from pathlib import Path
 
 from session import hypr_dispatch, hyprctl_json
+from store import MIME, Store
 
 HERE = Path(__file__).resolve().parent
-MIME = {
-    ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif", ".webp": "image/webp",
-    ".bmp": "image/bmp", ".svg": "image/svg+xml", ".tif": "image/tiff", ".tiff": "image/tiff",
-    ".html": "text/html", ".js": "text/javascript", ".css": "text/css",
-}
-
-
-class Store:
-    """Snapshots of the shown images and the history of the viewer, kept in the cache folder of the terminal."""
-
-    def __init__(self, folder):
-        self.folder = folder
-        self.images = folder / "images"
-        self.images.mkdir(parents=True, exist_ok=True)
-        self.index_file = folder / "history.json"
-        self.history = json.loads(self.index_file.read_text()) if self.index_file.exists() else []
-        self.next_id = max((int(name.split(".")[0]) for name in os.listdir(self.images)), default=0) + 1
-
-    def snapshot(self, path):
-        source = Path(path)
-        name = f"{self.next_id}{source.suffix.lower()}"
-        self.next_id += 1
-        shutil.copyfile(source, self.images / name)
-        return f"cv://img/{name}"
-
-    def frames(self, path):
-        source = Path(path)
-        if source.is_dir():
-            return [self.snapshot(p) for p in sorted(p for p in source.iterdir() if p.suffix.lower() == ".png")]
-        return [self.snapshot(source)]
-
-    def add_shown(self, items):
-        added = []
-        for item in items:
-            entry = {"src": self.snapshot(item["path"]), "path": item["path"], "from": item["from"],
-                     "time": time.strftime("%H:%M:%S")}
-            self.history.append(entry)
-            added.append(entry)
-        self.index_file.write_text(json.dumps(self.history, ensure_ascii=False))
-        return added
-
-    def read(self, name):
-        path = self.images / name
-        if path.parent != self.images:
-            raise PermissionError(name)
-        return path.read_bytes(), MIME[path.suffix.lower()]
 
 
 class App:
@@ -65,11 +21,15 @@ class App:
         # driver's exit-time teardown races WebKit's GL cleanup, and each closed window leaves a core dump and a
         # "Process crashed" notification. The web process inherits this environment; CPU painting avoids the crash.
         os.environ.setdefault("WEBKIT_SKIA_ENABLE_CPU_RENDERING", "1")
+        # The GL video sink of the GStreamer player paints every video as a green box on this driver; the plain sink
+        # paints the frames.
+        os.environ.setdefault("WEBKIT_GST_DISABLE_GL_SINK", "1")
         import gi
         gi.require_version("Gtk", "4.0")
         gi.require_version("WebKit", "6.0")
-        from gi.repository import Gio, GLib, Gtk, WebKit
-        self.Gio, self.GLib, self.Gtk, self.WebKit = Gio, GLib, Gtk, WebKit
+        gi.require_version("Soup", "3.0")
+        from gi.repository import Gio, GLib, Gtk, Soup, WebKit
+        self.Gio, self.GLib, self.Gtk, self.Soup, self.WebKit = Gio, GLib, Gtk, Soup, WebKit
         self.args = args
         self.store = Store(Path(args.cache))
         self.ready = False
@@ -94,6 +54,7 @@ class App:
         content.connect("script-message-received::cv", self.on_script_message)
         self.view = WebKit.WebView(user_content_manager=content)
         self.view.get_context().register_uri_scheme("cv", self.on_scheme)
+        self.view.get_context().get_security_manager().register_uri_scheme_as_cors_enabled("cv")
         settings = self.view.get_settings()
         settings.set_enable_developer_extras(True)
         self.window.set_child(self.view)
@@ -131,7 +92,13 @@ class App:
             scheme_request.finish_error(GLib.Error.new_literal(Gio.io_error_quark(), str(error), 1))
             return
         stream = Gio.MemoryInputStream.new_from_bytes(GLib.Bytes.new(data))
-        scheme_request.finish(stream, len(data), mime)
+        response = self.WebKit.URISchemeResponse.new(stream, len(data))
+        response.set_content_type(mime)
+        # The page (cv://ui) fetches a video (cv://img) to hand it to the player as a blob: another origin.
+        headers = self.Soup.MessageHeaders.new(self.Soup.MessageHeadersType.RESPONSE)
+        headers.append("Access-Control-Allow-Origin", "*")
+        response.set_http_headers(headers)
+        scheme_request.finish_with_response(response)
 
     def on_script_message(self, _content, value):
         message = json.loads(value.to_json(0))
@@ -207,8 +174,9 @@ class App:
                 self.snapshot(message["path"], reply)
             else:
                 reply({"error": f"unknown command {message['cmd']}"})
-        except OSError as error:
-            reply({"error": str(error)})
+        except (OSError, subprocess.CalledProcessError, RuntimeError) as error:
+            detail = getattr(error, "stderr", None)
+            reply({"error": f"{error}{f': {detail.strip()}' if detail else ''}"})
         return False
 
     def snapshot(self, path, reply):
@@ -228,8 +196,8 @@ class App:
         pick_id = self.pick_counter
         message["_pick_id"] = pick_id
         items = [{"label": item["label"], "caption": item["caption"], "path": item["path"],
-                  "frames": self.store.frames(item["path"])} for item in message["items"]]
-        view = {"id": pick_id, "title": message["title"], "from": message["from"], "delay": message["delay"],
+                  "media": self.store.media(item["path"], message["delay"] / 1000)} for item in message["items"]]
+        view = {"id": pick_id, "title": message["title"], "from": message["from"],
                 "time": time.strftime("%H:%M:%S"), "items": items}
         self.picks[pick_id] = {"reply": reply, "view": view}
         self.push({"type": "pick", "pick": view})

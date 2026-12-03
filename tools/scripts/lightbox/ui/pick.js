@@ -4,10 +4,12 @@
 
 // --------------------------------------------------------------------------------------------------------- the pick
 
-let pick = null;   // {id, title, from, delay, items, closed}
+let pick = null;   // {id, title, from, items, closed}
 let tiles = [];    // {item, element, viewport, check}
 let columns = 3;
 let shared = { k: 1, cx: 0.5, cy: 0.5 };
+// One timeline for the tiles and the large view: the same moment of every variant.
+const pickTimeline = new Timeline([$("pick-timeline"), $("detail-timeline")]);
 
 function startPick(next) {
   for (const tile of tiles) tile.viewport.stop();
@@ -27,7 +29,8 @@ function startPick(next) {
   grid.replaceChildren();
   tiles = pick.items.map((item) => buildTile(item));
   for (const tile of tiles) grid.append(tile.element);
-  for (const tile of tiles) tile.viewport.show(tile.item.frames, pick.delay);
+  for (const tile of tiles) tile.viewport.show(tile.item.media);
+  pickTimeline.start(tiles.map((t) => t.viewport));
   applyColumns();
   renderMarked();
   showPane("pick");
@@ -66,7 +69,8 @@ function buildTile(item) {
   const foot = document.createElement("div");
   foot.className = "tile-foot";
   // Marks of left to right order keep the slashes in place when the start of the path is cut (direction: rtl).
-  foot.textContent = `\u200E${item.path}${item.frames.length > 1 ? `  (${item.frames.length} кадров)` : ""}\u200E`;
+  const summary = mediaSummary(item.media);
+  foot.textContent = `\u200E${item.path}${summary ? `  (${summary})` : ""}\u200E`;
   foot.title = item.path;
   element.append(head, port, foot);
 
@@ -75,6 +79,7 @@ function buildTile(item) {
     onChange: () => syncedChange(tile),
     onClick: () => toggleMark(tile),
     onDoubleClick: () => openDetail(tiles.indexOf(tile)),
+    onDuration: () => pickTimeline.measure(),
   });
   tile.viewport.view = $("sync").checked ? shared : { ...shared };
   check.addEventListener("change", () => renderMarked());
@@ -133,16 +138,26 @@ function renderMarked() {
   for (const tile of tiles) tile.element.classList.toggle("marked", tile.check.checked);
   const marked = markedLabels();
   $("marked").textContent = `Отмечено: ${marked.length ? marked.join(", ") : "—"}`;
-  $("submit").disabled = marked.length === 0;
+  renderSubmit();
   if (detailIndex >= 0) $("detail-check").checked = tiles[detailIndex].check.checked;
 }
 
+// The answer is the marked variants, a comment, or both: a comment alone says none of them fits and why.
+function renderSubmit() {
+  const marked = markedLabels().length > 0;
+  const note = $("note").value.trim() !== "";
+  $("submit").disabled = !marked && !note;
+  $("submit").textContent = marked || !note ? "Отправить отмеченные" : "Отправить комментарий без выбора";
+}
+
 function submit(labels) {
-  if (!pick || pick.closed || labels.length === 0) return;
-  post({ type: "pick-result", id: pick.id, selected: labels, note: $("note").value.trim() });
+  const note = $("note").value.trim();
+  if (!pick || pick.closed || (labels.length === 0 && note === "")) return;
+  post({ type: "pick-result", id: pick.id, selected: labels, note });
 }
 $("submit").addEventListener("click", () => submit(markedLabels()));
 $("cancel").addEventListener("click", () => { if (pick && !pick.closed) post({ type: "pick-cancel", id: pick.id }); });
+$("note").addEventListener("input", renderSubmit);
 $("note").addEventListener("keydown", (e) => {
   if (e.key === "Enter") { e.preventDefault(); submit(markedLabels()); }
   e.stopPropagation();
@@ -158,7 +173,8 @@ function closePick(id, answer) {
   const sent = $("sent");
   sent.hidden = false;
   if (answer.selected) {
-    sent.textContent = `Ответ отправлен: ${answer.selected.join(", ")}${answer.note ? ` — «${answer.note}»` : ""}. `
+    const chosen = answer.selected.length ? answer.selected.join(", ") : "без выбора";
+    sent.textContent = `Ответ отправлен: ${chosen}${answer.note ? ` — «${answer.note}»` : ""}. `
       + "Этот выбор закрыт, следующий откроется здесь же.";
   } else {
     const reasons = {
@@ -186,6 +202,7 @@ const detail = new Viewport($("detail-port"), {
   onChange: () => detail.layout(),
   onClick: () => { toggleMark(tiles[detailIndex]); },
   onDoubleClick: () => closeDetail(),
+  onDuration: () => pickTimeline.measure(),
 });
 
 function openDetail(index) {
@@ -200,13 +217,16 @@ function openDetail(index) {
   $("detail-check").disabled = pick.closed;
   $("detail-choose").disabled = pick.closed;
   detail.reset();
-  detail.show(tile.item.frames, pick.delay);
+  detail.show(tile.item.media);
+  pickTimeline.attach([...tiles.map((t) => t.viewport), detail]);
 }
 
 function closeDetail() {
+  if (detailIndex < 0) return;
   detailIndex = -1;
   detail.stop();
   $("detail").hidden = true;
+  pickTimeline.attach(tiles.map((t) => t.viewport));
 }
 $("detail-close").addEventListener("click", closeDetail);
 $("detail-check").addEventListener("change", () => { toggleMark(tiles[detailIndex]); });

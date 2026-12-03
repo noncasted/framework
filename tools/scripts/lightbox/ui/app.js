@@ -21,13 +21,15 @@ const viewer = new Viewport($("view-port"), {
   onChange: () => viewer.layout(),
   onDoubleClick: () => (viewer.view.k === 1 ? viewer.pixel() : viewer.reset()),
   onSize: (size) => { if (current >= 0) history[current].size = size; renderViewMeta(); },
+  onDuration: () => viewerTimeline.measure(),
 });
+const viewerTimeline = new Timeline([$("view-timeline")]);
 
 function addShown(items, select) {
   for (const item of items) {
     history.push(item);
     const thumb = document.createElement("img");
-    thumb.src = item.src;
+    thumb.src = thumbnail(item.media);
     thumb.title = `${item.from}\n${item.path}`;
     const index = history.length - 1;
     thumb.addEventListener("click", () => selectShown(index));
@@ -42,7 +44,8 @@ function selectShown(index) {
   current = index;
   const item = history[index];
   viewer.reset();
-  viewer.show([item.src], 0);
+  viewer.show(item.media);
+  viewerTimeline.start([viewer]);
   const thumbs = $("view-strip").children;
   for (let i = 0; i < thumbs.length; i++) thumbs[i].classList.toggle("current", i === index);
   thumbs[index].scrollIntoView({ inline: "nearest", block: "nearest" });
@@ -53,7 +56,9 @@ function renderViewMeta() {
   const item = history[current];
   $("view-from").textContent = item.from;
   const size = item.size ? `  ·  ${item.size.w}×${item.size.h}` : "";
-  $("view-meta").textContent = `${item.path}  ·  ${item.time}${size}  ·  ${current + 1}/${history.length}`;
+  const summary = mediaSummary(item.media);
+  $("view-meta").textContent = `${item.path}  ·  ${item.time}${size}${summary ? `  ·  ${summary}` : ""}  ·  `
+    + `${current + 1}/${history.length}`;
 }
 
 // ----------------------------------------------------------------------------------------------------- keyboard
@@ -81,6 +86,7 @@ document.addEventListener("keydown", (e) => {
   if (activePane === "view") {
     if (e.key === "ArrowLeft") selectShown(current - 1);
     else if (e.key === "ArrowRight") selectShown(current + 1);
+    else if (e.key === " " && viewerTimeline.moving) viewerTimeline.toggle();
     else if (!zoomKeys(e, (a) => a(viewer))) return;
     e.preventDefault();
     return;
@@ -88,6 +94,7 @@ document.addEventListener("keydown", (e) => {
   if (!pick) return;
   if (zoomKeys(e, eachZoomTarget)) { e.preventDefault(); return; }
   if (e.key === "Enter") { submit(markedLabels()); e.preventDefault(); return; }
+  if (e.key === " " && pickTimeline.moving) { pickTimeline.toggle(); e.preventDefault(); return; }
   const tile = tiles.find((t) => t.item.label.toLowerCase() === e.key.toLowerCase());
   if (tile) { toggleMark(tile); e.preventDefault(); }
 });

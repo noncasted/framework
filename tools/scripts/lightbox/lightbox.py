@@ -9,16 +9,19 @@ terminal.
   lightbox.py app ...                             the window itself (started by the commands above)
   lightbox.py debug eval <js> | snapshot <png>    drive the window from a script (checks)
 
-A variant is a PNG / JPEG / GIF / WebP / SVG or a folder of frame PNGs (played at --delay ms).
-The pick prints {"selected": ["B", "D"], "note": "..."} and exits 0; a cancelled pick prints
+A shown image or a variant is a PNG / JPEG / GIF / WebP / SVG, a video (MP4 / WebM / MOV / MKV) or, for a variant only,
+a folder of frame PNGs (played at --delay ms). GIFs, videos and folders of frames play on one timeline with a slider as
+long as the longest of them: a shorter one stops on its last frame until the timeline starts over.
+The pick prints {"selected": ["B", "D"], "note": "..."} and exits 0 (an empty "selected" with a note: none of them fits,
+the note says why); a cancelled pick prints
 {"cancelled": "<reason>"} and exits 3.
 
 The window lives on the workspace of the terminal that runs the session, takes no focus, and quits when the terminal
 does. Every image is snapshotted into $XDG_RUNTIME_DIR/lightbox-<terminal pid>/ when shown, so later edits of the
 file do not change what the history shows.
 
-Files: session.py finds the terminal and talks to its window (starting it when needed), window.py is the window, ui/ the
-page. install.sh links lightbox-show and lightbox-pick into ~/.local/bin.
+Files: session.py finds the terminal and talks to its window (starting it when needed), window.py is the window,
+store.py the snapshots and the history, media.py decodes GIFs and probes videos (ffmpeg), ui/ the page. install.sh links lightbox-show and lightbox-pick into ~/.local/bin.
 """
 import argparse
 import json
@@ -26,6 +29,7 @@ import string
 import sys
 from pathlib import Path
 
+from media import VIDEO_SUFFIXES
 from session import request
 
 IMAGE_SUFFIXES = {".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp", ".svg", ".tif", ".tiff"}
@@ -41,8 +45,8 @@ def image_path(text):
         frames = sorted(p for p in path.iterdir() if p.suffix.lower() == ".png")
         if not frames:
             raise SystemExit(f"lightbox: no png frames in {text}")
-    elif path.suffix.lower() not in IMAGE_SUFFIXES:
-        raise SystemExit(f"lightbox: not an image: {text}")
+    elif path.suffix.lower() not in IMAGE_SUFFIXES | VIDEO_SUFFIXES:
+        raise SystemExit(f"lightbox: not an image or a video: {text}")
     return str(path)
 
 
