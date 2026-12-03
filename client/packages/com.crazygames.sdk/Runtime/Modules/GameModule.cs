@@ -187,7 +187,11 @@ namespace CrazyGames
                 () => CopyToClipboardSDK(text),
                 () =>
                 {
+#if UNITY_EDITOR
+                    // FORK: the IMGUI clipboard only in the editor, where WrapSDKAction takes this branch; one
+                    // reference in a player keeps the IMGUI and text modules of the engine in the build (~300 KB).
                     GUIUtility.systemCopyBuffer = text;
+#endif
                 }
             );
         }
