@@ -10,14 +10,19 @@ Search: `git grep -nE 'platform\.reddit|PLATFORM_REDDIT|AddReddit' -- client/Pac
 Do: add `"com.noncasted.framework.platform.reddit": "file:../../tools/framework/client/platforms/reddit"` to `client/Packages/manifest.json`, a build profile
 `reddit` with the define `PLATFORM_REDDIT` (WebGL, GZip + the decompression fallback), the profile -> `PlatformType.Reddit` in the build step of the game that maps
 the profiles; reference `Internal.Platforms.Reddit` from the assembly of the publisher and call `await builder.AddReddit(platformOptions)` under
-`#if PLATFORM_REDDIT || UNITY_EDITOR` in an arm of its own (it registers the saves, moments, login, auth, ads, banners, invites and leaderboard itself;
-`client/platforms/reddit/CLAUDE.md`). In a `PLATFORM_REDDIT` player `BackendOptions.Url` is `""`: the meta requests go to the Devvit server of the app,
-which must answer the paths the game uses; there are no sockets on Reddit.
+`#if PLATFORM_REDDIT || UNITY_EDITOR` on every platform where it is compiled (the Reddit build and the editor), first, and run the other
+publishers (CrazyGames, the NoPlatform set, the saves of itch) only when the platform is not `PlatformType.Reddit`: they override its registrations
+(the last registration of a service wins) and the container generator takes every `RegisterInstance` of an installer as unconditional, so an
+installer skipped in an arm of its own leaves the generated class without its instances. `AddReddit` registers the saves, moments, login, auth, ads,
+banners, invites and leaderboard itself (`client/platforms/reddit/CLAUDE.md`; neon-dodge `GlobalPublisherExtensions.AddPublisher` is the example).
+In a `PLATFORM_REDDIT` player `BackendOptions.Url` is `""`: the meta requests go to the Devvit server of the app, which must answer the paths
+the game uses; there are no sockets on Reddit.
 
 ### The Devvit kit and the Reddit tools
 Who: a game published on Reddit (neon-dodge); the others nothing.
 Search: `git grep -n 'devvit-kit\|devvit-pack' -- tools/devvit tools/scripts`
 Do: the Devvit app of the game (`tools/devvit`) starts as a copy of `client/platforms/reddit/Devvit~/app-template` and depends on
-`"@noncasted/devvit-kit": "file:../framework/client/platforms/reddit/Devvit~"`; its server mounts `platformRoutes(devvitDeps)` at `/api/platform`,
+`"@noncasted/devvit-kit": "file:../framework/client/platforms/reddit/Devvit~"` with `preserveSymlinks: true` in its vite config and
+tsconfig (one copy of hono and `@devvit/web`); its server mounts `platformRoutes(devvitDeps)` at `/api/platform`,
 its page calls `runPage(...)` (`client/platforms/reddit/CLAUDE.md` § Devvit kit). The WebGL build goes into the app by
 `tools/framework/tools/scripts/reddit/devvit-pack.sh <build dir> tools/devvit`; `reddit-check.mjs --app tools/devvit` checks a playtest.

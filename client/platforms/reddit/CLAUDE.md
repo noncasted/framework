@@ -54,7 +54,9 @@ Reddit and talks only to the Devvit server of the app (TypeScript, Redis). Packa
 The generic web part of a Devvit app of a game: TypeScript sources without a build step (the vite of the game bundles
 them; `~` hides the folder from Unity). A game depends on it by `"@noncasted/devvit-kit":
 "file:../framework/client/platforms/reddit/Devvit~"` in the `package.json` of its app (`tools/devvit`) and copies
-`app-template/` once (`devvit.json`, `vite.config.ts`, `src/client/{index.html,script.ts}`, `src/server/index.ts`). Node
+`app-template/` once (`devvit.json`, `vite.config.ts`, `src/client/{index.html,script.ts}`, `src/server/index.ts`). The app keeps
+`preserveSymlinks: true` in its vite config (the template) and in its tsconfig: the imports of the kit (hono, `@devvit/web`) then
+resolve from the `node_modules` of the app, not from those of `Devvit~` (two copies, two `context` of Devvit, two `Hono` types). Node
 >= 22 (24 in `engines`); `npm ci && npm test && npx tsc --build && npm run lint` here, the stage `devvit` of `test-all.sh`.
 
 - `@noncasted/devvit-kit/client`: `runPage({ companyName, productName, productVersion, pixelRatio: { min, max },
