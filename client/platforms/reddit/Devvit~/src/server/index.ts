@@ -10,7 +10,7 @@ export { devvitJourneys, lastJourney, lastJourneyKey, rememberJourney, type Jour
 export * from './core/json';
 export type { PlatformDeps } from './core/platformDeps';
 export { profileKey, readProfiles, saveProfile, touchOwnProfile, type Profile } from './core/profiles';
-export { devvitUsers, userIdPattern, type RedditUser, type RedditUsers } from './core/redditUsers';
+export { devvitUsers, userIdPattern, type NamedUser, type RedditUser, type RedditUsers } from './core/redditUsers';
 export { redisStore } from './core/redisStore';
 export { requestUserId } from './core/requestUser';
 export { devvitSocial, type FlairStyle, type Social } from './core/social';

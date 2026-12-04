@@ -6,7 +6,7 @@ import type { Social } from '../core/social';
 import { MemoryStore } from './memoryStore';
 
 // PlatformDeps of a test: a store in memory, a user (`t2_alice` until `signIn` / `signOut`) and a clock the test moves by
-// hand; every `t2_<name>` is the Reddit user `<name>` with a snoovatar. The Journeys and the Reddit social actions are
+// hand; every `t2_<name>` is the Reddit user `<name>` with a snoovatar (`users.find` knows every name but `nobody`), the subreddit `kit_test`. The Journeys and the Reddit social actions are
 // recorded as lines of text (`journeyLog`, `redditLog`), the flairs as the last text of every name; the journeys are `j1`,
 // `j2`, ..., the posts `t3_p1`, ..., the comments `t1_c1`, .... A game extends it with its own deps.
 export class TestDeps implements PlatformDeps {
@@ -66,10 +66,20 @@ export class TestDeps implements PlatformDeps {
 
       this.redditLog.push(`subscribe ${this.userId()}`);
     },
+    removeFlair: async (username) => {
+      this.flairs.delete(username);
+      this.redditLog.push(`unflair ${username}`);
+    },
+    subredditName: () => 'kit_test',
   };
 
   readonly users: RedditUsers = {
     current: async (userId) => this.redditUser(userId),
+    find: async (idOrName) => {
+      if (idOrName.startsWith('t2_')) return { userId: idOrName, name: idOrName.slice('t2_'.length) };
+
+      return idOrName === 'nobody' ? undefined : { userId: `t2_${idOrName}`, name: idOrName };
+    },
   };
 
   signIn(user: string): void {

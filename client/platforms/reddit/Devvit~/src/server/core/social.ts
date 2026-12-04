@@ -20,9 +20,13 @@ export type Social = {
   // A reply of the user (runAs USER) to the comment `parentId`. Its id (t1_).
   commentAsUser(parentId: string, text: string): Promise<string>;
   subscribe(): Promise<void>;
+  // Takes the flair of the user off. Throws when Reddit refuses (no flair, flair off): the caller decides if it matters.
+  removeFlair(username: string): Promise<void>;
+  // The subreddit of the request (the link to a post of a menu answer); throws outside of a subreddit.
+  subredditName(): string;
 };
 
-function subredditName(): string {
+function currentSubreddit(): string {
   const name = context.subredditName;
 
   if (!name) throw new Error('No subreddit in the context');
@@ -47,7 +51,7 @@ export const devvitSocial: Social = {
 
   async setFlair(username, text, style) {
     try {
-      await reddit.setUserFlair({ subredditName: subredditName(), username, text, ...style });
+      await reddit.setUserFlair({ subredditName: currentSubreddit(), username, text, ...style });
       return true;
     } catch (error) {
       console.error(`[Flair] ${username}: refused`, error);
@@ -71,4 +75,8 @@ export const devvitSocial: Social = {
   },
 
   subscribe: () => reddit.subscribeToCurrentSubreddit(),
+
+  removeFlair: (username) => reddit.removeUserFlair(currentSubreddit(), username),
+
+  subredditName: currentSubreddit,
 };
