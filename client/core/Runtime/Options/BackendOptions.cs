@@ -24,10 +24,15 @@ namespace Internal
         // The backend this client talks to: the chosen one in the editor, production in a build (see Url).
         public BackendEnvironment Target => Application.isEditor == false ? BackendEnvironment.Production : _environment;
 
+        // A Reddit build (PLATFORM_REDDIT) has no backend of its own: its backend is the Devvit server of the page, reached
+        // by relative paths on the same origin (the CSP of Reddit allows only 'self'), so its url is empty.
         public string Url
         {
             get
             {
+#if PLATFORM_REDDIT && !UNITY_EDITOR
+                return string.Empty;
+#else
                 if (Application.isEditor == false)
                     return _productionApiUrl;
 
@@ -37,6 +42,7 @@ namespace Internal
                     BackendEnvironment.Production => _productionApiUrl,
                     _ => throw new ArgumentOutOfRangeException()
                 };
+#endif
             }
         }
 

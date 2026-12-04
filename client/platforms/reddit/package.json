@@ -1,0 +1,12 @@
+{
+  "name": "com.noncasted.framework.platform.reddit",
+  "displayName": "Framework Platform Reddit",
+  "version": "0.1.0",
+  "unity": "7000.0",
+  "description": "Reddit (a Devvit web view): the bridge to the Devvit server of the page, the page effects (share, login prompt, toast, confirm form, open url), the Reddit user, the saves in Redis for a logged in user, the login prompt, the app-ready moment; the saves of itch for a logged out viewer (namespace Global.Publisher.Reddit).",
+  "dependencies": {
+    "com.noncasted.framework.core": "0.1.0",
+    "com.noncasted.framework.publish": "0.1.0",
+    "com.noncasted.framework.platform.itch": "0.1.0"
+  }
+}

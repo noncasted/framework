@@ -22,3 +22,9 @@ the other platform are the game's; the SDK calls go through `ICrazyGamesSdk` (a 
 which the game reacts to itself: with the Data module the saves must be read again, neon-dodge reloads the page). Both assemblies compile only for `PLATFORM_CRAZYGAMES` and the
 editor, so the call stands under `#if PLATFORM_CRAZYGAMES || UNITY_EDITOR`; the game owns `Resources/CrazyGamesSettings.asset` (without it every call of the SDK
 in the editor throws).
+
+`reddit` (`await AddReddit(PlatformOptions)`: a Devvit Web app; on `PlatformType.Reddit` the bridge to the Devvit server of the page `IDevvitApi`, the page
+`IRedditPage`, `RedditUser` read once, the saves on the server for a logged in user or the saves of itch for a logged out viewer, Journeys App.Ready on `Loaded`,
+the login prompt for a logged out viewer, the guest auth and the `NoPlatform` ads, banners, invites and leaderboard; elsewhere the `NoPlatform` set, the saves
+are the game's; `BackendOptions.Url` is `""` under `PLATFORM_REDDIT`, the Devvit server answers the meta same-origin; compiled only for `PLATFORM_REDDIT` and the
+editor, so the call stands under `#if PLATFORM_REDDIT || UNITY_EDITOR`; the facts of the platform and the routes of the kit: `reddit/CLAUDE.md`).

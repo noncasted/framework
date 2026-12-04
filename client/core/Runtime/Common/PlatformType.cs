@@ -15,6 +15,9 @@
         // CrazyGames: the crazygames build profile (define PLATFORM_CRAZYGAMES).
         CrazyGames = 150,
 
+        // Reddit (a Devvit web view): the reddit build profile (define PLATFORM_REDDIT).
+        Reddit = 160,
+
         // Desktop: the steam_windows / steam_linux build profiles (define PLATFORM_STEAM).
         Steam = 310,
 
