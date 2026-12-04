@@ -26,6 +26,7 @@ namespace Global.Publisher.CrazyGames.Tests
         private readonly List<string> _clipboard = new();
         private readonly List<Action<PortalUser>> _authListeners = new();
         private readonly List<(string Encrypted, long Score)> _scores = new();
+        private readonly List<string> _bannerRequests = new();
 
         private Action _started;
         private Action<SdkError> _error;
@@ -46,6 +47,9 @@ namespace Global.Publisher.CrazyGames.Tests
         public IReadOnlyList<Action<PortalUser>> AuthListeners => _authListeners;
         public IReadOnlyList<(string Encrypted, long Score)> Scores => _scores;
 
+        // The JSON of each RequestBanners, in order.
+        public IReadOnlyList<string> BannerRequests => _bannerRequests;
+
         public UniTask Init() => _init.Task;
 
         public bool HasData(string key) => _data.ContainsKey(key);
@@ -61,6 +65,8 @@ namespace Global.Publisher.CrazyGames.Tests
             _error = error;
             _finished = finished;
         }
+
+        public void RequestBanners(string bannersJson) => _bannerRequests.Add(bannersJson);
 
         public void GameplayStart() => _calls.Add(GameplayStartCall);
         public void GameplayStop() => _calls.Add(GameplayStopCall);

@@ -36,6 +36,9 @@ namespace Global.Publisher.CrazyGames
                 builder.Register<CrazyGamesMoments>()
                        .As<IPlatformMoments>();
 
+                builder.Register<CrazyGamesBanners>()
+                       .As<IPlatformBanners>();
+
                 // The only alternative with a phase in this installer (C-DI-6): the scope that calls it may have no
                 // other group of alternatives with IScopeSetup.
                 builder.Register<CrazyGamesInvites>()
@@ -52,6 +55,9 @@ namespace Global.Publisher.CrazyGames
 
                 builder.Register<NoPlatformMoments>()
                        .As<IPlatformMoments>();
+
+                builder.Register<NoPlatformBanners>()
+                       .As<IPlatformBanners>();
 
                 builder.Register<NoPlatformInvites>()
                        .As<IPlatformInvites>();
