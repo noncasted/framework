@@ -118,7 +118,7 @@ temperature and the charge limit of `pymobiledevice3 diagnostics battery`, no ch
 ```
 T() { python3 "$WB/thermal/thermal.py" --device <name> "$@"; }
 T check                     # one JSON sample with "cold" and "reasons"; exit 0 cold, 3 hot
-T cooldown [--timeout 1800] # hot: every page of Chrome / Safari to about:blank, the screen darkened, waits until cold; exit 1 if not
+T cooldown [--timeout 1800] # hot: every page of Chrome / Safari to about:blank, the screen darkened where allowed, waits until cold; exit 1 if not
 T watch --interval 30 --log <out>/thermal.jsonl   # in the background next to a series: a judged sample every 30 s
 ```
 
@@ -136,8 +136,10 @@ T watch --interval 30 --log <out>/thermal.jsonl   # in the background next to a 
   android 36 / 38, ios 35 C). Android in hot weather idles warmer: raise its limit there rather than wait forever.
 
 Measured 2026-12-04: Redmi 12 after runs on the cable battery 41.8, skin 45, CPU 57 (status 0, `cpu_adaptive_0` already 1);
-iPad 7 after runs battery 45.7 with the charge limited (index 2); a resting iPhone 11 on the cable 31.2. The Redmi has a lock code:
-its screen is dimmed, not switched off, during `cooldown` (off would lock it).
+iPad 7 after runs battery 45.7 with the charge limited (index 2); a resting iPhone 11 on the cable 31.2. The Redmi has a lock code
+(an off screen would lock it) and refuses the brightness to adb without "USB debugging (Security settings)": its `cooldown` only
+stops the game. Its `cpu_adaptive_0` stays 1 at CPU 43 C too: a cooling device is information, the verdict ignores it. A
+background tab Chrome froze does not answer CDP: `cooldown` leaves it after 5 s.
 
 ## Report
 

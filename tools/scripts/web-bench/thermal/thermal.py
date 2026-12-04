@@ -14,7 +14,7 @@ Usage: thermal.py --device <name> <command> ...
   cooldown [--interval S] [--timeout S]
                              cold: prints the sample, exit 0, touches nothing. Hot: stops the game (every page of
                              Chrome / Safari to about:blank), darkens the device (Android: screen off without a lock
-                             code, else brightness 1; iOS: nothing more), samples every S seconds (30) to stderr until
+                             code, else brightness 1 if adb may write settings; iOS: nothing more), samples every S seconds (30) to stderr until
                              cold, gives the screen back and prints the cold sample (exit 0); not cold in --timeout
                              seconds (1800): exit 1 with the last sample and the reasons. Charging heats the battery:
                              a device that stays hot on the cable is named in the reasons.

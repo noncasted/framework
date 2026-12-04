@@ -6,8 +6,10 @@ A sample is a dict: time (UTC), device, kind, battery (C), charging, and per kin
   ios:     chargeLimit (AppleChargeRateLimitIndex: iOS slows the charge of a hot battery, 0 = no limit)
 iOS gives no CPU temperature and no thermal state over USB: the battery is the measure, its heat lags the chip by minutes.
 """
+import json
 import os
 import re
+import socket
 import subprocess
 import sys
 import time
@@ -104,6 +106,21 @@ def has_lock_code(verify_output):
     raise ThermalError(f'unexpected answer of locksettings verify: {verify_output.strip()[:200]}')
 
 
+def blank_android_page(adbctl, page):
+    """Page.navigate of the page to about:blank; False when it does not answer in 5 s - Chrome freezes background tabs, and
+    adbctl.call would end the process on that."""
+    ws = adbctl.WebSocket(page['webSocketDebuggerUrl'].replace('localhost', '127.0.0.1'), timeout=5)
+    ws.send(json.dumps({'id': 1, 'method': 'Page.navigate', 'params': {'url': 'about:blank'}}))
+    try:
+        while json.loads(ws.receive()).get('id') != 1:
+            pass
+    except socket.timeout:
+        return False
+    finally:
+        ws.sock.close()
+    return True
+
+
 def rest_android(device, log):
     """Stops the pages of Chrome (about:blank) and darkens the phone; returns the function that gives the screen back.
     Without a lock code the screen goes off; with one it only dims, an off screen would lock the phone for the agent."""
@@ -112,9 +129,10 @@ def rest_android(device, log):
         adbctl.forward(serial, port)
         for page in adbctl.pages(port):
             if page['url'] != 'about:blank' and 'webSocketDebuggerUrl' in page:
-                adbctl.call(page, 'Page.navigate', {'url': 'about:blank'})
-                log(f'chrome page {page["url"]} -> about:blank')
-    if not has_lock_code(adbctl.adb(serial, 'shell', 'locksettings', 'verify', check=False)):
+                answered = blank_android_page(adbctl, page)
+                log(f'chrome page {page["url"][:120]} -> ' + ('about:blank' if answered else
+                    'no answer in 5 s: a tab Chrome froze in the background, it costs nothing, left as it is'))
+    if not has_lock_code(adbctl.adb(serial, 'shell', 'locksettings verify 2>&1', check=False)):
         adbctl.adb(serial, 'shell', 'input', 'keyevent', 'KEYCODE_SLEEP')
         log('screen off')
 
@@ -124,7 +142,11 @@ def rest_android(device, log):
         return wake
     mode = adbctl.adb(serial, 'shell', 'settings', 'get', 'system', 'screen_brightness_mode').strip()
     level = adbctl.adb(serial, 'shell', 'settings', 'get', 'system', 'screen_brightness').strip()
-    adbctl.adb(serial, 'shell', 'settings', 'put', 'system', 'screen_brightness_mode', '0')
+    refused = adbctl.adb(serial, 'shell', 'settings put system screen_brightness_mode 0 2>&1', check=False)
+    if 'WRITE_SETTINGS' in refused:
+        log('the phone has a lock code and refuses the brightness to adb (Xiaomi: Developer options > "USB debugging '
+            '(Security settings)" off): the screen stays as it is, only the game is stopped')
+        return lambda: None
     adbctl.adb(serial, 'shell', 'settings', 'put', 'system', 'screen_brightness', '1')
     log(f'the phone has a lock code: screen dimmed instead of off (brightness {level}, mode {mode} restored after)')
 
@@ -144,7 +166,6 @@ def parse_ios(battery):
 
 
 def read_ios(device):
-    import json
     pmd = str(devicelab.require_pmd())
     result = subprocess.run([pmd, 'diagnostics', 'battery', 'single', '--udid', device['udid']],
                             capture_output=True, text=True, timeout=60)
