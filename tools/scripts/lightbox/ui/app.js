@@ -22,7 +22,7 @@ const viewer = new Viewport($("view-port"), {
   onDoubleClick: () => (viewer.view.k === 1 ? viewer.pixel() : viewer.reset()),
   onSize: (size) => { if (current >= 0) history[current].size = size; renderViewMeta(); },
   onDuration: () => viewerTimeline.measure(),
-});
+}, $("view-sound"));
 const viewerTimeline = new Timeline([$("view-timeline")]);
 
 function addShown(items, select) {
@@ -86,6 +86,7 @@ document.addEventListener("keydown", (e) => {
   if (activePane === "view") {
     if (e.key === "ArrowLeft") selectShown(current - 1);
     else if (e.key === "ArrowRight") selectShown(current + 1);
+    else if (e.key === " " && viewer.media?.kind === "audio") viewer.sound.toggle();
     else if (e.key === " " && viewerTimeline.moving) viewerTimeline.toggle();
     else if (!zoomKeys(e, (a) => a(viewer))) return;
     e.preventDefault();
@@ -94,6 +95,12 @@ document.addEventListener("keydown", (e) => {
   if (!pick) return;
   if (zoomKeys(e, eachZoomTarget)) { e.preventDefault(); return; }
   if (e.key === "Enter") { submit(markedLabels()); e.preventDefault(); return; }
+  // Space: the sound played last, else the timeline.
+  if (e.key === " " && SoundBar.active && tiles.some((t) => t.viewport.sound === SoundBar.active)) {
+    SoundBar.active.toggle();
+    e.preventDefault();
+    return;
+  }
   if (e.key === " " && pickTimeline.moving) { pickTimeline.toggle(); e.preventDefault(); return; }
   const tile = tiles.find((t) => t.item.label.toLowerCase() === e.key.toLowerCase());
   if (tile) { toggleMark(tile); e.preventDefault(); }

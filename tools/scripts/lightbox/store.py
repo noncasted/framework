@@ -1,17 +1,19 @@
-"""Snapshots of the shown images and videos and the history of the viewer, kept in the cache folder of the terminal."""
+"""Snapshots of the shown images, videos and sounds and the history of the viewer, kept in the cache folder of the terminal."""
 import json
 import os
 import shutil
 import time
 from pathlib import Path
 
-from media import gif_frames, is_video, video_info
+from media import audio_info, gif_frames, is_audio, is_video, video_info
 
 MIME = {
     ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif", ".webp": "image/webp",
     ".bmp": "image/bmp", ".svg": "image/svg+xml", ".tif": "image/tiff", ".tiff": "image/tiff",
     ".mp4": "video/mp4", ".m4v": "video/mp4", ".webm": "video/webm", ".mov": "video/quicktime",
     ".mkv": "video/x-matroska",
+    ".mp3": "audio/mpeg", ".wav": "audio/wav", ".ogg": "audio/ogg", ".oga": "audio/ogg", ".opus": "audio/ogg",
+    ".flac": "audio/flac", ".m4a": "audio/mp4", ".aac": "audio/aac",
     ".html": "text/html", ".js": "text/javascript", ".css": "text/css",
 }
 
@@ -52,6 +54,11 @@ class Store:
             poster = self.new_name(".png")
             duration = video_info(source, self.images / poster)
             return {"kind": "video", "src": self.snapshot(source), "duration": duration, "poster": f"cv://img/{poster}"}
+        if is_audio(source):
+            picture = self.new_name(".png")
+            duration = audio_info(source, self.images / picture)
+            return {"kind": "audio", "src": self.snapshot(source), "duration": duration,
+                    "picture": f"cv://img/{picture}"}
         if source.suffix.lower() == ".gif":
             shutil.rmtree(self.folder / "decode", ignore_errors=True)
             decoded = gif_frames(source, self.folder / "decode")

@@ -2,14 +2,19 @@
 
 // A zoomable, pannable image or video inside a box. The view {k, cx, cy}: k is the zoom over "fit to the box", (cx, cy)
 // the point of the image (0..1) at the centre of the box. Several viewports may share one view object (synced zoom).
-// The media (store.py): {kind: "image", src} | {kind: "frames", frames, durations} | {kind: "video", src, duration};
-// a Timeline (timeline.js) moves the frames and videos by seek(t).
+// The media (store.py): {kind: "image", src} | {kind: "frames", frames, durations} | {kind: "video", src, duration}
+// | {kind: "audio", src, duration, picture}; a Timeline (timeline.js) moves the frames and videos by seek(t). A sound
+// shows its picture with a line at the moment played and plays in the hidden <video> by its own player (sound.js, the
+// bar element given to the constructor), not by the timeline.
 class Viewport {
-  constructor(element, handlers = {}) {
+  constructor(element, handlers = {}, soundElement = null) {
     this.element = element;
     this.img = element.querySelector("img");
     this.video = element.querySelector("video");
     this.badge = element.querySelector(".zoom");
+    this.playhead = element.querySelector(".playhead");
+    this.box = null;     // where the picture is drawn in the element: {left, top, w, h}
+    this.sound = soundElement ? new SoundBar(soundElement, this) : null;
     this.handlers = handlers;
     this.view = { k: 1, cx: 0.5, cy: 0.5 };
     this.size = null;
@@ -20,7 +25,7 @@ class Viewport {
     this.preloaded = [];
     this.img.addEventListener("load", () => this.sized(this.img.naturalWidth, this.img.naturalHeight));
     this.video.addEventListener("loadedmetadata", () => {
-      this.sized(this.video.videoWidth, this.video.videoHeight);
+      if (this.media?.kind === "video") this.sized(this.video.videoWidth, this.video.videoHeight);
       this.handlers.onDuration?.();
     });
     element.addEventListener("wheel", (e) => this.onWheel(e), { passive: false });
@@ -44,10 +49,19 @@ class Viewport {
     this.stop();
     this.size = null;
     this.media = media;
-    const video = media.kind === "video";
+    const video = media.kind === "video", audio = media.kind === "audio";
     this.img.hidden = video;
     this.video.hidden = !video;
-    if (video) {
+    this.video.muted = !audio;
+    this.playhead.hidden = !audio;
+    if (audio) {
+      if (!this.sound) throw new Error("a sound needs a viewport with a player");
+      this.img.src = media.picture;
+      this.sound.show(media.duration);
+    } else {
+      this.sound?.hide();
+    }
+    if (video || audio) {
       // The GStreamer player of WebKit does not load from the cv: scheme of the page; a blob of the file it plays.
       fetch(media.src).then((response) => response.blob()).then((blob) => {
         if (this.media !== media) return;
@@ -66,7 +80,8 @@ class Viewport {
   }
 
   stop() {
-    if (this.media?.kind === "video") {
+    this.sound?.pause();
+    if (this.media?.kind === "video" || this.media?.kind === "audio") {
       this.video.pause();
       this.video.removeAttribute("src");
       this.video.load();
@@ -77,7 +92,7 @@ class Viewport {
     this.preloaded = [];
   }
 
-  // Seconds of the media; 0 for a still image.
+  // Seconds of the media on the timeline; 0 for a still image and for a sound (it has a player of its own).
   duration() {
     if (this.media?.kind === "frames") return this.ends[this.ends.length - 1];
     if (this.media?.kind === "video") return Number.isFinite(this.video.duration) ? this.video.duration : this.media.duration;
@@ -100,6 +115,15 @@ class Viewport {
     } else if (this.media?.kind === "video" && this.objectUrl) {
       this.seekVideo(t, playing);
     }
+  }
+
+  // The line of a sound at the moment t (seconds).
+  placePlayhead(t) {
+    if (!this.box || this.media?.kind !== "audio") return;
+    const end = this.media.duration;
+    const x = this.box.left + this.box.w * (end > 0 ? clamp(t / end, 0, 1) : 0);
+    this.playhead.style.transform = `translate(${x}px, ${this.box.top}px)`;
+    this.playhead.style.height = `${this.box.h}px`;
   }
 
   // A playing timeline lets the video play by itself and corrects it only when it drifts away; a paused one seeks.
@@ -135,6 +159,8 @@ class Viewport {
     shown.style.width = `${w}px`;
     shown.style.height = `${h}px`;
     shown.style.transform = `translate(${left}px, ${top}px)`;
+    this.box = { left, top, w, h };
+    if (this.sound) this.placePlayhead(this.sound.time);
     const devicePercent = s * devicePixelRatio * 100;
     shown.classList.toggle("pixelated", devicePercent >= 199.5);
     if (this.badge) this.badge.textContent = `${this.size.w}×${this.size.h}  ${formatPercent(devicePercent)}`;
@@ -213,20 +239,24 @@ const $ = (id) => document.getElementById(id);
 function viewportElement() {
   const element = document.createElement("div");
   element.className = "viewport";
-  element.innerHTML = '<img alt=""><video muted playsinline preload="auto" hidden></video><span class="zoom"></span>';
+  element.innerHTML = '<img alt=""><video muted playsinline preload="auto" hidden></video><div class="playhead" hidden></div><span class="zoom"></span>';
   return element;
 }
 
 
 // The picture of a media for a thumbnail.
 function thumbnail(media) {
-  return media.kind === "frames" ? media.frames[0] : media.kind === "video" ? media.poster : media.src;
+  if (media.kind === "frames") return media.frames[0];
+  if (media.kind === "video") return media.poster;
+  if (media.kind === "audio") return media.picture;
+  return media.src;
 }
 
 // "12 кадров, 1.2 с" for a tile, "" for a still image.
 function mediaSummary(media) {
   if (media.kind === "frames") return `${media.frames.length} кадров, ${formatSeconds(media.durations.reduce((a, b) => a + b, 0))} с`;
   if (media.kind === "video") return `видео, ${formatSeconds(media.duration)} с`;
+  if (media.kind === "audio") return `звук, ${formatSeconds(media.duration)} с, по кругу`;
   return "";
 }
 
