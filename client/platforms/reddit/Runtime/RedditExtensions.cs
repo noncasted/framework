@@ -52,6 +52,13 @@ namespace Global.Publisher.Reddit
             }
             else
             {
+                // The generated container takes every RegisterInstance of an installer as written: a game that calls
+                // AddReddit in an arm of its own (the editor compiles it with the other publishers) would find no
+                // IDevvitApi / RedditUser on another platform. Nothing there uses them: the API of the editor (this arm
+                // never runs in a PLATFORM_REDDIT player) and a logged out user.
+                builder.RegisterInstance(CreateApi());
+                builder.RegisterInstance(RedditUser.LoggedOut);
+
                 builder.Register<NoPlatformMoments>()
                        .As<IPlatformMoments>();
 
