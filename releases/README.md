@@ -38,6 +38,7 @@ A game stands on a release, not on a random commit, and gets the list of what to
 | [0.19.0](0.19.0.md) | 2026-12-02 | The platform CrazyGames (optional: saves, ads, moments, invites by link), `IPlatformAds` / `IPlatformMoments`; invites by kind with joinable lobbies; the presence code of a user, `EntryStatus.Waiting`, a running match by a code; `Cors:AllowedOrigins` wildcards; `"upload": false` of `deploy-client`; the stripping tool on 7000.0.0a23 with three new groups | Yes: `IPlatformInvites.Invite` / `ShowInLobby(…, isJoinable)`, `ILobbyCodes` fakes, the protocol golden files and `ProtocolHash`, `new LobbySessions(…, IRunningMatchFactory, …)` |
 | [0.20.0](0.20.0.md) | 2026-12-03 | CrazyGames for the portal QA: `IPlatformMoments.ReportCompleted`, `IPlatformLeaderboard` (encrypted score by `CrazyGamesLeaderboardKey`), the auth listener; `AddResolution(isOwnPage)`; event sources skip a subscription ended during the pass; preloaded WebGL bundles uncompressed; `merge-check`, Lightbox timeline | Yes: `AddResolution(isOwnPage: ...)`, an own `IPlatformMoments` implements `ReportCompleted`, `NoPlatformLeaderboard` beside `NoPlatformInvites` |
 | [0.20.1](0.20.1.md) | 2026-12-04 | Device Lab: the heat of a device, `thermal.py` check / watch / cooldown, `run-res.sh` waits for a cold device; `iosctl.py` refuses a port of another process; `merge-check` in a submodule | No |
+| [0.20.2](0.20.2.md) | 2026-12-04 | Device Lab: `cooldown` holds a settle time, a cold source under a device (a frozen board) makes it 20 min | No |
 
 ## Versions
 
