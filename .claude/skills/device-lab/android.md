@@ -15,6 +15,9 @@ A close [--page ...]             # closes the tab: the game in it ends
 A screenshot <out.png>        # adb exec-out screencap -p, whatever is on top
 ```
 
+Before each measure on the phone: `$WB/thermal/thermal.py --device android-mali check`, hot: `cooldown`
+([Heat](SKILL.md#heat-of-a-device)); adbctl itself never waits for a cold phone.
+
 - The local port is `--port`, else `cdpPort` of the device, else 9222 - the port of the iPhone proxy too: give the Android device its
   own `cdpPort` in `devices.json`.
 - Machine: adb (Arch `sudo pacman -S android-tools`; `android-udev` when the device shows "no permissions"). Installed on this

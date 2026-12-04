@@ -187,8 +187,9 @@ Go in this order, each from the numbers:
 3. **Memory growth.** `growth` and the trend of `memory.*`, `web.wasm.heap`, `web.js.used`: growing to the end of a session is a suspect
    leak, a step at a mark is a load. Name the metric and the rate per minute.
 4. **Overheating.** The fps falls window by window while the load (`render.draw_calls`, `render.triangles`, the counters of the game)
-   stays the same, usually with `frame.gpu` or `frame.cpu` growing without a new load. No thermal metric exists: this is an
-   inference, name it so. If the load grew too, it is the load, not the heat.
+   stays the same, usually with `frame.gpu` or `frame.cpu` growing without a new load. The telemetry has no thermal metric: this is an
+   inference, name it so - unless the run was on a device of the lab, whose temperatures are in `thermal start` / `thermal end`
+   of `run.txt` or the `thermal.jsonl` of `thermal.py watch` (`device-lab` skill, Heat): then quote them. If the load grew too, it is the load, not the heat.
 5. **Errors.** Groups by `fingerprint`: count, rows, `first` and `last` (seconds since the start, on the scale of `t_s`), whether they meet a drop in the trend. The stack: `errors <id>`.
    `[Category] template` is an error of the logger of the framework: the full name of the type that logged it and the template with its
    `{Name}` placeholders (the arguments never leave the client); one template in two categories is two groups. Without the brackets: the

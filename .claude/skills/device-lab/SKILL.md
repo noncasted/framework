@@ -1,6 +1,6 @@
 ---
 name: device-lab
-description: Measure and debug the WebGL client of a game outside the player's hands - the headless Chromium stand over CDP (a phone emulated, CPU throttled, the production host mapped to a local build, the meta cut), A/B series on a quiet machine, CPU profiles of the wasm with function names, GL call counts and the GL probe, and real devices over USB - iPhone / iPad Safari (ios_webkit_debug_proxy, Safari restart, screenshots, GL probes of uniforms, textures and buffers), Android Chrome over adb, local builds served to phones on the LAN with a remote log. Use when the user asks to run the stand, a headless run, a wasm profile, an A/B of two builds, to open or restart Safari on the iPhone or iPad, to test on a phone, Android, adb, a LAN build, a GL probe, or why a build is slow or broken on a device. Also /device-lab and the Russian requests ("стенд", "прогон на стенде", "профиль wasm", "профиль с именами", "A/B сборок", "сравни сборки", "перезапусти Safari", "залип WebGL", "сборка в LAN", "на телефоне по сети", "GL-пробник", "пробник uniform", "скриншот с телефона").
+description: Measure and debug the WebGL client of a game outside the player's hands - the headless Chromium stand over CDP (a phone emulated, CPU throttled, the production host mapped to a local build, the meta cut), A/B series on a quiet machine, CPU profiles of the wasm with function names, GL call counts and the GL probe, and real devices over USB - iPhone / iPad Safari (ios_webkit_debug_proxy, Safari restart, screenshots, GL probes of uniforms, textures and buffers), Android Chrome over adb, local builds served to phones on the LAN with a remote log. Use when the user asks to run the stand, a headless run, a wasm profile, an A/B of two builds, to open or restart Safari on the iPhone or iPad, to test on a phone, Android, adb, a LAN build, a GL probe, whether a device is hot or must cool down, or why a build is slow or broken on a device. Also /device-lab and the Russian requests ("стенд", "прогон на стенде", "профиль wasm", "профиль с именами", "A/B сборок", "сравни сборки", "перезапусти Safari", "залип WebGL", "сборка в LAN", "на телефоне по сети", "GL-пробник", "пробник uniform", "скриншот с телефона", "нагрев телефона", "девайс горячий", "остуди девайс", "cooldown").
 ---
 
 # Device Lab
@@ -24,6 +24,7 @@ first run of a script, the files below only choose and connect.
 | iPhone / iPad Safari over USB: open a page, eval JS, restart a stuck Safari, screenshots, a production run, GL probes | [ios.md](ios.md) |
 | a local build on a phone of the LAN with its console in a log file | [lan.md](lan.md) |
 | Chrome on an Android phone over adb: open, eval, screenshot | [android.md](android.md) |
+| the heat of a phone / tablet: is it cold enough to measure, let it cool, its temperature along a series | [Heat](#heat-of-a-device) below |
 
 **The telemetry of a session is not here.** A production run on a device (`ios/run-res.sh`, a run the user starts) is read with the
 `client-telemetry` skill: do not repeat its analysis. The stand and the LAN builds send no telemetry at all (below).
@@ -94,8 +95,8 @@ another build.
   `pgrep -fa remote-debugging-port` - wait for a stand of someone else to end, or name it in the report.
 - **At 60 fps the frame time is the rAF interval**, not the work: compare busy ms/frame (`#busy` of `profile.py`), not frame time
   or fps.
-- **Devices are noisy.** An iPhone after three runs in a row gave x2 CPU in every system, and one on the charger throttles: a cold
-  phone off the charger, pauses between runs; compare builds on the stand, confirm on the device.
+- **Devices are noisy.** An iPhone after three runs in a row gave x2 CPU in every system, and one on the charger throttles: every
+  measure on a device starts cold ([Heat](#heat-of-a-device)); compare builds on the stand, confirm on the device.
 - **Stop servers by pid** (`ss -ltnp 'sport = :<port>'`), never `pkill -f <pattern>`: the pattern matches the own shell (exit 144).
   A port held by a process this session did not start belongs to someone else: take another port.
 - **iPhone / iPad:** the screen unlocked (Auto-Lock: Never), Web Inspector on, nobody touches it during a series. A stuck WebGL
@@ -104,11 +105,43 @@ another build.
   origin), its measure is the remote log.
 - Outputs go to `/tmp/claude-1000/<topic>/...` or the scratchpad, never into the tree of the game.
 
+## Heat of a device
+
+A phone heats under a game and throttles its chip: the same build gives a lower fps after an hour of runs, and an A/B taken
+across that drift measures the heat. `$WB/thermal/thermal.py --device <name>` reads it over USB (Android: `dumpsys
+thermalservice` - the thermal status, skin, CPU, GPU, the CPU / GPU cooling devices - and the battery; iOS: only the battery
+temperature and the charge limit of `pymobiledevice3 diagnostics battery`, no chip sensor over USB). Read its `--help`.
+
+```
+T() { python3 "$WB/thermal/thermal.py" --device <name> "$@"; }
+T check                     # one JSON sample with "cold" and "reasons"; exit 0 cold, 3 hot
+T cooldown [--timeout 1800] # hot: every page of Chrome / Safari to about:blank, the screen darkened, waits until cold; exit 1 if not
+T watch --interval 30 --log <out>/thermal.jsonl   # in the background next to a series: a judged sample every 30 s
+```
+
+**The agent decides by itself, without asking the user:**
+- Before every measure on a device (a run, each point of an A/B, each repeat): `T check`. Exit 3: `T cooldown`, then measure.
+  `ios/run-res.sh` does both itself and writes `thermal start` / `thermal end` into `run.txt` (`--hot` only for a study of the heat).
+- A series longer than ~10 minutes runs `T watch` in the background; a run during which a sample turned `"cold": false`, or
+  whose `thermal end` is hot, is doubtful: say so in the report, and for an A/B cool down and repeat that point.
+- `cooldown` exit 1 (not cold in its timeout): the reasons name the cause - charging on the cable keeps the battery warm, a
+  hot room keeps everything warm. Report it with the temperatures and measure only what does not need a cold device.
+- A device is shared: before `cooldown` (it blanks the pages of every tab) look whether another session uses it
+  (`ListAgents`, the pages of `iosctl.py list` / `adbctl.py list`); a page of another game or of a local server not started by
+  this session is someone else's run - wait for it or ask, never blank it.
+- The limits of cold are per device: `"thermal": {"battery": 35, "skin": 37}` of its entry in `devices.json` (defaults
+  android 36 / 38, ios 35 C). Android in hot weather idles warmer: raise its limit there rather than wait forever.
+
+Measured 2026-12-04: Redmi 12 after runs on the cable battery 41.8, skin 45, CPU 57 (status 0, `cpu_adaptive_0` already 1);
+iPad 7 after runs battery 45.7 with the charge limited (index 2); a resting iPhone 11 on the cable 31.2. The Redmi has a lock code:
+its screen is dimmed, not switched off, during `cooldown` (off would lock it).
+
 ## Report
 
 In Russian: what ran (build, device or preset, CPU rate, steps), the numbers with their units and frames (ms/frame, GL calls per
 frame, fps), the A/B as before / after / delta with the spread of the runs and the load of the machine, the files (absolute
-paths: summary, profiles, screenshots), and anything that makes a number doubtful (load, heat, a failed step). Open screenshots
+paths: summary, profiles, screenshots), the temperatures at the start and the end of the device runs, and anything that makes a
+number doubtful (load, heat, a failed step). Open screenshots
 with `lightbox-show --from '<device, build, step>'`.
 
 The WebGL problems already met and how they were found: `.claude/docs/WEBGL_TROUBLESHOOTING.md` of the framework.

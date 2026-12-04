@@ -40,13 +40,14 @@ the script handles it.
 ## A production run
 
 ```
-$WB/ios/run-res.sh --device iphone11 --out /tmp/claude-1000/ios/<name> --seconds 60 [--query '&dpr=1'] [--project <game root>]
+$WB/ios/run-res.sh --device iphone11 --out /tmp/claude-1000/ios/<name> --seconds 60 [--query '&dpr=1'] [--project <game root>] [--hot]
 ```
 
 A fresh Safari on `https://<host>/<autorunQuery>&r=<random><query>`, `<seconds>` of play, the canvas size and a screenshot
 (`run.txt`, `shot.png`, `shot.small.png`). The session goes to the production telemetry: read it with the `client-telemetry` skill
-(`sessions --tag run`, the start time from `run.txt`). A cold device off the charger, a pause between runs; three runs in a row
-doubled the CPU of every system on an iPhone 11.
+(`sessions --tag run`, the start time from `run.txt`). It waits for a cold device first (`thermal.py cooldown`, `--cool-timeout`,
+`--hot` to skip) and records `thermal start` / `thermal end`: three runs in a row without it doubled the CPU of every system on an
+iPhone 11 ([Heat](SKILL.md#heat-of-a-device)).
 
 ## GL probes
 
