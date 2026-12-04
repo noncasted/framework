@@ -24,15 +24,16 @@
 //       --dir) with the headers of Reddit (lighthouse.mjs) and runs Lighthouse in its own headless Chromium.
 //
 // --app <dir>: the Devvit app of the game; the playtest url is https://www.reddit.com/r/<dev.subreddit>/?playtest=<name> of
-// its devvit.json. Paths (--shot, --out) are relative to the current folder (builds/ of the game when run from its root).
+// its devvit.json. --url outside Reddit (the post of the local stand-in, stand.mjs: http://localhost:7480/) is opened as the
+// post itself in a fresh profile. Paths (--shot, --out) are relative to the current folder (builds/ of the game when run from its root).
 //
 // Exit code: 0 the game ran (no error in the console of its frame, every Build file 200), 1 otherwise, 2 could not run.
 import fs from 'node:fs';
 import path from 'node:path';
-import { launch, openWindow, PROFILE } from './cdp.mjs';
+import { freshProfile, launch, openWindow, PROFILE } from './cdp.mjs';
 import { clickLaunch, tapGame } from './input.mjs';
-import { clearCaches, openPost } from './post.mjs';
-import { host, record } from './record.mjs';
+import { clearCaches, isReddit, openPost } from './post.mjs';
+import { record } from './record.mjs';
 import { report } from './report.mjs';
 import { playtestUrl, UsageError } from './playtest.mjs';
 import { timing } from './timing.mjs';
@@ -98,7 +99,8 @@ function fraction(name, value) {
 }
 
 async function check(options) {
-    const { browser, page } = await launch({ visible: options.visible, width: WIDTH, height: HEIGHT });
+    const { browser, page } = await launch({ visible: options.visible, width: WIDTH, height: HEIGHT,
+        ...(isReddit(options.url) ? {} : { profile: freshProfile() }) });
     const state = record(browser, page);
     try {
         await state.enable(page.id);
@@ -147,10 +149,10 @@ async function check(options) {
     return report(state);
 }
 
-// The frame of the game in the post: the webview of the app (*-webview.devvit.net) whose page has the canvas.
+// The frame of the game in the post: the webview of the app (*-webview.devvit.net on Reddit) whose page has the canvas.
 async function webviewUrl(browser, state) {
     for (const [sessionId, s] of state.sessions) {
-        if (s.kind !== 'iframe' || !/-webview\.devvit\.net$/.test(host(s.url))) continue;
+        if (s.kind !== 'iframe') continue;
         try {
             const { result } = await browser.send('Runtime.evaluate',
                 { expression: `document.getElementById('game-canvas') ? location.href : null`, returnByValue: true }, sessionId);
@@ -168,7 +170,7 @@ async function lighthouseReddit(options) {
         await openPost(page, options);
         const url = await webviewUrl(browser, state);
         if (!url)
-            throw new Error('no frame of the game (#game-canvas in a *-webview.devvit.net frame) in the post');
+            throw new Error('no frame of the game (#game-canvas in a frame) in the post');
         console.log(`webview: ${url}`);
         await runLighthouse({ url, out: options.out, name: options.name ?? 'reddit', port });
     } finally {

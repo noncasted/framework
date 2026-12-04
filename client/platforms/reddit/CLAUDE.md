@@ -85,6 +85,18 @@ resolve from the `node_modules` of the app, not from those of `Devvit~` (two cop
 - `devvit-pack.sh <WebGL build dir> <devvit app dir>`: `Build/*` -> `public/Build/Game.*` (the blob URL of the loader
   replaced by `Build/Game.framework.js`, exactly one or it fails; data and framework unpacked, `Game.data.txt`; the wasm
   kept gzip), `StreamingAssets` -> `public/StreamingAssets`. Tested by `tests/devvit-pack-test.sh` (stage `reddit-pack`).
+- `stand.mjs --app <dir> [--user <name> | --logged-out] [--time <ISO>] [--port 7480] [--forms submit|cancel] [--height 512]`:
+  a local stand-in of Reddit, no account or playtest. The post `http://localhost:<port>/` (a page that scrolls, the frame
+  620 px wide at most and `--height` high, the whole width on a phone; it answers the effects of `@devvit/web/client`: a
+  form submitted or canceled, a toast, the login prompt, navigation, a share shown and logged as `stand: ...`); the
+  webview `http://127.0.0.1:<port + 1>/` (another site: an out-of-process frame) serves `<app>/dist/client` with the
+  headers of the CDN of Reddit (`static.mjs`: gzip text, `.unityweb` as `application/gzip`, Range, Content-Length, ETag)
+  and its CSP, plus the global `devvit` of the webview; `/api/*`, `/internal/*` go to the default export of
+  `--module` (default `src/server/stand.ts` of the app, loaded by the vite of the app): `({ user, time }) => { fetch,
+  logs? }`, the real routes of the app over the kit's `TestApp` and test deps in memory (`TestApp.fetch`). Every call is
+  printed with its status and the new Journeys / Reddit lines. `reddit-check check --url http://localhost:7480/` and
+  `drive.mjs --url ...` (`--mobile --size 844x390` for a phone in landscape) take it; a url outside Reddit is opened as
+  the post itself in a fresh profile.
 - `reddit-check.mjs login | check | lighthouse | lighthouse-local` and `drive.mjs`: headless Chromium on a persistent
   Reddit profile (`~/.local/share/reddit-check/profile`) against the playtest of `--app <dir>` (its `devvit.json`:
   `name`, `dev.subreddit`) or `--url`; without arguments they print the usage and exit 2. `--timing --ready <text>` waits for

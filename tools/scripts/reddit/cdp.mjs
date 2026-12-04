@@ -16,12 +16,17 @@ const PASSWORD_STORE = process.env.REDDIT_CHECK_PASSWORD_STORE || 'gnome-libsecr
 
 const USER_AGENT = 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36';
 
-export function requireChromium() {
+export function requireChromium(profile = PROFILE) {
     if (!fs.existsSync(CHROMIUM))
         throw new Error(`Chromium not found at ${CHROMIUM} (set CHROMIUM)`);
-    fs.mkdirSync(PROFILE, { recursive: true });
-    if (fs.existsSync(path.join(PROFILE, 'SingletonLock')))
-        throw new Error(`The profile ${PROFILE} is in use by another Chromium (close it, or remove SingletonLock if none runs)`);
+    fs.mkdirSync(profile, { recursive: true });
+    if (fs.existsSync(path.join(profile, 'SingletonLock')))
+        throw new Error(`The profile ${profile} is in use by another Chromium (close it, or remove SingletonLock if none runs)`);
+}
+
+// A fresh profile of its own for a page outside Reddit (the local stand-in): no cookies needed, no lock shared.
+export function freshProfile() {
+    return fs.mkdtempSync(path.join(os.tmpdir(), 'reddit-check-'));
 }
 
 // A visible window on the profile; resolves when the user closes it.
@@ -33,9 +38,9 @@ export function openWindow(url) {
 }
 
 // A browser on the profile (headless unless `visible`), a session of its first page and its DevTools port.
-export async function launch({ visible, width, height }) {
-    requireChromium();
-    const flags = [`--user-data-dir=${PROFILE}`, `--password-store=${PASSWORD_STORE}`, '--remote-debugging-port=0', '--no-first-run', '--no-default-browser-check',
+export async function launch({ visible, width, height, profile = PROFILE }) {
+    requireChromium(profile);
+    const flags = [`--user-data-dir=${profile}`, `--password-store=${PASSWORD_STORE}`, '--remote-debugging-port=0', '--no-first-run', '--no-default-browser-check',
         '--autoplay-policy=no-user-gesture-required', `--window-size=${width},${height}`, `--user-agent=${USER_AGENT}`];
     if (!visible)
         flags.push('--headless=new');

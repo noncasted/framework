@@ -14,6 +14,10 @@ export async function openNewestPost(page) {
     return result.value;
 }
 
+export function isReddit(url) {
+    return /(^|\.)reddit\.com$/.test(host(url));
+}
+
 export async function loggedIn(page) {
     const { result } = await page.send('Runtime.evaluate', {
         expression: `!!document.querySelector('[data-testid="user-drawer-button"], #expand-user-drawer-button, faceplate-tracker[noun="user_menu"], button[aria-label*="profile" i]') && !document.querySelector('a[href*="/login"]')`,
@@ -24,12 +28,12 @@ export async function loggedIn(page) {
 
 // A cold start: the HTTP cache of the browser and the storage of the webviews (UnityCache in IndexedDB, the Cache API)
 // are cleared after the splash loaded and before the click, so the game downloads everything. The storage of a frame is
-// partitioned by the top-level site (Storage.clearDataForOrigin fails on it): each webview frame clears its own.
+// partitioned by the top-level site (Storage.clearDataForOrigin fails on it): each frame clears its own.
 export async function clearCaches(browser, state) {
     await browser.send('Network.clearBrowserCache', {}, [...state.sessions.keys()][0]);
     const cleared = [];
     for (const [sessionId, s] of state.sessions) {
-        if (s.kind !== 'iframe' || !/devvit\.net$/.test(host(s.url))) continue;
+        if (s.kind !== 'iframe') continue;
         let result;
         try {
             ({ result } = await browser.send('Runtime.evaluate', {
@@ -49,9 +53,14 @@ export async function clearCaches(browser, state) {
     console.log(`cold: browser cache cleared; ${cleared.join('; ') || 'no webview frame'}`);
 }
 
-// The subreddit of the playtest, then its newest post (with the playtest parameter kept).
+// The subreddit of the playtest, then its newest post (with the playtest parameter kept). A url outside Reddit (the local
+// stand-in, stand.mjs) is the post itself.
 export async function openPost(page, options) {
     await page.send('Page.navigate', { url: options.url });
+    if (!isReddit(options.url)) {
+        await sleep(2000);
+        return;
+    }
     await sleep(8000);
 
     if (!(await loggedIn(page)))

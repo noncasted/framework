@@ -1,8 +1,10 @@
 // Interactive driver of a playtest post on the profile of reddit-check: an agent appends commands to a file, one per line,
 // and reads the output (the console of the game frame, every /api/* call with its body and answer, the replies).
-//   node tools/scripts/reddit/drive.mjs (--app <dir> | --url <post url>) [--cmd <file>] [--mobile] [--no-play]
-// --app: the playtest of the Devvit app in <dir> (its devvit.json, as reddit-check.mjs).
-// --mobile: a phone (390x844, DPR 3, touch, mobile UA). Without --no-play the PLAY of the poster is clicked first.
+//   node tools/scripts/reddit/drive.mjs (--app <dir> | --url <post url>) [--cmd <file>] [--mobile] [--size WxH] [--no-play]
+// --app: the playtest of the Devvit app in <dir> (its devvit.json, as reddit-check.mjs); --url outside Reddit (the post of
+// the local stand-in, stand.mjs) is the post itself, opened in a fresh profile; its effects (`stand: ...`) are printed.
+// --mobile: a phone (390x844 unless --size, DPR 3, touch, mobile UA); --size: the viewport (844x390 a phone in landscape).
+// Without --no-play the PLAY of the poster is clicked first.
 // Commands (fractions fx fy of the game canvas; names of shots go to builds/reddit-check-<name>.png of the
 // current folder):
 //   tap fx fy                mouse click on the canvas
@@ -16,7 +18,8 @@
 //   quit
 import fs from 'node:fs';
 import path from 'node:path';
-import { launch } from './cdp.mjs';
+import { freshProfile, launch } from './cdp.mjs';
+import { isReddit } from './post.mjs';
 import { playtestUrl } from './playtest.mjs';
 
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
@@ -25,16 +28,18 @@ const flag = (name) => args.includes(name);
 const value = (name, fallback) => (args.includes(name) ? args[args.indexOf(name) + 1] : fallback);
 const URL_ = flag('--app') ? playtestUrl(path.resolve(value('--app'))) : value('--url');
 if (!URL_) {
-    console.error('Usage: drive.mjs (--app <dir> | --url <post url>) [--cmd <file>] [--mobile] [--no-play]');
+    console.error('Usage: drive.mjs (--app <dir> | --url <post url>) [--cmd <file>] [--mobile] [--size WxH] [--no-play]');
     process.exit(2);
 }
 const CMD = value('--cmd', '/tmp/reddit-drive.cmd');
 const MOBILE = flag('--mobile');
+const [WIDTH, HEIGHT] = value('--size', MOBILE ? '390x844' : '1280x1100').split('x').map(Number);
+const REDDIT = isReddit(URL_);
 const SHOTS = path.resolve('builds') + '/';
 fs.mkdirSync(SHOTS, { recursive: true });
 fs.writeFileSync(CMD, '');
 
-const { browser, page } = await launch({ visible: false, width: MOBILE ? 390 : 1280, height: MOBILE ? 844 : 1100 });
+const { browser, page } = await launch({ visible: false, width: WIDTH, height: HEIGHT, ...(REDDIT ? {} : { profile: freshProfile() }) });
 const sessions = new Map();
 const t0 = Date.now();
 const ts = () => ((Date.now() - t0) / 1000).toFixed(1).padStart(6);
@@ -55,7 +60,7 @@ browser.on('Runtime.consoleAPICalled', ({ type, args: a }, sid) => {
     const s = sessions.get(sid);
     const text = a.map(x => x.value ?? x.description ?? x.type).join(' ');
     if (!s || /GPU stall|swiftshader|memorysetup|reduce startup time/.test(text)) return;
-    if (s.kind === 'page' && !/Intervention|cancel/i.test(text)) return;
+    if (s.kind === 'page' && !/Intervention|cancel|^stand: /i.test(text)) return;
     console.log(`${ts()} [${type}] ${text.split('\n')[0].slice(0, 400)}`);
 });
 browser.on('Log.entryAdded', ({ entry }) => {
@@ -64,8 +69,10 @@ browser.on('Log.entryAdded', ({ entry }) => {
 browser.on('Runtime.exceptionThrown', ({ exceptionDetails }) =>
     console.log(`${ts()} [exception] ${(exceptionDetails.exception?.description ?? exceptionDetails.text).split('\n')[0]}`));
 const requests = new Map();
-browser.on('Network.requestWillBeSent', ({ requestId, request }) => {
-    if (/devvit\.net\/api\//.test(request.url)) requests.set(requestId, { url: request.url, method: request.method, body: request.postData });
+// The calls of the game to its server: /api/* of the webview (*-webview.devvit.net on Reddit, any frame of the stand-in).
+browser.on('Network.requestWillBeSent', ({ requestId, request }, sid) => {
+    if (REDDIT ? /devvit\.net\/api\//.test(request.url) : sid !== page.id && /^\/api\//.test(new URL(request.url).pathname))
+        requests.set(requestId, { url: request.url, method: request.method, body: request.postData });
 });
 browser.on('Network.responseReceived', ({ requestId, response }, sid) => {
     const r = requests.get(requestId);
@@ -80,7 +87,7 @@ browser.on('Network.loadingFinished', async ({ requestId }) => {
 });
 
 if (MOBILE) {
-    await page.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 3, mobile: true });
+    await page.send('Emulation.setDeviceMetricsOverride', { width: WIDTH, height: HEIGHT, deviceScaleFactor: 3, mobile: true });
     await page.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
     await page.send('Emulation.setUserAgentOverride', { userAgent: 'Mozilla/5.0 (Linux; Android 13; 23053RN02Y) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36' });
 }
@@ -92,7 +99,7 @@ const evaluate = async (sid, expression) =>
 
 async function gameFrame() {
     for (const [sid, s] of sessions) {
-        if (s.kind !== 'iframe' || !/-webview\.devvit\.net$/.test(new URL(s.url).host)) continue;
+        if (s.kind !== 'iframe' || (REDDIT && !/-webview\.devvit\.net$/.test(new URL(s.url).host))) continue;
         try {
             const result = await evaluate(sid, `(() => { const c = document.getElementById('game-canvas'); if (!c) return null;
                 const r = c.getBoundingClientRect(); return JSON.stringify({ x: r.x, y: r.y, w: r.width, h: r.height }); })()`);
@@ -127,8 +134,8 @@ async function touchPoint(g, fx, fy) {
 const scrollY = async () => (await evaluate(page.id, 'window.scrollY')).value;
 
 await page.send('Page.navigate', { url: URL_ });
-await sleep(10000);
-if (!/\/comments\//.test(URL_)) {
+await sleep(REDDIT ? 10000 : 2000);
+if (REDDIT && !/\/comments\//.test(URL_)) {
     const post = (await evaluate(page.id, `(() => { const sub = location.pathname.match(/^\\/r\\/[^/]+/)?.[0] ?? '';
         const a = [...document.querySelectorAll('a[href*="' + sub + '/comments/"]')][0]; return a ? a.href : null; })()`)).value;
     console.log(`${ts()} newest post: ${post}`);

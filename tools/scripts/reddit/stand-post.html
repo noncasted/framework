@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<!-- The post of the local stand-in of Reddit (stand.mjs): the frame of the game in a page that scrolls, and the host side
+     of the effects of @devvit/web/client (messages of type devvit-internal from the frame). -->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <link rel="icon" href="data:,">
+  <title>r/stand - the post of the game</title>
+  <style>
+    body { margin: 0; background: #0e1113; color: #d7dadc; font: 14px/1.4 sans-serif; }
+    .post { max-width: 640px; margin: 0 auto; padding: 12px 10px; }
+    .meta { color: #818384; font-size: 12px; }
+    h1 { font-size: 18px; margin: 6px 0 10px; }
+    iframe { display: block; width: 100%; max-width: 620px; height: {{HEIGHT}}px; border: 0; border-radius: 8px; background: #000; }
+    #effects { margin: 8px 0; color: #ffd635; font-size: 12px; min-height: 16px; }
+    /* A phone: the post and its frame take the whole width, as in the app and the mobile site of Reddit. */
+    @media (pointer: coarse) { .post { max-width: none; padding: 8px 0; } iframe { max-width: none; border-radius: 0; } }
+    .comment { border-left: 2px solid #343536; margin: 10px 0; padding: 4px 10px; }
+  </style>
+</head>
+<body>
+  <div class="post">
+    <div class="meta">r/stand - posted by u/stand-app - the local stand-in of Reddit, user: <b id="user">{{USER}}</b></div>
+    <h1>The game of the day</h1>
+    <iframe id="webview" src="{{WEBVIEW}}" allow="autoplay; fullscreen" title="game"></iframe>
+    <div id="effects"></div>
+    <div id="comments"></div>
+  </div>
+  <script>
+    const forms = '{{FORMS}}';
+    const effects = document.getElementById('effects');
+    const comments = document.getElementById('comments');
+    if (!document.getElementById('user').textContent) document.getElementById('user').textContent = 'logged out';
+    // Filler comments: the page is taller than a screen, as a post with its thread.
+    for (let i = 1; i <= 30; i++) {
+      const c = document.createElement('div');
+      c.className = 'comment';
+      c.textContent = `u/reader${i}: a comment of the thread, number ${i}.`;
+      comments.append(c);
+    }
+    const show = (line) => {
+      console.log(`stand: ${line}`);
+      const p = document.createElement('div');
+      p.textContent = line;
+      effects.append(p);
+    };
+    addEventListener('message', (event) => {
+      const m = event.data;
+      if (m?.type !== 'devvit-internal') return;
+      const reply = (data) => event.source.postMessage({ type: 'devvit-message', data: { id: m.id, ...data } }, '*');
+      if (m.showForm) {
+        const form = m.showForm.form;
+        const text = form.fields.map((f) => f.defaultValue?.stringValue ?? '').join(' | ');
+        show(`form "${form.title}" ${forms === 'submit' ? 'submitted' : 'canceled'}: ${text}`);
+        reply(forms === 'submit' ? { formSubmitted: { results: {} } } : {});
+      } else if (m.showToast) show(`toast: ${m.showToast.toast?.text ?? JSON.stringify(m.showToast)}`);
+      else if (m.navigateToUrl) show(`navigate: ${m.navigateToUrl.url}`);
+      else if (m.loginPrompt) show('login prompt');
+      else if (m.share) show(`share: ${JSON.stringify(m.share)}`);
+      else show(`effect: ${JSON.stringify(m).slice(0, 300)}`);
+    });
+  </script>
+</body>
+</html>

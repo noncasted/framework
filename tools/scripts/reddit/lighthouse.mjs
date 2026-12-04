@@ -15,52 +15,16 @@ import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
-import zlib from 'node:zlib';
 import { CHROMIUM } from './cdp.mjs';
+import { serveFile } from './static.mjs';
 
 const LIGHTHOUSE = 'lighthouse@13.6.0';
 const CATEGORIES = 'performance,accessibility,best-practices,seo';
 
-const TYPES = {
-    '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png',
-    '.webp': 'image/webp', '.woff2': 'font/woff2', '.json': 'application/json', '.map': 'application/json',
-    '.unityweb': 'application/gzip', '.bundle': 'application/octet-stream',
-};
-
-// Served gzip-encoded; the rest (the .unityweb of Unity, images, fonts, archives) as they are.
-const TEXT = new Set(['.html', '.js', '.css', '.json', '.map']);
-
-// A static server of `dir` on a free port; resolves to { url, close }.
+// A static server of `dir` on a free port with the headers of Reddit (static.mjs); resolves to { url, close }.
 export function serveLocal(dir) {
     const root = path.resolve(dir);
-    const server = http.createServer((request, response) => {
-        const pathname = decodeURIComponent(new URL(request.url, 'http://localhost').pathname);
-        const file = path.join(root, pathname === '/' ? 'index.html' : pathname);
-        if (!file.startsWith(root) || !fs.existsSync(file) || !fs.statSync(file).isFile()) {
-            response.writeHead(404, { 'content-type': 'text/plain' });
-            response.end('not found');
-            return;
-        }
-        const extension = path.extname(file);
-        const headers = { 'content-type': TYPES[extension] ?? 'application/octet-stream', 'cache-control': 'no-cache' };
-        const body = fs.readFileSync(file);
-        if (TEXT.has(extension)) {
-            response.writeHead(200, { ...headers, 'content-encoding': 'gzip' });
-            response.end(zlib.gzipSync(body));
-            return;
-        }
-        // The content directories of the game fetch spans of their archives by Range (206, as Reddit answers).
-        const range = /^bytes=(\d+)-(\d*)$/.exec(request.headers.range ?? '');
-        if (range) {
-            const start = Number(range[1]);
-            const end = range[2] ? Math.min(Number(range[2]), body.length - 1) : body.length - 1;
-            response.writeHead(206, { ...headers, 'accept-ranges': 'bytes', 'content-range': `bytes ${start}-${end}/${body.length}` });
-            response.end(body.subarray(start, end + 1));
-            return;
-        }
-        response.writeHead(200, { ...headers, 'accept-ranges': 'bytes' });
-        response.end(body);
-    });
+    const server = http.createServer((request, response) => serveFile(root, request, response));
     return new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve({
         url: `http://127.0.0.1:${server.address().port}/index.html`,
         close: () => new Promise((done) => server.close(done)),
