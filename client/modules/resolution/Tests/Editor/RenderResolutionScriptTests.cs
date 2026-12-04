@@ -80,6 +80,27 @@ namespace Global.Resolution.Tests
             Assert.That(ratios, Is.EqualTo($"2.75 {Number(2.75d / 3d)}"));
         }
 
+        // The adaptive scale multiplies the ratio of auto only, never under its floor; a mode the player picked keeps its ratio.
+        [Test]
+        public void Scale_OfAuto_FollowsTheRunningEngine_NotUnderTheFloor()
+        {
+            var ratios = Run(Android, null, "",
+                "(() => { const module = { devicePixelRatio: 1 }; renderResolution.follow(module, canvas, 1); " +
+                "renderResolution.scale(0.81, 1.25); const scaled = module.devicePixelRatio; " +
+                "renderResolution.scale(0.3, 1.25); const floor = module.devicePixelRatio; " +
+                "renderResolution.set('high'); const high = module.devicePixelRatio; " +
+                "renderResolution.set('auto'); renderResolution.scale(1, 1.25); return scaled + ' ' + floor + ' ' + high + ' ' + module.devicePixelRatio; })()");
+
+            Assert.That(ratios, Is.EqualTo($"{Number(2.75d * 0.81d)} 1.25 2.75 2.75"));
+        }
+
+        [Test]
+        public void Scale_OutOfRange_Throws()
+        {
+            StringAssert.Contains("must be in (0, 1]", Run(Android, null, "",
+                "(() => { try { renderResolution.scale(1.5, 1); return 'no error'; } catch (error) { return error.message; } })()"));
+        }
+
         private static string Number(double value)
         {
             return value.ToString("R", CultureInfo.InvariantCulture);

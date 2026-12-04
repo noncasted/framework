@@ -3,7 +3,8 @@ namespace Global.FrameRate
     // The decision of the automatic frame rate, fed with the work of every frame (AutoFrameRateOptions, checked by FrameRateLimit
     // at the build of the scope). The work is averaged over windows; the limit changes only after the average of every window
     // of a whole hold is past the threshold, and the count starts anew after a change, after a window that is not past it and
-    // after a gap in the frames.
+    // after a gap in the frames. A window counts toward the drop only when its frames came at about the high rate
+    // (AutoFrameRateOptions.DropIntervalMs).
     public class AutoFrameRateRule
     {
         public AutoFrameRateRule(AutoFrameRateOptions options, bool isLow)
@@ -46,9 +47,10 @@ namespace Global.FrameRate
                 return false;
 
             var average = _windowWork / _windowFrames;
+            var interval = elapsed * 1000d / _windowFrames;
             StartWindow(now);
 
-            if (IsPast(average) == false)
+            if (IsPast(average, interval) == false)
             {
                 _held = 0d;
                 return false;
@@ -64,9 +66,12 @@ namespace Global.FrameRate
             return true;
         }
 
-        private bool IsPast(double average)
+        private bool IsPast(double average, double interval)
         {
-            return IsLow == true ? average < _options.RiseWorkMs : average > _options.DropWorkMs;
+            if (IsLow == true)
+                return average < _options.RiseWorkMs;
+
+            return average > _options.DropWorkMs && interval <= _options.DropIntervalMs;
         }
 
         private void Restart(double now)

@@ -6,7 +6,8 @@ using NUnit.Framework;
 
 namespace Global.Telemetry.Tests
 {
-    // The errors of WebGL nobody asks for in a release build: taken once a sample, counted, the first ones marked, every kind an error.
+    // The errors of WebGL nobody asks for in a release build: taken in the first sample and then once in an interval, counted, the first
+    // ones marked, every kind an error.
     public class TelemetryGlErrorsTests
     {
         private const int OutOfMemory = 0x0505;
@@ -51,7 +52,7 @@ namespace Global.Telemetry.Tests
             _fixture.Clock.Set(2000);
             _errors.Raise(OutOfMemory, InvalidOperation);
             _fixture.Sampler.Sample();
-            _fixture.Clock.Set(3000);
+            _fixture.Clock.Set(2000 + GlErrorsTelemetryCollector.TakeIntervalMs);
             _fixture.Sampler.Sample();
 
             var batches = _fixture.Collection.End(running);
@@ -75,6 +76,47 @@ namespace Global.Telemetry.Tests
             CollectionAssert.AreEqual(new[] { 3.5 }, ValuesOf(_fixture.Collection.End(running), "web.gl.errors_ms"));
         }
 
+        // A take waits for the GPU: between the takes the samples go without it, and a code raised meanwhile waits for the next take.
+        [Test]
+        public void TheTake_RunsOnceInAnInterval()
+        {
+            var running = _fixture.Collection.Begin();
+
+            _fixture.Clock.Set(1000);
+            _errors.CostOfTheNextTake(4);
+            _fixture.Sampler.Sample();
+            _errors.Raise(OutOfMemory);
+            _fixture.Clock.Set(2000);
+            _fixture.Sampler.Sample();
+            _fixture.Clock.Set(1000 + GlErrorsTelemetryCollector.TakeIntervalMs - 1);
+            _fixture.Sampler.Sample();
+            _fixture.Clock.Set(1000 + GlErrorsTelemetryCollector.TakeIntervalMs);
+            _fixture.Sampler.Sample();
+
+            var batches = _fixture.Collection.End(running);
+
+            CollectionAssert.AreEqual(new[] { 0d, 1d }, ValuesOf(batches, "web.gl.errors").Where(value => double.IsNaN(value) == false));
+            CollectionAssert.AreEqual(new[] { "webgl.error.out_of_memory" }, MarksOf(batches));
+            Assert.AreEqual(1000 + GlErrorsTelemetryCollector.TakeIntervalMs, batches.SelectMany(batch => batch.Marks).First().Time);
+        }
+
+        // Each session begins with a take: the codes of the time between the sessions come at its start.
+        [Test]
+        public void ANewSession_TakesInItsFirstSample()
+        {
+            var first = _fixture.Collection.Begin();
+            _fixture.Clock.Set(1000);
+            _fixture.Sampler.Sample();
+            _fixture.Collection.End(first);
+
+            var second = _fixture.Collection.Begin();
+            _errors.Raise(InvalidOperation);
+            _fixture.Clock.Set(2000);
+            _fixture.Sampler.Sample();
+
+            CollectionAssert.AreEqual(new[] { "webgl.error.invalid_operation" }, MarksOf(_fixture.Collection.End(second)));
+        }
+
         [Test]
         public void AnUnknownCode_IsOther()
         {
@@ -94,6 +136,7 @@ namespace Global.Telemetry.Tests
             for (var i = 0; i < GlErrorsTelemetryCollector.MaxMarks + 4; i++)
             {
                 _errors.Raise(InvalidOperation);
+                _fixture.Clock.Set(i * GlErrorsTelemetryCollector.TakeIntervalMs);
                 _fixture.Sampler.Sample();
             }
 

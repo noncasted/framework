@@ -29,6 +29,13 @@ namespace Global.FrameRate
         public float DropWorkMs => _dropWorkMs;
         public float DropSeconds => _dropSeconds;
 
+        // The drop also needs the frames to come at about the high rate: an average interval up to the middle of the two rates
+        // (22 ms for 60 / 30). The low rate saves a phone that keeps the high one at a heavy cost; one that is already below it
+        // gains nothing, and on the web loses half: Unity limits there by skipping requestAnimationFrame, so a browser giving
+        // 40 frames a second under the limit 30 runs the game at 20 (Redmi 12, 2026-12-04, docs/media/research/mobile_perf of
+        // neon-dodge).
+        public double DropIntervalMs => 2000d / (_high + _low);
+
         // At the low rate: the average work below RiseWorkMs in every window for RiseSeconds rises to the high rate.
         public float RiseWorkMs => _riseWorkMs;
         public float RiseSeconds => _riseSeconds;

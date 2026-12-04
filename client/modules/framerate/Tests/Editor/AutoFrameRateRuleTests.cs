@@ -57,6 +57,29 @@ namespace Global.FrameRate.Tests
             Assert.That(_switches, Is.EqualTo(1));
         }
 
+        // A phone that cannot keep the high rate anyway: the low one would only skip half of its frames on the web.
+        [TestCase(40)]
+        [TestCase(25)]
+        public void HeavyFramesBelowTheHighRateDoNotDrop(int rate)
+        {
+            Start(false);
+
+            Run(60f, rate, 20d);
+
+            Assert.That(_switches, Is.Zero);
+            Assert.That(_options.DropIntervalMs, Is.EqualTo(1000d / 45d).Within(1e-9));
+        }
+
+        [Test]
+        public void HeavyFramesAtTheMiddleRateStillDrop()
+        {
+            Start(false);
+
+            Run(_options.DropSeconds + 2f * _options.WindowSeconds, 46, 14d);
+
+            Assert.That(_rule.Target, Is.EqualTo(30));
+        }
+
         [TestCase(false)]
         [TestCase(true)]
         public void WorkBetweenTheThresholdsKeepsTheRate(bool isLow)

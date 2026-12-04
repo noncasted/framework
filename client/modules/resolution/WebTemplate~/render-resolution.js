@@ -16,6 +16,9 @@
 // save of the game stays the source). The canvas grows when the page enters fullscreen (the address bar of Chrome on Android
 // goes away after the first tap, Unity starts before it): follow picks k again on every resize and hands it to the running
 // engine (Module.devicePixelRatio is read every frame).
+// The adaptive resolution of the game (AdaptiveResolution.cs, through WebRenderResolution.jslib) scales the ratio of the auto
+// mode on a phone or a tablet: scale(s, minRatio) multiplies it by s (1: as the mode gives it), never under minRatio; low and
+// high are what the player picked and stay as they are.
 // Diagnostics, by the address only, stronger than the setting: ?dpr=native renders at the device pixel ratio, ?dpr=<number>
 // replaces maxRatio in every mode, so it caps high too. Nothing changes without them.
 (function () {
@@ -37,6 +40,9 @@
     let engine = null;
     let engineCanvas = null;
     let engineMaxRatio = 0;
+    // The adaptive scale of the auto mode and its floor.
+    let adaptiveScale = 1;
+    let adaptiveMinRatio = 0;
 
     function storedMode() {
         let stored = null;
@@ -76,6 +82,24 @@
     }
 
     function pixelRatio(canvas, maxRatio) {
+        const ratio = modeRatio(canvas, maxRatio);
+
+        if (mode !== "auto" || query.get("dpr") !== null || adaptiveScale === 1)
+            return ratio;
+
+        return Math.max(Math.min(adaptiveMinRatio, ratio), ratio * adaptiveScale);
+    }
+
+    function scale(next, minRatio) {
+        if (!(next > 0 && next <= 1))
+            throw new Error("[renderResolution] the scale must be in (0, 1], got " + next);
+
+        adaptiveScale = next;
+        adaptiveMinRatio = minRatio;
+        refresh();
+    }
+
+    function modeRatio(canvas, maxRatio) {
         const device = window.devicePixelRatio || 1;
         const requested = query.get("dpr");
 
@@ -141,6 +165,8 @@
         follow: follow,
         // Called by WebRenderResolution.jslib with the resolution setting of the game: auto, low or high.
         set: set,
+        // Called by WebRenderResolution.jslib with the adaptive scale of the auto mode and its floor.
+        scale: scale,
         mode: () => mode,
     };
 })();

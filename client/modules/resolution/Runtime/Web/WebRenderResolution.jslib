@@ -12,5 +12,13 @@ mergeInto(LibraryManager.library, {
             throw new Error("[WebRenderResolution] unknown resolution mode " + mode);
 
         window.renderResolution.set(names[mode]);
+    },
+
+    // The adaptive scale of the Auto mode (AdaptiveResolution.cs): renderResolution.pixelRatio times scale, never under minRatio.
+    WebRenderResolutionScale: function (scale, minRatio) {
+        if (window.renderResolution === undefined)
+            throw new Error("[WebRenderResolution] render-resolution.js is not in the page: RenderResolutionInjection puts it into the built index.html");
+
+        window.renderResolution.scale(scale, minRatio);
     }
 });

@@ -47,17 +47,22 @@ the assets and its generated `GlobalPrefabs` / `GlobalAssets`), so the project's
   the settings of the player in the saves (`ISaves`): the volumes as the `IAudioVolume` of `audio`, the defaults from the options asset of the game; a game with settings of its own derives
   `SettingsSave`, `Settings<TSave>` (`OnPush`) and `SettingsOptions<TSave>` and injects its own interface over
   `ISettings<TSave>`. A language is a field of the save of the game (`OnLoad`, `OnPush`). Depends on `audio`, `publish`.
-- `resolution` (`AddResolution(isOwnPage)`, namespace `Global.Resolution`): the render resolution of a phone or a tablet on the web,
-  Auto / Low / High (`ResolutionMode`; Auto is Low on iOS and iPadOS). The settings of the game implement `IResolutionSetting`.
+- `resolution` (`AddResolution(isOwnPage, AdaptiveResolutionOptions)`, after `AddUpdater`, namespace `Global.Resolution`): the render
+  resolution of a phone or a tablet on the web, Auto / Low / High (`ResolutionMode`; Auto is Low on iOS and iPadOS). In Auto on a
+  phone the adaptive resolution (`AdaptiveResolutionRule`) scales that ratio by 0.9 a level while the frames come late (3 windows
+  of 1 s over 1.06 of the target interval: down; a step that does not cut the interval by 5% is taken back for the session; 30 s at the rate: one up, back
+  for the session if it is slow), never under `MinRatio` 1.25, the level remembered on the device (`Resolution.AdaptiveLevel`); on a
+  portal page (`isOwnPage` false) the scale goes to `Module.devicePixelRatio` (`PortalRenderPixelRatio`). The settings of the game implement `IResolutionSetting`.
   The build puts `WebTemplate~/render-resolution.js` first into the `<head>` (`RenderResolutionInjection`); the template calls
   `renderResolution.pixelRatio(canvas, max)` before `createUnityInstance` and `renderResolution.follow(module, canvas, max)` on a
   mobile page (device / k with k a whole number, the short side at least 360, `?dpr=native|<n>`). `isOwnPage` false (a portal
-  that loads the build into its own page, CrazyGames): no page script, the setting changes nothing. `AddResolutionTelemetry` in the
+  that loads the build into its own page, CrazyGames): no page script, the setting changes nothing (only the adaptive scale). `AddResolutionTelemetry` in the
   scope of the telemetry: `settings.resolution`.
 - `framerate` (`AddFrameRate(AutoFrameRateOptions)`, after `AddUpdater`, namespace `Global.FrameRate`): `Application.targetFrameRate`,
   strongest first: `?fps=native|<n>` of the page, the choice of the settings (`IFrameRateSetting`, Auto / 30 / 60), Auto: the rate
-  of the screen on a desktop, on a phone `AutoFrameRateRule` (work of a frame above 12 ms for 8 s -> 30, below 6 ms for 30 s -> 60),
-  remembered on the device (`FrameRate.AutoLow`). `AddFrameRateTelemetry`: the marks `fps.auto.<limit>`. The `*.Telemetry` assemblies
+  of the screen on a desktop, on a phone `AutoFrameRateRule` (work of a frame above 12 ms for 8 s -> 30, only while the frames come at
+  about 60, at most 22 ms apart: below that the limit of the web skips every other frame; below 6 ms for 30 s -> 60),
+  remembered on the device (`FrameRate.AutoLow.2`). `AddFrameRateTelemetry`: the marks `fps.auto.<limit>`. The `*.Telemetry` assemblies
   of both compile only with the `telemetry` package (`FRAMEWORK_TELEMETRY`, a version define; `client/project` sets it).
 - `lobbies` (`Internal.Lobbies`, namespace `Global.Lobbies`; `AddMatchmaking`, `AddLobbyNetworkService`):
   `IMatchmaking` (search, solo, lobby create / join / match join, tickets) over the meta socket the game registers

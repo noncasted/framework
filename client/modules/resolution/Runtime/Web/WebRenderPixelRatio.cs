@@ -11,14 +11,25 @@ namespace Global.Resolution
 #if UNITY_WEBGL && !UNITY_EDITOR
         [DllImport("__Internal")]
         private static extern void WebRenderResolutionSet(int mode);
+
+        [DllImport("__Internal")]
+        private static extern void WebRenderResolutionScale(float scale, float minRatio);
 #else
         private static void WebRenderResolutionSet(int mode) =>
+            throw JsLibStub.Missing();
+
+        private static void WebRenderResolutionScale(float scale, float minRatio) =>
             throw JsLibStub.Missing();
 #endif
 
         public void Apply(ResolutionMode mode)
         {
             WebRenderResolutionSet((int)mode);
+        }
+
+        public void Scale(float scale, float minRatio)
+        {
+            WebRenderResolutionScale(scale, minRatio);
         }
     }
 }

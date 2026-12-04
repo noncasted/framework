@@ -29,12 +29,13 @@ what the code does not say at a glance:
   `web.raf.dt.*` (an own chain of `requestAnimationFrame`), and `web.gl.*`: the calls of `GLctx`, wrapped once per context
   (shader compiles and program links with the queries of the status in their time, buffer and texture uploads; the mark
   `webgl.shader.slow`, `slowShaderMs`).
-- GL errors come from three sources, kept apart: `web.gl.errors` (`gl.getError` once a sample, the marks
+- GL errors come from three sources, kept apart: `web.gl.errors` (`gl.getError` in the first sample of a
+  session, then once in 30 s: a take waits for the GPU; the samples between have no `web.gl.errors` / `errors_ms`; the marks
   `webgl.error.<code>`); the errors emscripten raises itself in its gl* functions (`GL.recordError`, never seen by
   `getError`): `web.gl.emscripten_errors`, the marks `webgl.emscripten.<code>` with the function; a page opened with
   `?glcheck` checks every call of the context (`getError` after it, slow, nothing wrapped without the parameter):
   `web.gl.check_errors`, the first error of each code and call as the mark `webgl.check.<code>` with `call(arguments)`, its
-  codes still counted once a sample in `web.gl.errors`.
+  codes still counted by the takes of `web.gl.errors`.
 - Context loss (the canvas is listened to from the build of the scope, nothing prevented): the metric
   `web.gl.context_lost`, the marks `webgl.context_lost` / `webgl.context_restored`, the error `WebGL context lost`. Unity
   stops its player loop while the context is lost, so all this is sent only after a restore; without one the samples just

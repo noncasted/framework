@@ -173,7 +173,8 @@ Go in this order, each from the numbers:
    - uploads: `web.gl.buffer_bytes` (bytes of `bufferData` + `bufferSubData`), `web.gl.buffer_data_calls` (the `bufferData` calls, that is
      reallocations of buffers): growing with the number of enemies is hypothesis H2.
      `web.gl.texture_bytes` / `web.gl.texture_uploads`: `texImage*`, `texSubImage*`, `compressedTex*`, bytes by the size of the data.
-   - `web.gl.errors_ms` (averaged in windows): the time of the synchronous loop of `getError` of the telemetry, once a sample. Growing
+   - `web.gl.errors_ms` (averaged in windows): the time of the synchronous loop of `getError` of the telemetry, in the first sample of a session and then once in
+     30 s (the samples between have none of `web.gl.errors*`). Growing
      together with `frame.phase.postlate` is hypothesis H3: the GPU is behind and the main thread waits for it.
    **`dev.*`** exist only in a development build: counters `dev.*` and the profiler markers of the options `dev.marker.<name>` (avg) and
    `dev.marker.<name>.max`, ms per frame. A release has none of them, and they are not in `not_reported`. A development build is slower:
@@ -196,7 +197,7 @@ Go in this order, each from the numbers:
    log of Unity, the browser or a task nobody awaited.
    `omitted_*` above 0: not all kinds are listed. Groups of level `warning` are the warnings of the log of Unity (a glyph missing in a font
    of TextMeshPro, a texture that failed to load), at most 16 kinds and 48 records a session: a cause only with a matching change in the
-   trend. `WebGL error <CODE>` groups and the marks `webgl.error.<code>` (first 16) come from `gl.getError` once a sample, `web.gl.errors`
+   trend. `WebGL error <CODE>` groups and the marks `webgl.error.<code>` (first 16) come from `gl.getError` (first sample, then once in 30 s), `web.gl.errors`
    counts the codes per sample (summed in windows): `out_of_memory` means the GPU memory of the page is over (textures, render targets),
    a loss of textures or of text often follows. `WebGL error <CODE> in <glCall> (emscripten)` with the marks `webgl.emscripten.<code>`
    (the detail: the gl* function and the time of the page) are the errors emscripten raised itself before asking the context (an enum or a value it rejects),
@@ -204,7 +205,7 @@ Go in this order, each from the numbers:
    page with `?glcheck` (e.g. `https://<site>/?glcheck=1`): every call of the context is followed by `getError` (slow: a diagnostic
    mode, a session of it is not a measurement), `web.gl.check_errors` counts the failing calls, and the first of each code and call
    is a mark `webgl.check.<code>` with the detail `call(arguments) frame <n> at <page ms> ms` (the frames of the page counted from its
-   start; the error `WebGL error <CODE> in <call>` has the numbers scrubbed, the mark keeps them). `web.gl.errors` still counts the codes per sample under the check.
+   start; the error `WebGL error <CODE> in <call>` has the numbers scrubbed, the mark keeps them). `web.gl.errors` still counts the codes per take under the check.
    `memory.texture_count` (all loaded textures) and `memory.textures` (bytes) show the load.
 6. **A black screen with a live client.** See `web.gl.context_lost` and the marks `webgl.context_lost` / `webgl.context_restored`, with the error
    `WebGL context lost`. Unity (checked on 7000.0.0a10 in Chromium) stops its whole player loop while the context is lost, so a loss without a restore reaches the
