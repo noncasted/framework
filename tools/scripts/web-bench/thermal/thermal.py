@@ -19,8 +19,9 @@ Usage: thermal.py --device <name> <command> ...
                              the case and cools before the chip), gives the screen back and prints the cold sample
                              (exit 0); not so in --timeout seconds (1800): exit 1 with the last sample and the reasons.
                              Charging heats the battery: a device that stays hot on the cable is named in the reasons.
-                             A reading falling faster than 2 C/min (a cold board under the device) is warned about:
-                             measure off it, a player's phone lies on nothing cold.
+                             A reading falling faster than 2 C/min (a cold board under the device) is warned about and
+                             makes the settle 20 min (the reading under-reads until the cold leaves the case): measure
+                             off it, a player's phone lies on nothing cold.
 
 Cold is below the limits of the device: "thermal": {"battery": 35, "skin": 37} of its entry in devices.json; defaults
 android battery 36 / skin 38, ios battery 35 (C). Hot as well: an Android thermal status above 0 (the system throttles),
@@ -45,6 +46,9 @@ import devicelab  # noqa: E402
 
 # C per minute: a battery reading falling faster has a cold source under it, not air.
 FAST_FALL = 2.0
+# Seconds a reading needs to come back after a cold source: an iPad taken off a frozen board read 28.2 C and rose to its
+# resting 34.1 C over 20 minutes.
+COLD_SOURCE_SETTLE = 1200
 
 
 def judged(device):
@@ -97,8 +101,10 @@ def cooldown(device, interval, timeout, settle):
             fall = (previous['battery'] - sample['battery']) * 60 / interval if interval > 0 else 0
             if fall > FAST_FALL and not warned:
                 warned = True
+                needed = max(needed, 1 + math.ceil(COLD_SOURCE_SETTLE / interval))
                 log(f'the battery reading falls {fall:.1f} C/min, faster than a device cools in air: something cold under '
-                    f'it? the sensor is at the case, the chip is still warm; take the device off it before measuring')
+                    f'it? the sensor is at the case, the chip is still warm; take the device off it - cold now needs '
+                    f'{COLD_SOURCE_SETTLE / 60:.0f} min in a row')
             minutes = (time.monotonic() - started) / 60
             log(f'{minutes:4.1f} min  battery {sample["battery"]:.1f}'
                 + (f'  skin {sample["skin"]:.1f}' if sample.get('skin') is not None else '')

@@ -7,6 +7,7 @@ import io
 import json
 import os
 import sys
+import types
 import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -78,24 +79,30 @@ class Limits(unittest.TestCase):
 class Cooldown(unittest.TestCase):
     """cooldown with the device replaced by a list of samples."""
 
-    def run_cooldown(self, batteries, timeout=60, settle=0):
-        samples = iter(batteries)
+    def run_cooldown(self, batteries, timeout=3600, settle=0):
+        """Samples every 30 s of a fake clock; after the list the last value repeats."""
+        clock = [0.0]
         calls = []
 
         def read(device):
-            return {'battery': next(samples), 'charging': False, 'chargeLimit': 0}
+            index = min(int(clock[0] // 30), len(batteries) - 1)
+            return {'battery': batteries[index], 'charging': False, 'chargeLimit': 0}
 
         def rest(device, log):
             calls.append('rest')
             return lambda: calls.append('give back')
-        originals = readings.read, readings.rest, thermal.time.sleep
-        readings.read, readings.rest, thermal.time.sleep = read, rest, lambda seconds: None
+
+        def sleep(seconds):
+            clock[0] += seconds
+        fake_time = types.SimpleNamespace(sleep=sleep, monotonic=lambda: clock[0])
+        originals = readings.read, readings.rest, thermal.time
+        readings.read, readings.rest, thermal.time = read, rest, fake_time
         out, err = io.StringIO(), io.StringIO()
         try:
             with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
                 code = thermal.cooldown(IOS, interval=30, timeout=timeout, settle=settle)
         finally:
-            readings.read, readings.rest, thermal.time.sleep = originals
+            readings.read, readings.rest, thermal.time = originals
         return code, calls, json.loads(out.getvalue().splitlines()[-1]), err.getvalue()
 
     def test_cold_device_is_not_touched(self):
@@ -103,15 +110,15 @@ class Cooldown(unittest.TestCase):
         self.assertEqual((code, calls, last['cold']), (0, [], True))
 
     def test_hot_device_rests_until_cold_and_gets_its_screen_back(self):
-        code, calls, last, err = self.run_cooldown([40.0, 37.0, 34.5])
+        code, calls, last, err = self.run_cooldown([36.0, 35.5, 34.5])
         self.assertEqual((code, calls), (0, ['rest', 'give back']))
         self.assertEqual(last['battery'], 34.5)
         self.assertIn('cold after', err)
 
     def test_cold_must_hold_for_the_settle_time(self):
         # settle 60 s at 30 s = the first cold sample and 2 more; the rebound at 36.0 starts the count again.
-        code, calls, last, _ = self.run_cooldown([40.0, 34.0, 36.0, 34.5, 34.4, 34.3, 99.0], settle=60)
-        self.assertEqual((code, last['battery']), (0, 34.3))
+        code, calls, last, _ = self.run_cooldown([35.5, 34.9, 35.2, 34.9, 34.8, 34.7, 99.0], settle=60)
+        self.assertEqual((code, last['battery']), (0, 34.7))
 
     def test_a_reading_falling_fast_is_warned_about(self):
         _, _, _, err = self.run_cooldown([39.6, 34.3], settle=0)
@@ -119,12 +126,19 @@ class Cooldown(unittest.TestCase):
         _, _, _, err = self.run_cooldown([40.0, 39.8, 34.9], settle=0)
         self.assertIn('faster than a device cools in air', err)
 
+    def test_a_cold_source_makes_the_settle_20_minutes(self):
+        # 1200 s at 30 s = the first cold sample and 40 more; 30 are not enough.
+        code, _, _, _ = self.run_cooldown([39.6, 34.3, 34.0], settle=0, timeout=30 * 40)
+        self.assertEqual(code, 1)
+        code, _, last, _ = self.run_cooldown([39.6, 34.3, 34.0], settle=0, timeout=30 * 41)
+        self.assertEqual((code, last['battery']), (0, 34.0))
+
     def test_slow_natural_cooling_is_not_warned_about(self):
         _, _, _, err = self.run_cooldown([36.0, 35.5, 35.0, 34.9], settle=0)
         self.assertNotIn('faster', err)
 
     def test_not_cold_in_time_exits_1_and_gives_the_screen_back(self):
-        code, calls, last, err = self.run_cooldown([40.0] * 1000, timeout=0)
+        code, calls, last, err = self.run_cooldown([40.0], timeout=600)
         self.assertEqual((code, calls, last['cold']), (1, ['rest', 'give back'], False))
         self.assertIn('not cold for', err)
 

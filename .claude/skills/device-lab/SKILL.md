@@ -129,8 +129,8 @@ T watch --interval 30 --log <out>/thermal.jsonl   # in the background next to a 
   whose `thermal end` is hot, is doubtful: say so in the report, and for an A/B cool down and repeat that point.
 - Never measure on a cold source (a board from the freezer, an ice pack): the battery sensor sits at the case and reads
   cold in seconds while the chip is still warm, and a player's phone lies on nothing cold. A cold source speeds a cooldown up;
-  take the device off it before the measure. `cooldown` warns when the reading falls faster than 2 C/min, and calls a
-  device cold only after `--settle` seconds (120) below the limits in a row.
+  take the device off it before the measure. `cooldown` calls a device cold only after `--settle` seconds (120) below the
+  limits in a row; a reading falling faster than 2 C/min is a cold source, warned about, and the settle becomes 20 min.
 - `cooldown` exit 1 (not cold in its timeout): the reasons name the cause - charging on the cable keeps the battery warm, a
   hot room keeps everything warm. Report it with the temperatures and measure only what does not need a cold device.
 - A device is shared: before `cooldown` (it blanks the pages of every tab) look whether another session uses it
@@ -144,7 +144,9 @@ iPad 7 after runs battery 45.7 with the charge limited (index 2); a resting iPho
 (an off screen would lock it) and refuses the brightness to adb without "USB debugging (Security settings)": its `cooldown` only
 stops the game. Its `cpu_adaptive_0` stays 1 at CPU 43 C too: a cooling device is information, the verdict ignores it. A
 background tab Chrome froze does not answer CDP: `cooldown` leaves it after 5 s. A frozen board under the iPad at 39.6 C: 34.3
-16 s later, 28.7 two minutes later (in air the same iPad lost 0.2 C/min on the cable).
+16 s later, 28.7 two minutes later (in air the same iPad lost 0.2 C/min on the cable); taken off, it rose from 28.2 to its resting
+34.1 over 20 min. The iPhone under-read by 3 C the same way. From the board to rest 25 min, about what the air alone takes:
+the board cools the sensor much more than the device.
 
 ## Report
 
