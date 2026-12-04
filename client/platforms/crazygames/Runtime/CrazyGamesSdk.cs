@@ -58,6 +58,18 @@ namespace Global.Publisher.CrazyGames
 
         // The name of the logged in user, null when nobody is logged in.
         UniTask<string> GetUsername();
+
+        // The portal has accounts here: false on other domains and on partner sites that embed the game.
+        bool IsUserAccountAvailable { get; }
+
+        // The token of the logged in user for the backend of the game (a JWT of 1 h signed by the IN_GAME_AUTH key; the
+        // SDK caches and refreshes it, so it is asked for every use, never stored); the error userNotAuthenticated for
+        // a guest of the portal.
+        void GetUserToken(Action<SdkError, string> callback);
+
+        // The login prompt of the portal, only from a click of the player; the user, or the error userCancelled,
+        // userAlreadySignedIn, showAuthPromptInProgress.
+        void ShowAuthPrompt(Action<SdkError, PortalUser> callback);
     }
 
     // Stateless: every call goes to the static CrazySDK.
@@ -115,6 +127,15 @@ namespace Global.Publisher.CrazyGames
             CrazySDK.User.GetUser(user => completion.TrySetResult(user?.username));
             return completion.Task;
         }
+
+        public bool IsUserAccountAvailable => CrazySDK.User.IsUserAccountAvailable;
+
+        public void GetUserToken(Action<SdkError, string> callback)
+        {
+            CrazySDK.User.GetUserToken(InGameAuthSigningKeyType.InGameAuth, callback);
+        }
+
+        public void ShowAuthPrompt(Action<SdkError, PortalUser> callback) => CrazySDK.User.ShowAuthPrompt(callback);
 
         // The editor calls back in the call, a WebGL page after crazygames-sdk-v3.js has loaded and answered; a script
         // blocked by an adblocker or the network calls back never (the jslib has no onerror). Never from

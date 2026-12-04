@@ -13,7 +13,8 @@ namespace Global.Publisher.CrazyGames
         // has not initialised in PlatformOptions.SdkInitTimeout (its script blocked) leaves the session without the
         // platform: the NoPlatform ads, moments, invites and leaderboard, the saves of itch (PlayerPrefs), for the whole
         // session. Any other platform (this assembly is compiled for PLATFORM_CRAZYGAMES and the editor): the NoPlatform
-        // ads, moments, invites and leaderboard, the saves are the game's.
+        // ads, moments, invites and leaderboard, the saves are the game's. The user: the CrazyGames token and login with
+        // the SDK, else the guest of the game (GuestPlatformAuth, NoPlatformLogin).
         // The choice stays inside this installer: the container generator builds the registrations of an installer
         // called in an arm of the game unconditionally, alternatives exist only between the arms of one method.
         public static async UniTask AddCrazyGames(this IScopeBuilder builder, PlatformOptions platform)
@@ -36,6 +37,14 @@ namespace Global.Publisher.CrazyGames
                 builder.Register<CrazyGamesMoments>()
                        .As<IPlatformMoments>();
 
+                // The user of the portal for the backend of the game (the token of a logged in user) and the login
+                // offered to a guest of the portal.
+                builder.Register<CrazyGamesPlatformAuth>()
+                       .As<IPlatformAuth>();
+
+                builder.Register<CrazyGamesLogin>()
+                       .As<IPlatformLogin>();
+
                 // The only alternative with a phase in this installer (C-DI-6): the scope that calls it may have no
                 // other group of alternatives with IScopeSetup.
                 builder.Register<CrazyGamesInvites>()
@@ -52,6 +61,12 @@ namespace Global.Publisher.CrazyGames
 
                 builder.Register<NoPlatformMoments>()
                        .As<IPlatformMoments>();
+
+                builder.Register<GuestPlatformAuth>()
+                       .As<IPlatformAuth>();
+
+                builder.Register<NoPlatformLogin>()
+                       .As<IPlatformLogin>();
 
                 builder.Register<NoPlatformInvites>()
                        .As<IPlatformInvites>();
