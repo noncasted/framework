@@ -219,3 +219,30 @@ button:disabled { opacity: .4; cursor: default; }
 #detail .caption { flex-direction: row; align-items: center; gap: 10px; }
 #detail .check { display: flex; align-items: center; gap: 6px; font-size: 18px; }
 #detail .meta { padding: 3px 10px; }
+
+.viewport .playhead {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 2px;
+  margin-left: -1px;
+  background: #fff;
+  box-shadow: 0 0 4px #000;
+  pointer-events: none;
+}
+.viewport .playhead[hidden] { display: none; }
+.soundbar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 6px;
+  border-top: 1px solid var(--line);
+  flex: none;
+}
+.soundbar[hidden] { display: none; }
+.soundbar .play { width: 34px; padding: 1px 0; }
+.soundbar.playing .play { background: var(--accent); border-color: var(--accent); color: #111; }
+.soundbar .seek { flex: 1; min-width: 60px; accent-color: var(--accent); }
+.soundbar .clock { color: var(--dim); font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.soundbar .speaker { color: var(--dim); }
+.soundbar .volume { flex: none; width: 80px; accent-color: var(--dim); }

@@ -66,13 +66,14 @@ function buildTile(item) {
   choose.textContent = "Выбрать";
   head.append(check, label, text, choose);
   const port = viewportElement();
+  const sound = soundBarElement();
   const foot = document.createElement("div");
   foot.className = "tile-foot";
   // Marks of left to right order keep the slashes in place when the start of the path is cut (direction: rtl).
   const summary = mediaSummary(item.media);
   foot.textContent = `\u200E${item.path}${summary ? `  (${summary})` : ""}\u200E`;
   foot.title = item.path;
-  element.append(head, port, foot);
+  element.append(head, port, sound, foot);
 
   const tile = { item, element, check, viewport: null };
   tile.viewport = new Viewport(port, {
@@ -80,7 +81,7 @@ function buildTile(item) {
     onClick: () => toggleMark(tile),
     onDoubleClick: () => openDetail(tiles.indexOf(tile)),
     onDuration: () => pickTimeline.measure(),
-  });
+  }, sound);
   tile.viewport.view = $("sync").checked ? shared : { ...shared };
   check.addEventListener("change", () => renderMarked());
   label.addEventListener("click", () => toggleMark(tile));
@@ -169,6 +170,7 @@ function closePick(id, answer) {
   closeDetail();
   for (const tile of tiles) tile.check.disabled = true;
   for (const button of document.querySelectorAll(".tile-head button")) button.disabled = true;
+  for (const tile of tiles) tile.viewport.sound.pause();
   $("pick").classList.add("closed");
   const sent = $("sent");
   sent.hidden = false;
@@ -203,10 +205,20 @@ const detail = new Viewport($("detail-port"), {
   onClick: () => { toggleMark(tiles[detailIndex]); },
   onDoubleClick: () => closeDetail(),
   onDuration: () => pickTimeline.measure(),
-});
+}, $("detail-sound"));
+
+// A sound goes on in the view that opens, from the same moment, playing if it played.
+function handOver(from, to) {
+  if (from.media?.kind !== "audio" || !to.sound) return;
+  const play = from.sound.playing || Boolean(from.sound.wanted?.play);
+  const time = from.sound.time;
+  from.sound.pause();
+  to.sound.start(time, play);
+}
 
 function openDetail(index) {
   if (!tiles.length) return;
+  const previous = detailIndex >= 0 ? null : tiles[(index + tiles.length) % tiles.length].viewport;
   detailIndex = (index + tiles.length) % tiles.length;
   const tile = tiles[detailIndex];
   $("detail").hidden = false;
@@ -218,11 +230,13 @@ function openDetail(index) {
   $("detail-choose").disabled = pick.closed;
   detail.reset();
   detail.show(tile.item.media);
+  if (previous) handOver(previous, detail);
   pickTimeline.attach([...tiles.map((t) => t.viewport), detail]);
 }
 
 function closeDetail() {
   if (detailIndex < 0) return;
+  if (detail.media) handOver(detail, tiles[detailIndex].viewport);
   detailIndex = -1;
   detail.stop();
   $("detail").hidden = true;

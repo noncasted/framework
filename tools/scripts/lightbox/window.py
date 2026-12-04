@@ -52,7 +52,10 @@ class App:
         content = WebKit.UserContentManager()
         content.register_script_message_handler("cv", None)
         content.connect("script-message-received::cv", self.on_script_message)
-        self.view = WebKit.WebView(user_content_manager=content)
+        # A sound is started by the page after a gesture has passed (the large view goes on from the moment of its tile
+        # once the file is loaded); the default policy (allow without sound) rejects that play() with NotAllowedError.
+        policies = WebKit.WebsitePolicies(autoplay=WebKit.AutoplayPolicy.ALLOW)
+        self.view = WebKit.WebView(user_content_manager=content, website_policies=policies)
         self.view.get_context().register_uri_scheme("cv", self.on_scheme)
         self.view.get_context().get_security_manager().register_uri_scheme_as_cors_enabled("cv")
         settings = self.view.get_settings()
