@@ -127,6 +127,10 @@ T watch --interval 30 --log <out>/thermal.jsonl   # in the background next to a 
   `ios/run-res.sh` does both itself and writes `thermal start` / `thermal end` into `run.txt` (`--hot` only for a study of the heat).
 - A series longer than ~10 minutes runs `T watch` in the background; a run during which a sample turned `"cold": false`, or
   whose `thermal end` is hot, is doubtful: say so in the report, and for an A/B cool down and repeat that point.
+- Never measure on a cold source (a board from the freezer, an ice pack): the battery sensor sits at the case and reads
+  cold in seconds while the chip is still warm, and a player's phone lies on nothing cold. A cold source speeds a cooldown up;
+  take the device off it before the measure. `cooldown` warns when the reading falls faster than 2 C/min, and calls a
+  device cold only after `--settle` seconds (120) below the limits in a row.
 - `cooldown` exit 1 (not cold in its timeout): the reasons name the cause - charging on the cable keeps the battery warm, a
   hot room keeps everything warm. Report it with the temperatures and measure only what does not need a cold device.
 - A device is shared: before `cooldown` (it blanks the pages of every tab) look whether another session uses it
@@ -139,7 +143,8 @@ Measured 2026-12-04: Redmi 12 after runs on the cable battery 41.8, skin 45, CPU
 iPad 7 after runs battery 45.7 with the charge limited (index 2); a resting iPhone 11 on the cable 31.2. The Redmi has a lock code
 (an off screen would lock it) and refuses the brightness to adb without "USB debugging (Security settings)": its `cooldown` only
 stops the game. Its `cpu_adaptive_0` stays 1 at CPU 43 C too: a cooling device is information, the verdict ignores it. A
-background tab Chrome froze does not answer CDP: `cooldown` leaves it after 5 s.
+background tab Chrome froze does not answer CDP: `cooldown` leaves it after 5 s. A frozen board under the iPad at 39.6 C: 34.3
+16 s later, 28.7 two minutes later (in air the same iPad lost 0.2 C/min on the cable).
 
 ## Report
 

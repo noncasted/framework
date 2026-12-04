@@ -78,7 +78,7 @@ class Limits(unittest.TestCase):
 class Cooldown(unittest.TestCase):
     """cooldown with the device replaced by a list of samples."""
 
-    def run_cooldown(self, batteries, timeout=60):
+    def run_cooldown(self, batteries, timeout=60, settle=0):
         samples = iter(batteries)
         calls = []
 
@@ -88,14 +88,14 @@ class Cooldown(unittest.TestCase):
         def rest(device, log):
             calls.append('rest')
             return lambda: calls.append('give back')
-        originals = readings.read, readings.rest
-        readings.read, readings.rest = read, rest
+        originals = readings.read, readings.rest, thermal.time.sleep
+        readings.read, readings.rest, thermal.time.sleep = read, rest, lambda seconds: None
         out, err = io.StringIO(), io.StringIO()
         try:
             with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
-                code = thermal.cooldown(IOS, interval=0, timeout=timeout)
+                code = thermal.cooldown(IOS, interval=30, timeout=timeout, settle=settle)
         finally:
-            readings.read, readings.rest = originals
+            readings.read, readings.rest, thermal.time.sleep = originals
         return code, calls, json.loads(out.getvalue().splitlines()[-1]), err.getvalue()
 
     def test_cold_device_is_not_touched(self):
@@ -108,10 +108,25 @@ class Cooldown(unittest.TestCase):
         self.assertEqual(last['battery'], 34.5)
         self.assertIn('cold after', err)
 
+    def test_cold_must_hold_for_the_settle_time(self):
+        # settle 60 s at 30 s = the first cold sample and 2 more; the rebound at 36.0 starts the count again.
+        code, calls, last, _ = self.run_cooldown([40.0, 34.0, 36.0, 34.5, 34.4, 34.3, 99.0], settle=60)
+        self.assertEqual((code, last['battery']), (0, 34.3))
+
+    def test_a_reading_falling_fast_is_warned_about(self):
+        _, _, _, err = self.run_cooldown([39.6, 34.3], settle=0)
+        self.assertIn('faster than a device cools in air', err)
+        _, _, _, err = self.run_cooldown([40.0, 39.8, 34.9], settle=0)
+        self.assertIn('faster than a device cools in air', err)
+
+    def test_slow_natural_cooling_is_not_warned_about(self):
+        _, _, _, err = self.run_cooldown([36.0, 35.5, 35.0, 34.9], settle=0)
+        self.assertNotIn('faster', err)
+
     def test_not_cold_in_time_exits_1_and_gives_the_screen_back(self):
         code, calls, last, err = self.run_cooldown([40.0] * 1000, timeout=0)
         self.assertEqual((code, calls, last['cold']), (1, ['rest', 'give back'], False))
-        self.assertIn('not cold in', err)
+        self.assertIn('not cold for', err)
 
 
 if __name__ == '__main__':

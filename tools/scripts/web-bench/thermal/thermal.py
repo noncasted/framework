@@ -11,13 +11,16 @@ Usage: thermal.py --device <name> <command> ...
   watch [--interval S] [--seconds N] [--log FILE]
                              a sample with its verdict every S seconds (30) for N seconds (until stopped), JSON lines
                              on stdout and appended to FILE: run it in the background next to a long series
-  cooldown [--interval S] [--timeout S]
+  cooldown [--interval S] [--timeout S] [--settle S]
                              cold: prints the sample, exit 0, touches nothing. Hot: stops the game (every page of
                              Chrome / Safari to about:blank), darkens the device (Android: screen off without a lock
-                             code, else brightness 1 if adb may write settings; iOS: nothing more), samples every S seconds (30) to stderr until
-                             cold, gives the screen back and prints the cold sample (exit 0); not cold in --timeout
-                             seconds (1800): exit 1 with the last sample and the reasons. Charging heats the battery:
-                             a device that stays hot on the cable is named in the reasons.
+                             code, else brightness 1 if adb may write settings; iOS: nothing more), samples every S
+                             seconds (30) to stderr until cold for --settle seconds in a row (120: the sensor sits at
+                             the case and cools before the chip), gives the screen back and prints the cold sample
+                             (exit 0); not so in --timeout seconds (1800): exit 1 with the last sample and the reasons.
+                             Charging heats the battery: a device that stays hot on the cable is named in the reasons.
+                             A reading falling faster than 2 C/min (a cold board under the device) is warned about:
+                             measure off it, a player's phone lies on nothing cold.
 
 Cold is below the limits of the device: "thermal": {"battery": 35, "skin": 37} of its entry in devices.json; defaults
 android battery 36 / skin 38, ios battery 35 (C). Hot as well: an Android thermal status above 0 (the system throttles),
@@ -30,6 +33,7 @@ Example:
 """
 import argparse
 import json
+import math
 import os
 import sys
 import time
@@ -38,6 +42,9 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import readings  # noqa: E402
 from readings import ThermalError  # noqa: E402
 import devicelab  # noqa: E402
+
+# C per minute: a battery reading falling faster has a cold source under it, not air.
+FAST_FALL = 2.0
 
 
 def judged(device):
@@ -69,27 +76,38 @@ def watch(device, interval, seconds, log_file):
         time.sleep(interval)
 
 
-def cooldown(device, interval, timeout):
+def cooldown(device, interval, timeout, settle):
     sample = judged(device)
     if sample['cold']:
         emit(sample)
         return 0
     log(f'{device["name"]} is hot: {"; ".join(sample["reasons"])}')
     started = time.monotonic()
+    # Cold only after `settle` seconds below the limits: a sensor at the case cools long before the battery and the chip
+    # (a frozen board under an iPad took its reading 5 C down in 16 s), and comes back up when the cold source goes.
+    streak = 0
+    needed = 1 + (math.ceil(settle / interval) if interval > 0 else 0)
+    warned = False
     give_back = readings.rest(device, log)
     try:
-        while not sample['cold'] and time.monotonic() - started < timeout:
+        while streak < needed and time.monotonic() - started < timeout:
             time.sleep(interval)
-            sample = judged(device)
+            previous, sample = sample, judged(device)
+            streak = streak + 1 if sample['cold'] else 0
+            fall = (previous['battery'] - sample['battery']) * 60 / interval if interval > 0 else 0
+            if fall > FAST_FALL and not warned:
+                warned = True
+                log(f'the battery reading falls {fall:.1f} C/min, faster than a device cools in air: something cold under '
+                    f'it? the sensor is at the case, the chip is still warm; take the device off it before measuring')
             minutes = (time.monotonic() - started) / 60
             log(f'{minutes:4.1f} min  battery {sample["battery"]:.1f}'
                 + (f'  skin {sample["skin"]:.1f}' if sample.get('skin') is not None else '')
-                + ('  cold' if sample['cold'] else f'  ({"; ".join(sample["reasons"])})'))
+                + (f'  cold {streak}/{needed}' if sample['cold'] else f'  ({"; ".join(sample["reasons"])})'))
     finally:
         give_back()
     emit(sample)
-    if not sample['cold']:
-        log(f'not cold in {timeout:.0f} s: {"; ".join(sample["reasons"])}')
+    if streak < needed:
+        log(f'not cold for {settle:.0f} s within {timeout:.0f} s: {"; ".join(sample["reasons"]) or "cold too briefly"}')
         return 1
     log(f'cold after {(time.monotonic() - started) / 60:.1f} min')
     return 0
@@ -108,6 +126,7 @@ def main(argv):
     p = sub.add_parser('cooldown')
     p.add_argument('--interval', type=float, default=30)
     p.add_argument('--timeout', type=float, default=1800)
+    p.add_argument('--settle', type=float, default=120)
     args = parser.parse_args(argv)
     device = readings.device_entry(args.device)
     readings.limits(device)
@@ -120,7 +139,7 @@ def main(argv):
         return 0 if sample['cold'] else 3
     if args.command == 'watch':
         return watch(device, args.interval, args.seconds, args.log)
-    return cooldown(device, args.interval, args.timeout)
+    return cooldown(device, args.interval, args.timeout, args.settle)
 
 
 if __name__ == '__main__':
