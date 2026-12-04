@@ -1,9 +1,11 @@
 // Interactive driver of a playtest post on the profile of reddit-check: an agent appends commands to a file, one per line,
 // and reads the output (the console of the game frame, every /api/* call with its body and answer, the replies).
-//   node tools/scripts/reddit/drive.mjs (--app <dir> | --url <post url>) [--cmd <file>] [--mobile] [--size WxH] [--no-play]
+//   node tools/scripts/reddit/drive.mjs (--app <dir> | --url <post url>) [--cmd <file>] [--mobile] [--size WxH] [--dpr N] [--no-play]
 // --app: the playtest of the Devvit app in <dir> (its devvit.json, as reddit-check.mjs); --url outside Reddit (the post of
 // the local stand-in, stand.mjs) is the post itself, opened in a fresh profile; its effects (`stand: ...`) are printed.
-// --mobile: a phone (390x844 unless --size, DPR 3, touch, mobile UA); --size: the viewport (844x390 a phone in landscape).
+// --mobile: a phone (390x844 unless --size, DPR 3 unless --dpr, touch, mobile UA); --size: the viewport (844x390 a phone in
+// landscape). Touch commands want --dpr 1: with a DPR above 1 Chromium places the touches of the out-of-process frame of the
+// stand-in now and then at the point divided by the DPR (a tap on MENU lands top left: seen 2026-12-05).
 // Without --no-play the PLAY of the poster is clicked first.
 // Commands (fractions fx fy of the game canvas; names of shots go to builds/reddit-check-<name>.png of the
 // current folder):
@@ -28,11 +30,12 @@ const flag = (name) => args.includes(name);
 const value = (name, fallback) => (args.includes(name) ? args[args.indexOf(name) + 1] : fallback);
 const URL_ = flag('--app') ? playtestUrl(path.resolve(value('--app'))) : value('--url');
 if (!URL_) {
-    console.error('Usage: drive.mjs (--app <dir> | --url <post url>) [--cmd <file>] [--mobile] [--size WxH] [--no-play]');
+    console.error('Usage: drive.mjs (--app <dir> | --url <post url>) [--cmd <file>] [--mobile] [--size WxH] [--dpr N] [--no-play]');
     process.exit(2);
 }
 const CMD = value('--cmd', '/tmp/reddit-drive.cmd');
 const MOBILE = flag('--mobile');
+const DPR = Number(value('--dpr', '3'));
 const [WIDTH, HEIGHT] = value('--size', MOBILE ? '390x844' : '1280x1100').split('x').map(Number);
 const REDDIT = isReddit(URL_);
 const SHOTS = path.resolve('builds') + '/';
@@ -87,7 +90,7 @@ browser.on('Network.loadingFinished', async ({ requestId }) => {
 });
 
 if (MOBILE) {
-    await page.send('Emulation.setDeviceMetricsOverride', { width: WIDTH, height: HEIGHT, deviceScaleFactor: 3, mobile: true });
+    await page.send('Emulation.setDeviceMetricsOverride', { width: WIDTH, height: HEIGHT, deviceScaleFactor: DPR, mobile: true });
     await page.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
     await page.send('Emulation.setUserAgentOverride', { userAgent: 'Mozilla/5.0 (Linux; Android 13; 23053RN02Y) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36' });
 }

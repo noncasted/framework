@@ -95,8 +95,9 @@ resolve from the `node_modules` of the app, not from those of `Devvit~` (two cop
   `--module` (default `src/server/stand.ts` of the app, loaded by the vite of the app): `({ user, time }) => { fetch,
   logs? }`, the real routes of the app over the kit's `TestApp` and test deps in memory (`TestApp.fetch`). Every call is
   printed with its status and the new Journeys / Reddit lines. `reddit-check check --url http://localhost:7480/` and
-  `drive.mjs --url ...` (`--mobile --size 844x390` for a phone in landscape) take it; a url outside Reddit is opened as
-  the post itself in a fresh profile.
+  `drive.mjs --url ...` (`--mobile --size 844x390` for a phone in landscape, `--dpr 1` for its touch commands: at a
+  DPR above 1 Chromium misplaces the touches of the frame) take it; a url outside Reddit is opened as the post itself in
+  a fresh profile.
 - `reddit-check.mjs login | check | lighthouse | lighthouse-local` and `drive.mjs`: headless Chromium on a persistent
   Reddit profile (`~/.local/share/reddit-check/profile`) against the playtest of `--app <dir>` (its `devvit.json`:
   `name`, `dev.subreddit`) or `--url`; without arguments they print the usage and exit 2. `--timing --ready <text>` waits for
