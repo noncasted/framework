@@ -12,7 +12,8 @@
 #   --project       root of the game (default: the current directory)
 #   --hot           no waiting for a cold device (a study of the heat itself); the temperatures are still recorded
 #   --cool-timeout  the longest wait for a cold device, seconds (1800); not cold by then: exit 1, nothing run
-# Output in <dir>: run.txt (url, opened / end times UTC, canvas size, thermal start / end as JSON), shot.png,
+# Output in <dir>: run.txt (url, opened / end times UTC, canvas size, viewport: fullscreen or not, inner and screen size,
+# thermal start / end as JSON), shot.png,
 # shot.small.png (40%)
 # Environment: DEVICE_LAB_DEVICES, DEVICE_LAB_HOME (see devicelab.py)
 # Example: run-res.sh --device ipad7 --out /tmp/res-low --seconds 60 --query '&dpr=1' --project /projects/pixel-swarm
@@ -61,4 +62,8 @@ sleep "$seconds"
 "$here/screenshot.sh" --device "$device" --resize 40 "$out/shot.png" >/dev/null
 canvas=$("$DL_PY" "$here/iosctl.py" --device "$device" eval \
     'JSON.stringify((c => ({w: c.width, h: c.height, dpr: devicePixelRatio}))(document.querySelector("#unity-canvas") || document.querySelector("canvas")))')
-{ echo "canvas $canvas"; echo "end $(date -u +%T)Z"; echo "thermal end $(thermal check || true)"; } | tee -a "$out/run.txt"
+# Safari gives no gesture over the inspector, so the page cannot be made fullscreen from here (and the iPhone has no
+# Fullscreen API at all): the fact is recorded - without fullscreen the bars of Safari take part of the height.
+viewport=$("$DL_PY" "$here/iosctl.py" --device "$device" eval \
+    'JSON.stringify({fullscreen: !!(document.fullscreenElement || document.webkitFullscreenElement), api: !!(document.fullscreenEnabled || document.webkitFullscreenEnabled), inner: innerWidth + "x" + innerHeight, screen: screen.width + "x" + screen.height, dpr: devicePixelRatio})')
+{ echo "canvas $canvas"; echo "viewport $viewport"; echo "end $(date -u +%T)Z"; echo "thermal end $(thermal check || true)"; } | tee -a "$out/run.txt"

@@ -152,7 +152,8 @@ the board cools the sensor much more than the device.
 
 In Russian: what ran (build, device or preset, CPU rate, steps), the numbers with their units and frames (ms/frame, GL calls per
 frame, fps), the A/B as before / after / delta with the spread of the runs and the load of the machine, the files (absolute
-paths: summary, profiles, screenshots), the temperatures at the start and the end of the device runs, and anything that makes a
+paths: summary, profiles, screenshots), the temperatures at the start and the end of the device runs, the viewport of each (fullscreen or not, inner and
+screen size: the bars of the browser change the numbers), and anything that makes a
 number doubtful (load, heat, a failed step). Open screenshots
 with `lightbox-show --from '<device, build, step>'`.
 

@@ -48,7 +48,9 @@ A fresh Safari on `https://<host>/<autorunQuery>&r=<random><query>`, `<seconds>`
 (`run.txt`, `shot.png`, `shot.small.png`). The session goes to the production telemetry: read it with the `client-telemetry` skill
 (`sessions --tag run`, the start time from `run.txt`). It waits for a cold device first (`thermal.py cooldown`, `--cool-timeout`,
 `--hot` to skip) and records `thermal start` / `thermal end`: three runs in a row without it doubled the CPU of every system on an
-iPhone 11 ([Heat](SKILL.md#heat-of-a-device)).
+iPhone 11 ([Heat](SKILL.md#heat-of-a-device)). `run.txt` has a `viewport` line too: Safari takes no gesture over the inspector,
+so a page cannot be made fullscreen from here, and the iPhone has no Fullscreen API at all (iPhone 11 landscape: the page gets
+896x331 of 896x414; iPad 7: 1080x740 of 1080x810, the API is there but needs a real touch). Report the numbers with it.
 
 ## GL probes
 

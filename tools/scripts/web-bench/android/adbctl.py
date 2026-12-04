@@ -6,7 +6,16 @@ Usage: adbctl.py [--device <name> | --serial <serial>] [--port <n>] <command> ..
   check               adb present, `adb devices -l`, the chosen device, Chrome installed, its DevTools socket open
   forward             adb forward tcp:<port> localabstract:chrome_devtools_remote (list and eval do it themselves)
   list                the pages of Chrome (localhost:<port>/json): index, id, url, title
-  open <url>          opens the url in Chrome (am start -a android.intent.action.VIEW -d <url> <package>)
+  open <url> [--no-fullscreen] [--fullscreen-timeout <s>]
+                      opens the url in Chrome (am start -a android.intent.action.VIEW -d <url> <package>), waits for its
+                      page, then taps it (CDP touch at 60,60 every 2 s) until it is fullscreen (fullscreen.py: without it
+                      the address bar takes ~15% of the height and the numbers come out optimistic) and prints the
+                      viewport fact: {"fullscreen", "api", "inner", "screen", "dpr"}. Not fullscreen in the timeout (60):
+                      exit 1. --no-fullscreen: only open, the fact printed as it is
+  fullscreen [--page <text>] [--fullscreen-timeout <s>]
+                      the same taps on a page already open
+  viewport [--page <text>]
+                      the viewport fact of a page, nothing touched
   eval '<js>' [--page <text>] [--timeout <s>]
                       Runtime.evaluate in a page over its websocket (stdlib only, no node or pip packages), the promise
                       awaited, the value printed as JSON; an exception of the page exits 1. --page: a part of the
@@ -53,8 +62,11 @@ import socket
 import struct
 import subprocess
 import sys
+import time
 import urllib.error
 import urllib.request
+
+import fullscreen  # noqa: E402 (next to this script)
 
 DEVICES = os.path.expanduser('~/.config/device-lab/devices.json')
 PACKAGE = os.environ.get('ADBCTL_PACKAGE', 'com.android.chrome')
@@ -273,6 +285,13 @@ def main():
     sub.add_parser('list')
     p = sub.add_parser('open')
     p.add_argument('url')
+    p.add_argument('--no-fullscreen', action='store_true')
+    p.add_argument('--fullscreen-timeout', type=float, default=60)
+    p = sub.add_parser('fullscreen')
+    p.add_argument('--page')
+    p.add_argument('--fullscreen-timeout', type=float, default=60)
+    p = sub.add_parser('viewport')
+    p.add_argument('--page')
     p = sub.add_parser('eval')
     p.add_argument('js')
     p.add_argument('--page')
@@ -303,6 +322,19 @@ def main():
         if 'Error' in out:
             fail(out.strip())
         print(out.strip())
+        forward(serial, port)
+        page = fullscreen.wait_page(sys.modules[__name__], port, args.url, 30)
+        if args.no_fullscreen:
+            time.sleep(1)
+            print(fullscreen.value(sys.modules[__name__], page, fullscreen.VIEWPORT_JS))
+        else:
+            print(json.dumps(fullscreen.enter(sys.modules[__name__], page, args.fullscreen_timeout)))
+    elif args.command == 'fullscreen':
+        forward(serial, port)
+        print(json.dumps(fullscreen.enter(sys.modules[__name__], find_page(port, args.page), args.fullscreen_timeout)))
+    elif args.command == 'viewport':
+        forward(serial, port)
+        print(fullscreen.value(sys.modules[__name__], find_page(port, args.page), fullscreen.VIEWPORT_JS))
     elif args.command == 'eval':
         forward(serial, port)
         evaluate(port, args.js, args.page, args.timeout)

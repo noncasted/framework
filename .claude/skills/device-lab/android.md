@@ -8,12 +8,21 @@ A() { python3 "$WB/android/adbctl.py" --device android-mali "$@"; }   # or --ser
 A check                        # adb present, devices, the chosen one, Chrome installed, its DevTools socket open
 A forward                      # adb forward tcp:<cdpPort> localabstract:chrome_devtools_remote (list / eval do it themselves)
 A list                         # pages: index, id, url, title
-A open '<url>'                # am start -a android.intent.action.VIEW
+A open '<url>' [--no-fullscreen] # am start, then taps until the page is fullscreen; prints the viewport fact (below)
+A fullscreen [--page ...]       # the same taps on a page already open
+A viewport [--page ...]         # {"fullscreen", "api", "inner", "screen", "dpr"} of a page, nothing touched
 A eval '<js>' [--page <part of url / title / id>] [--timeout 30]   # promise awaited, value as JSON; a page exception -> exit 1
 A navigate '<url>' [--page ...]  # Page.navigate (about:blank stops a game); never location.href= in eval: its answer never comes
 A close [--page ...]             # closes the tab: the game in it ends
 A screenshot <out.png>        # adb exec-out screencap -p, whatever is on top
 ```
+
+**Every measured page is fullscreen.** Without it the address bar of Chrome takes ~15% of the height (Redmi 12: canvas
+1460x539 instead of 1453x638 at the same DPR) and the fps / GPU numbers come out optimistic. `open` taps the page (a CDP touch
+is a user gesture) every 2 s until `document.fullscreenElement` is set, up to `--fullscreen-timeout` (60 s; a Unity template
+installs its tap handler only after the loader, ~12 s on the Redmi), and exits 1 when the page never goes fullscreen. A page
+that cannot (no handler on tap): `--no-fullscreen`, and the report says the numbers include the bar. Write the viewport fact
+into the report of every run.
 
 Before each measure on the phone: `$WB/thermal/thermal.py --device android-mali check`, hot: `cooldown`
 ([Heat](SKILL.md#heat-of-a-device)); adbctl itself never waits for a cold phone.
@@ -42,6 +51,10 @@ Before each measure on the phone: `$WB/thermal/thermal.py --device android-mali 
   `adb reverse --remove tcp:8770`, stop the server by its pid.
 - A production page on the phone (`open https://<host>/<autorunQuery>`) reaches the telemetry: read it with `client-telemetry`.
   A LAN build sends none ([lan.md](lan.md)): measure it with the remote log or `eval`.
+- A batchmode Unity (a build of `deploy-client`, `run-tests`) restarts the adb daemon of the machine ("daemon not running;
+  starting now"), Unity brings its own adb: every forward and reverse is dropped. Do not measure on a phone during a build of
+  any session; after one, `adbctl.py forward` and `adb reverse` again. Never `adb kill-server` yourself while another session
+  holds a device.
 - Plugging an iPhone / iPad on the same hub re-enumerates USB (`usbmuxd`): adb loses the phone (`no devices`, `lsusb` still
   shows `ADB Interface`) and the `adb reverse` with it, while the page goes on. `adb kill-server; adb start-server`, wait up to
   40 s for `device` (twice if needed), then `adb reverse` again.
