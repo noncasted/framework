@@ -18,8 +18,8 @@ A screenshot <out.png>        # adb exec-out screencap -p, whatever is on top
 Before each measure on the phone: `$WB/thermal/thermal.py --device android-mali check`, hot: `cooldown`
 ([Heat](SKILL.md#heat-of-a-device)); adbctl itself never waits for a cold phone.
 
-- The local port is `--port`, else `cdpPort` of the device, else 9222 - the port of the iPhone proxy too: give the Android device its
-  own `cdpPort` in `devices.json`.
+- The local port is `--port`, else `cdpPort` of the device, else 9222 - often a desktop Chrome with remote debugging: give the
+  Android device its own `cdpPort` in `devices.json` (`forward` refuses a port another process holds).
 - Machine: adb (Arch `sudo pacman -S android-tools`; `android-udev` when the device shows "no permissions"). Installed on this
   machine 2026-11-09 without `android-udev` (its mirror download failed; systemd `uaccess` was enough, no "no permissions").
   `check` without adb exits 1 with the install line - tell the user, the install needs sudo.

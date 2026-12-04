@@ -77,11 +77,11 @@ if [ ! -f "$devices" ]; then
     cat > "$devices" <<'EOF'
 {
   "devices": [
-    {"name": "iphone", "kind": "ios", "udid": "<udid from idevice_id -l>", "proxyPort": 9222,
+    {"name": "iphone", "kind": "ios", "udid": "<udid from idevice_id -l>", "proxyPort": 9232,
      "ddi": "~/.local/share/device-lab/ddi/<ios version>"},
-    {"name": "ipad", "kind": "ios", "udid": "<udid from idevice_id -l>", "proxyPort": 9223,
+    {"name": "ipad", "kind": "ios", "udid": "<udid from idevice_id -l>", "proxyPort": 9233,
      "ddiAutoMount": true, "tunnel": "userspace"},
-    {"name": "android", "kind": "android", "serial": null}
+    {"name": "android", "kind": "android", "serial": null, "cdpPort": 9234}
   ]
 }
 EOF

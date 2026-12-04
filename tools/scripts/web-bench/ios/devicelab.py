@@ -6,8 +6,8 @@ Machine values: ~/.config/device-lab/devices.json (override: DEVICE_LAB_DEVICES)
 Game values: <project>/.claude/device-lab.json (project: --project <dir>, default the current directory).
 
 An iOS device entry:
-  {"name": "iphone11", "kind": "ios", "udid": "...", "proxyPort": 9222, "ddi": "~/.local/share/device-lab/ddi/16.6"}
-  {"name": "ipad7", "kind": "ios", "udid": "...", "proxyPort": 9223, "ddiAutoMount": true, "tunnel": "userspace"}
+  {"name": "iphone11", "kind": "ios", "udid": "...", "proxyPort": 9232, "ddi": "~/.local/share/device-lab/ddi/16.6"}
+  {"name": "ipad7", "kind": "ios", "udid": "...", "proxyPort": 9233, "ddiAutoMount": true, "tunnel": "userspace"}
   ddi          - folder with DeveloperDiskImage.dmg(.signature), mounted with ideviceimagemounter (iOS <= 16)
   ddiAutoMount - mount with `pymobiledevice3 mounter auto-mount` instead (iOS 17+); exactly one of ddi / ddiAutoMount
   tunnel       - optional, "userspace": pass --userspace to the developer commands of pymobiledevice3 (iOS 17+,

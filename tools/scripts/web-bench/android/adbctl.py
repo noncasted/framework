@@ -24,8 +24,8 @@ Options:
   --device  a name from ~/.config/device-lab/devices.json ({"devices": [{"name": ..., "kind": "android",
             "serial": null | "<adb serial>", "cdpPort": 9223}]}); serial null = the only connected device
   --serial  an adb serial directly (overrides the file)
-  --port    the local port of the forward: --port, else cdpPort of the device, else 9222. The iOS proxy
-            (ios_webkit_debug_proxy) takes 9222 too: with both phones give the Android one another port
+  --port    the local port of the forward: --port, else cdpPort of the device, else 9222 - often a desktop Chrome
+            with remote debugging, and the iOS proxies need ports too: give each device its own port
 Without --device / --serial: the only android device of devices.json, or (no file) the only connected device.
 Environment: ADBCTL_PACKAGE - the Chrome package (com.android.chrome; com.chrome.beta, com.chrome.dev for others).
 

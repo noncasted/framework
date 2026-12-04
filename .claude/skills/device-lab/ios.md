@@ -28,7 +28,8 @@ $PY $WB/ios/iosctl.py --device iphone11 wait '<js>' --timeout 120 # until truthy
 $PY $WB/ios/iosctl.py --device iphone11 console 30                # console messages for 30 s
 ```
 
-Each device has its own proxy port (`proxyPort`): both phones at once are fine. iOS 16+ multiplexes the page behind `Target.*`;
+Each device has its own proxy port (`proxyPort`): both phones at once are fine. A port held by another process (a desktop Chrome
+with remote debugging) or a running proxy of the device on another port is an error, never a silent connection to it. iOS 16+ multiplexes the page behind `Target.*`;
 the script handles it.
 
 - **A stuck Safari** (about 1 frame in 5 s on every page after a GPU hang, see WEBGL_TROUBLESHOOTING I1 / G1):

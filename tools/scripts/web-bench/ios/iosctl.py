@@ -28,6 +28,7 @@ Example:
 import argparse
 import json
 import os
+import re
 import signal
 import subprocess
 import sys
@@ -56,7 +57,26 @@ def proxy_url(device):
     return f"http://localhost:{device['proxyPort']}"
 
 
+def port_owner(port):
+    """The name of the process listening on the local port (ss), None when the port is free."""
+    out = subprocess.run(["ss", "-ltnpH", f"sport = :{port}"], capture_output=True, text=True).stdout
+    if not out.strip():
+        return None
+    found = re.search(r'users:\(\("([^"]+)",pid=(\d+)', out)
+    return f"{found.group(1)} pid {found.group(2)}" if found else "a process of another user"
+
+
+def require_own_port(device):
+    """The proxy port of the device answers only through ios_webkit_debug_proxy: a desktop Chrome with remote debugging on
+    the same port once took the commands meant for Safari (its tabs listed as the pages of the iPad)."""
+    owner = port_owner(device["proxyPort"])
+    if owner and not owner.startswith("ios_webkit_debu"):  # ss cuts the name at 15 chars
+        raise CommandError(f"port {device['proxyPort']} (proxyPort of {device['name']}) is held by {owner}, not by "
+                           f"ios_webkit_debug_proxy: give the device a free proxyPort in {devicelab.devices_file()}")
+
+
 def pages(device):
+    require_own_port(device)
     try:
         with urllib.request.urlopen(proxy_url(device) + "/json", timeout=5) as r:
             return json.load(r)
@@ -176,6 +196,11 @@ def proxy_pid(device):
     if b"ios_webkit_debug_proxy" not in cmdline:
         pid_file.unlink()
         return None
+    expected = f"{device['udid']}:{device['proxyPort']}".encode()
+    if expected not in cmdline.split(b"\0"):
+        args = cmdline.replace(b"\0", b" ").decode().strip()
+        raise CommandError(f"the proxy of {device['name']} (pid {pid}) runs as `{args}`, not on proxyPort "
+                           f"{device['proxyPort']}: stop it (kill {pid}) or set proxyPort in {devicelab.devices_file()}")
     return pid
 
 
@@ -205,6 +230,7 @@ def proxy(device, action):
     if pid:
         print(f"already running pid={pid} port={device['proxyPort']}")
         return 0
+    require_own_port(device)
     if device["udid"] not in connected_udids():
         raise CommandError(f"device {device['name']} ({device['udid']}) is not connected over USB (idevice_id -l)")
     with open(log_file, "ab") as log:

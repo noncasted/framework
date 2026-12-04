@@ -54,17 +54,20 @@ Values of the machine: `~/.config/device-lab/devices.json` (`DEVICE_LAB_DEVICES`
 
 ```json
 {"devices": [
-  {"name": "iphone11", "kind": "ios", "udid": "<udid>", "proxyPort": 9222, "ddi": "~/.local/share/device-lab/ddi/16.6"},
-  {"name": "ipad7", "kind": "ios", "udid": "<udid>", "proxyPort": 9223, "ddiAutoMount": true, "tunnel": "userspace"},
+  {"name": "iphone11", "kind": "ios", "udid": "<udid>", "proxyPort": 9232, "ddi": "~/.local/share/device-lab/ddi/16.6"},
+  {"name": "ipad7", "kind": "ios", "udid": "<udid>", "proxyPort": 9233, "ddiAutoMount": true, "tunnel": "userspace"},
   {"name": "android-mali", "kind": "android", "serial": null, "cdpPort": 9224}
 ]}
 ```
 
 - ios: exactly one of `ddi` (a folder with `DeveloperDiskImage.dmg(.signature)`, iOS <= 16) and `ddiAutoMount` (iOS 17+);
   `tunnel: "userspace"` for the developer services of iOS 17+ without root. `ios/setup.sh` writes a template and validates it.
-- android: `serial` null = the only connected device; `cdpPort` the local port of the adb forward (default 9222, which the proxy
-  of an iPhone takes too: give each device its own port).
-- Ports are per device and per stand: two proxies, a stand and an adb forward can run at once only on different ports.
+- android: `serial` null = the only connected device; `cdpPort` the local port of the adb forward (default 9222: give each
+  device its own port).
+- Ports are per device and per stand: two proxies, a stand and an adb forward can run at once only on different ports. Keep the
+  devices off 9222-9229: a desktop Chrome with remote debugging (the CrazyGames preview of a game, another session) listens
+  there. On 2026-12-04 Chrome held 9222 / 9223, the proxyPort of both iOS devices, and `iosctl.py` sent Safari commands to the
+  tabs of the user; `iosctl.py` and `adbctl.py` now refuse a port another process holds.
 
 ## A build for the stand and the devices
 
