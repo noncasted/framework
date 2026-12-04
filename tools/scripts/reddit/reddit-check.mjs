@@ -11,7 +11,7 @@
 //       event), waits, writes a screenshot and
 //       prints the responses of Build/*, the failed requests (CSP among them) and the console of every frame. --timing: the
 //       startup in ms from the click (the frame of the game, Build files, the marks of the page, the line of --ready <text> of the
-//       game); every response of StreamingAssets with its Range, status and Content-Range; --cold: the HTTP cache and the storage of the webviews cleared before the click; --tap: after the wait, one tap on the
+//       game, or the first request whose url contains --ready-request <part>, e.g. /api/platform/journeys/app-ready); every response of StreamingAssets with its Range, status and Content-Range; --cold: the HTTP cache and the storage of the webviews cleared before the click; --tap: after the wait, one tap on the
 //       canvas of the game (its frame's own target), 3 s before the screenshot: a mouse click (--tap, --tap=mouse), a touch
 //       (--tap=touch) or both, the mouse and 500 ms later the touch at the same point (--tap=both: two taps, a toggle sees
 //       two); --tap-x / --tap-y: the point, fractions of the canvas from the left and the top (0.5, 0.5), each implies --tap.
@@ -44,14 +44,14 @@ const HEIGHT = 900;
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 
 const USAGE = 'Usage: reddit-check.mjs login'
-    + ' | check (--app dir | --url u) [--wait s] [--shot png] [--visible] [--timing --ready text] [--cold] [--tap[=mouse|touch|both]] [--tap-x f] [--tap-y f]'
+    + ' | check (--app dir | --url u) [--wait s] [--shot png] [--visible] [--timing (--ready text | --ready-request url-part)] [--cold] [--tap[=mouse|touch|both]] [--tap-x f] [--tap-y f]'
     + ' | lighthouse (--app dir | --url u) [--out dir] [--name n] | lighthouse-local (--app dir | --dir d) [--out dir] [--name n]';
 
 
 
 function parse(argv) {
     const options = { command: argv[0], url: null, wait: 30, shot: path.resolve('builds/reddit-check.png'), visible: false,
-        timing: false, ready: null, cold: false, tap: null, tapX: 0.5, tapY: 0.5, out: path.resolve('builds/lighthouse'), name: null,
+        timing: false, ready: null, readyRequest: null, cold: false, tap: null, tapX: 0.5, tapY: 0.5, out: path.resolve('builds/lighthouse'), name: null,
         dir: null };
     for (let i = 1; i < argv.length; i++) {
         const a = argv[i];
@@ -65,6 +65,7 @@ function parse(argv) {
         else if (a === '--dir') options.dir = path.resolve(argv[++i]);
         else if (a === '--timing') options.timing = true;
         else if (a === '--ready') options.ready = argv[++i];
+        else if (a === '--ready-request') options.readyRequest = argv[++i];
         else if (a === '--cold') options.cold = true;
         else if (a === '--tap') options.tap = 'mouse';
         else if (a.startsWith('--tap=')) options.tap = tapKind(a.slice('--tap='.length));
@@ -76,8 +77,8 @@ function parse(argv) {
         throw new UsageError(options.command ? `Unknown command ${options.command}` : 'No command');
     if ((options.command === 'check' || options.command === 'lighthouse') && !options.url)
         throw new UsageError(`${options.command} needs --app or --url`);
-    if (options.timing && !options.ready)
-        throw new UsageError('--timing needs --ready <the start of the log line of the game when it is ready>');
+    if (options.timing && !options.ready && !options.readyRequest)
+        throw new UsageError('--timing needs --ready <the start of the log line of the game when it is ready> or --ready-request <a part of the url of the request it sends when ready>');
     if (options.command === 'lighthouse-local' && !options.dir)
         throw new UsageError('lighthouse-local needs --app or --dir');
     return options;
@@ -126,7 +127,7 @@ async function check(options) {
         }
 
         if (options.timing)
-            await timing(browser, state, startedAt, options.wait * 1000, clicked ? 'click' : 'reload of the post', options.ready);
+            await timing(browser, state, startedAt, options.wait * 1000, clicked ? 'click' : 'reload of the post', options.ready, options.readyRequest);
         else
             await sleep(options.wait * 1000);
 

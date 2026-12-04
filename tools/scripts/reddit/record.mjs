@@ -6,6 +6,7 @@ export function record(browser, page) {
     const log = [];
     const responses = new Map();
     const failures = [];
+    const requests = [];
 
     const enable = async (sessionId) => {
         const send = (m, p) => browser.send(m, p, sessionId);
@@ -46,7 +47,8 @@ export function record(browser, page) {
     browser.on('Network.loadingFailed', ({ requestId, errorText, blockedReason, canceled }, sessionId) => {
         if (!canceled) failures.push({ requestId, errorText, blockedReason, where: where(sessionId), url: responses.get(requestId)?.url });
     });
-    browser.on('Network.requestWillBeSent', ({ requestId, request }) => {
+    browser.on('Network.requestWillBeSent', ({ requestId, request, wallTime }, sessionId) => {
+        requests.push({ url: request.url, method: request.method, sessionId, timestamp: wallTime * 1000 });
         for (const f of failures) if (f.requestId === requestId && !f.url) f.url = request.url;
         failedUrls.set(requestId, request.url);
         const range = lower(request.headers ?? {}).range;
@@ -56,7 +58,7 @@ export function record(browser, page) {
     // The Range header of each request: the content directories fetch spans of their archives.
     const ranges = new Map();
 
-    return { sessions, log, responses, failures, failedUrls, enable };
+    return { sessions, log, requests, responses, failures, failedUrls, enable };
 }
 
 export function lower(headers) {

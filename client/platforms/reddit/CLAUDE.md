@@ -88,4 +88,6 @@ resolve from the `node_modules` of the app, not from those of `Devvit~` (two cop
 - `reddit-check.mjs login | check | lighthouse | lighthouse-local` and `drive.mjs`: headless Chromium on a persistent
   Reddit profile (`~/.local/share/reddit-check/profile`) against the playtest of `--app <dir>` (its `devvit.json`:
   `name`, `dev.subreddit`) or `--url`; without arguments they print the usage and exit 2. `--timing --ready <text>` waits for
-  the log line of the game that starts with the text.
+  the log line of the game that starts with the text (Info lines are cut in a release build);
+  `--timing --ready-request <part of a url>` waits for the first request whose url contains it instead, e.g.
+  `/api/platform/journeys/app-ready` that `RedditMoments` posts once on Loaded.
