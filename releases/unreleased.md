@@ -13,3 +13,11 @@ the profiles; reference `Internal.Platforms.Reddit` from the assembly of the pub
 `#if PLATFORM_REDDIT || UNITY_EDITOR` in an arm of its own (it registers the saves, moments, login, auth, ads, banners, invites and leaderboard itself;
 `client/platforms/reddit/CLAUDE.md`). In a `PLATFORM_REDDIT` player `BackendOptions.Url` is `""`: the meta requests go to the Devvit server of the app,
 which must answer the paths the game uses; there are no sockets on Reddit.
+
+### The Devvit kit and the Reddit tools
+Who: a game published on Reddit (neon-dodge); the others nothing.
+Search: `git grep -n 'devvit-kit\|devvit-pack' -- tools/devvit tools/scripts`
+Do: the Devvit app of the game (`tools/devvit`) starts as a copy of `client/platforms/reddit/Devvit~/app-template` and depends on
+`"@noncasted/devvit-kit": "file:../framework/client/platforms/reddit/Devvit~"`; its server mounts `platformRoutes(devvitDeps)` at `/api/platform`,
+its page calls `runPage(...)` (`client/platforms/reddit/CLAUDE.md` § Devvit kit). The WebGL build goes into the app by
+`tools/framework/tools/scripts/reddit/devvit-pack.sh <build dir> tools/devvit`; `reddit-check.mjs --app tools/devvit` checks a playtest.

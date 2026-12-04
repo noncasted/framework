@@ -48,3 +48,42 @@ Reddit and talks only to the Devvit server of the app (TypeScript, Redis). Packa
   user flair, subscribe to the subreddit; a logged out viewer of the feed sees the post too (no user id, no saves).
 - Accounts: the Devvit CLI is logged in per machine (`~/.devvit/token`); a playtest needs a subreddit the developer
   moderates.
+
+## Devvit kit (`Devvit~`, npm package `@noncasted/devvit-kit`)
+
+The generic web part of a Devvit app of a game: TypeScript sources without a build step (the vite of the game bundles
+them; `~` hides the folder from Unity). A game depends on it by `"@noncasted/devvit-kit":
+"file:../framework/client/platforms/reddit/Devvit~"` in the `package.json` of its app (`tools/devvit`) and copies
+`app-template/` once (`devvit.json`, `vite.config.ts`, `src/client/{index.html,script.ts}`, `src/server/index.ts`). Node
+>= 22 (24 in `engines`); `npm ci && npm test && npx tsc --build && npm run lint` here, the stage `devvit` of `test-all.sh`.
+
+- `@noncasted/devvit-kit/client`: `runPage({ companyName, productName, productVersion, pixelRatio: { min, max },
+  earlyRequests, load: 'play' | 'now' })` is the whole page: the poster controller over the ids `#game-poster`,
+  `#poster-progress`, `#game-progress`, `#poster-play`, `#game-error` (the look is the game's), `window.loadingScreen`
+  (`hide`, `showInstantly`, `fail`) and `window.loadingStatus.startFailed` (the cover the startup of the game drives), the
+  bridge (`globalThis.devvit{Share,ShareData,Login,Toast,OpenUrl,ConfirmComment}`, the page side of `RedditPage.jslib`),
+  `devvitTakeEarly` (the requests of `earlyRequests` sent at PLAY, taken by `DevvitApi.jslib`), the optional
+  `devvitStartupStage(content | meta | ready)` of a game that reports its stages, the wasm streamed through
+  `DecompressionStream` + `instantiateWasm`, the prefetch of the build 3 s after the load, Unity on PLAY.
+- `@noncasted/devvit-kit/server`: `platformRoutes(devvitDeps)` mounted at `/api/platform` (the routes above); `PlatformDeps`
+  (store, user of the request, clock, users, Journeys, social) with `devvitDeps` the real one, a game extends the type with
+  its own; the core (`Store` / `redisStore`, `transactRetry`, `HttpError` + `errorResponse`, strict JSON readers, `hash32`,
+  `utcDay`, `gameDays(launchDate)`, profiles `u:{userId}` written by `GET user`, `rememberJourney` / `lastJourney`); the
+  daily kit: `submitBest` / `standing` / `top` / `boardSummary` of the board `daily:{yyyymmdd}` (an integer score, higher
+  is better, kept 30 days; no ZADD GT in Devvit: a read then a write), `ensureDailyPost(deps, texts)` (one post per UTC
+  day with a lock, the texts of the game made only when the post is made), `ensureSticky`, the streak `streak:{userId}`
+  (`recordStreakDay`, `loadStreak`), `refreshFlair(deps, userId, text, style)` (written when the text changes).
+- `@noncasted/devvit-kit/testing`: `MemoryStore`, `TestDeps` (a user, a clock, the Journeys and Reddit as logs; a game
+  extends it), `TestApp(deps, mount)` with the platform routes and the routes of the game.
+- Keys of the kit in Redis: `save:`, `social:`, `journey:`, `u:`, `daily:`, `daily:post:`, `post:{id}:sticky`, `streak:`,
+  `flair:`; a game keeps its own keys apart from them.
+
+## Tools (`tools/scripts/reddit` of the framework)
+
+- `devvit-pack.sh <WebGL build dir> <devvit app dir>`: `Build/*` -> `public/Build/Game.*` (the blob URL of the loader
+  replaced by `Build/Game.framework.js`, exactly one or it fails; data and framework unpacked, `Game.data.txt`; the wasm
+  kept gzip), `StreamingAssets` -> `public/StreamingAssets`. Tested by `tests/devvit-pack-test.sh` (stage `reddit-pack`).
+- `reddit-check.mjs login | check | lighthouse | lighthouse-local` and `drive.mjs`: headless Chromium on a persistent
+  Reddit profile (`~/.local/share/reddit-check/profile`) against the playtest of `--app <dir>` (its `devvit.json`:
+  `name`, `dev.subreddit`) or `--url`; without arguments they print the usage and exit 2. `--timing --ready <text>` waits for
+  the log line of the game that starts with the text.

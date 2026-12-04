@@ -1,0 +1,11 @@
+{
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "outDir": "../dist/types/template-server",
+    "tsBuildInfoFile": "../dist/types/template-server/tsconfig.tsbuildinfo",
+    "types": ["node"], "exactOptionalPropertyTypes": false,
+    "rootDir": ".."
+  },
+  "include": ["../app-template/src/server/**/*.ts", "../src/server/**/*.ts"],
+  "exclude": ["../src/**/*.test.ts", "../src/server/testing/**"]
+}

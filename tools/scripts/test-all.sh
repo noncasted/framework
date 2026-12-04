@@ -6,6 +6,8 @@
 #     control, telemetry, deploy, measurements, merge-check, thermal (python, the tests of the skills control and
 #       client-telemetry, of tools/scripts/deploy, of backend/measurements/tools, of tools/scripts/merge-check and of
 #       tools/scripts/web-bench/thermal)
+#     devvit (node: npm ci, vitest, tsc, eslint of the Devvit kit client/platforms/reddit/Devvit~; passes as skipped without
+#       node >= 22), reddit-pack (tools/scripts/reddit/tests/devvit-pack-test.sh)
 #     editmode (Unity, client/project)
 #     playmode (Unity, the second copy of the project)
 #
@@ -214,7 +216,8 @@ stage_copy() {
     done
     for folder in client/core client/flow client/modules client/platforms client/packages common shared; do
         mkdir -p "$COPY/$folder"
-        rsync -a --delete "$ROOT/$folder/" "$COPY/$folder/"
+        # The Devvit kit is no Unity source (its node_modules is big): the stage devvit tests it in the tree.
+        rsync -a --delete --exclude 'Devvit~' "$ROOT/$folder/" "$COPY/$folder/"
     done
     record copy PASS - ""
 }
@@ -231,10 +234,37 @@ stage_python() {
     fi
 }
 
+DEVVIT_KIT="$ROOT/client/platforms/reddit/Devvit~"
+
+stage_devvit() {
+    local code=0 tests
+    if ! command -v node >/dev/null || (( $(node -p 'process.versions.node.split(".")[0]') < 22 )); then
+        record devvit PASS "skipped" "no node >= 22"
+        return
+    fi
+    (cd "$DEVVIT_KIT" && limited devvit bash -c 'npm ci --no-audit --no-fund && npm test && npx tsc --build && npm run lint') \
+        >"$LOGS/devvit.log" 2>&1 || code=$?
+    tests="$(sed -n 's/^ *Tests *\([0-9]*\) passed.*/\1/p' "$LOGS/devvit.log" | tail -n 1)"
+    if (( code == 0 )) && [[ -n "$tests" ]]; then
+        record devvit PASS "$tests" ""
+    else
+        record devvit FAIL "${tests:--}" "$(exit_reason "$code")"
+        grep -E '(FAIL|×|error) ' "$LOGS/devvit.log" | head -n 30 >"$LOGS/devvit.failed" || true
+    fi
+}
+
+stage_reddit_pack() {
+    local code=0 tests
+    limited reddit-pack bash "$ROOT/tools/scripts/reddit/tests/devvit-pack-test.sh" >"$LOGS/reddit-pack.log" 2>&1 || code=$?
+    tests="$(grep -c '^PASS  ' "$LOGS/reddit-pack.log" || true)"
+    grep '^FAIL  ' "$LOGS/reddit-pack.log" >"$LOGS/reddit-pack.failed" || true
+    record reddit-pack "$( (( code == 0 && tests > 0 )) && echo PASS || echo FAIL)" "$tests" "$(exit_reason "$code")"
+}
+
 # The sources the stages compile, changed since the start of the run: Unity scripts and the dotnet projects.
 changed_sources() {
     find "$ROOT/client/core" "$ROOT/client/flow" "$ROOT/client/modules" "$ROOT/client/platforms" "$ROOT/common" \
-        "$ROOT/shared" "$ROOT/backend" \( -name bin -o -name obj \) -prune -o -type f \
+        "$ROOT/shared" "$ROOT/backend" \( -name bin -o -name obj -o -name node_modules \) -prune -o -type f \
         \( -name '*.cs' -o -name '*.asmdef' -o -name '*.asmref' -o -name '*.rsp' -o -name '*.csproj' -o -name '*.props' \
         -o -name '*.targets' -o -name '*.razor' \) -newer "$LOGS/sources.stamp" -print | sed "s|^$ROOT/||" | sort
 }
@@ -277,6 +307,8 @@ start_stage deploy stage_python deploy "$ROOT/tools/scripts/deploy/tests"
 start_stage measurements stage_python measurements "$ROOT/backend/measurements/tools/tests"
 start_stage merge-check stage_python merge-check "$ROOT/tools/scripts/merge-check/tests"
 start_stage thermal stage_python thermal "$ROOT/tools/scripts/web-bench/thermal/tests"
+start_stage devvit stage_devvit
+start_stage reddit-pack stage_reddit_pack
 start_stage editmode stage_unity editmode "$PROJECT" EditMode
 start_stage playmode stage_unity playmode "$COPY/client/project" PlayMode
 wait
@@ -290,7 +322,7 @@ fi
 
 failed=0
 printf '\n%-12s %8s  %-24s %s\n' stage "time, s" tests result
-for stage in copy build backend common verify control telemetry deploy measurements merge-check thermal editmode playmode; do
+for stage in copy build backend common verify control telemetry deploy measurements merge-check thermal devvit reddit-pack editmode playmode; do
     status=FAIL tests=- reason="did not finish"
     [[ -e "$LOGS/$stage.result" ]] && IFS='|' read -r status tests reason <"$LOGS/$stage.result"
     passed "$stage" || failed=1
@@ -304,7 +336,7 @@ if [[ -s "$LOGS/sources.changed" ]]; then
     head -n 10 "$LOGS/sources.changed" | sed 's/^/  /'
 fi
 
-for stage in copy build backend common verify control telemetry deploy measurements merge-check thermal editmode playmode; do
+for stage in copy build backend common verify control telemetry deploy measurements merge-check thermal devvit reddit-pack editmode playmode; do
     passed "$stage" && continue
     echo
     echo "$stage failed, log: $LOGS/$stage.log"
