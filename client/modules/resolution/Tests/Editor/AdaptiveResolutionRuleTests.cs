@@ -27,6 +27,8 @@ namespace Global.Resolution.Tests
             _options.Validate();
             Assert.That(_options.Step, Is.EqualTo(0.9f));
             Assert.That(_options.MaxRate, Is.EqualTo(60));
+            Assert.That(_options.MinRatio, Is.EqualTo(1f));
+            Assert.That(_options.IosStartLevel, Is.LessThanOrEqualTo(_options.MaxLevel));
         }
 
         [Test]
@@ -50,7 +52,18 @@ namespace Global.Resolution.Tests
             Run(60d, _ => 30d);
 
             Assert.That(_rule.Level, Is.Zero);
-            Assert.That(_changes, Is.EqualTo(2), "One step down, one back, then no more");
+            Assert.That(_changes, Is.EqualTo(3), "Two steps down, both back, then no more");
+        }
+
+        [Test]
+        public void AGainHiddenByTheIntervalsOfTheDisplayIsFound()
+        {
+            _rule = new AdaptiveResolutionRule(_options, 0);
+
+            // iPad 7: a display of whole 16.7 ms intervals, levels 0 and 1 both at 41 ms, 2-3 at 33.3, level 4 keeps the rate.
+            Run(120d, level => level < 2 ? 41d : level < 4 ? 2d * Target : Target);
+
+            Assert.That(_rule.Level, Is.EqualTo(4));
         }
 
         [Test]

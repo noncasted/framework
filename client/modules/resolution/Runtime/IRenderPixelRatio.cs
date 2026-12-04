@@ -8,5 +8,8 @@ namespace Global.Resolution
         void Apply(ResolutionMode mode);
 
         void Scale(float scale, float minRatio);
+
+        // iOS or iPadOS (iPadOS tells itself a Mac: by its touch points): the adaptive resolution starts low there.
+        bool IsIos { get; }
     }
 }

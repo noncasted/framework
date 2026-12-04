@@ -4,7 +4,7 @@ using UnityEngine;
 namespace Global.Resolution
 {
     // Feeds AdaptiveResolutionRule with the time of each frame on the updater, hands the scale of each level to the platform
-    // and remembers it for the next start; at the end of its lifetime the platform gets the whole ratio back.
+    // and remembers it for the next start (the first start of iOS and iPadOS begins at IosStartLevel); at the end of its lifetime the platform gets the whole ratio back.
     public class AdaptiveResolution : IAdaptiveResolution, IUpdatable
     {
         public AdaptiveResolution(AdaptiveResolutionOptions options, IUpdater updater, IRenderPixelRatio pixelRatio,
@@ -27,7 +27,10 @@ namespace Global.Resolution
 
         public void Run(IReadOnlyLifetime lifetime)
         {
-            _rule = new AdaptiveResolutionRule(_options, _memory.Level);
+            var level = _memory.TryGetLevel(out var remembered) == true ? remembered :
+                _pixelRatio.IsIos == true ? _options.IosStartLevel : 0;
+
+            _rule = new AdaptiveResolutionRule(_options, level);
             _pixelRatio.Scale(_rule.Scale(_rule.Level), _options.MinRatio);
             _updater.Add(lifetime, this);
             lifetime.Listen(() => _pixelRatio.Scale(1f, _options.MinRatio));

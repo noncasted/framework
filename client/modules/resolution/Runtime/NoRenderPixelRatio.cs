@@ -10,5 +10,7 @@ namespace Global.Resolution
         public void Scale(float scale, float minRatio)
         {
         }
+
+        public bool IsIos => false;
     }
 }

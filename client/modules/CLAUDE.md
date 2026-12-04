@@ -50,9 +50,12 @@ the assets and its generated `GlobalPrefabs` / `GlobalAssets`), so the project's
 - `resolution` (`AddResolution(isOwnPage, AdaptiveResolutionOptions)`, after `AddUpdater`, namespace `Global.Resolution`): the render
   resolution of a phone or a tablet on the web, Auto / Low / High (`ResolutionMode`; Auto is Low on iOS and iPadOS). In Auto on a
   phone the adaptive resolution (`AdaptiveResolutionRule`) scales that ratio by 0.9 a level while the frames come late (3 windows
-  of 1 s over 1.06 of the target interval: down; a step that does not cut the interval by 5% is taken back for the session; 30 s at the rate: one up, back
-  for the session if it is slow), never under `MinRatio` 1.25, the level remembered on the device (`Resolution.AdaptiveLevel`); on a
-  portal page (`isOwnPage` false) the scale goes to `Module.devicePixelRatio` (`PortalRenderPixelRatio`). The settings of the game implement `IResolutionSetting`.
+  of 1 s over 1.06 of the target interval: down; a step that leaves the frames slow without cutting the interval by 5% gets one
+  more step against the same time before - a display of whole intervals (iOS: 33 / 50 ms) hides the gain of one - and two that do
+  not pay are taken back for the session; 30 s at the rate: one up, back for the session if it is slow), never under `MinRatio` 1,
+  the level remembered on the device (`Resolution.AdaptiveLevel.2`), the first start of iOS / iPadOS at `IosStartLevel` 7 (iPad 7:
+  23 fps at DPR 2, 59 at 1); on a portal page (`isOwnPage` false) the scale goes to `Module.devicePixelRatio`
+  (`PortalRenderPixelRatio`), where `?dpr=native|<n>` of the frame sets the ratio instead. The settings of the game implement `IResolutionSetting`.
   The build puts `WebTemplate~/render-resolution.js` first into the `<head>` (`RenderResolutionInjection`); the template calls
   `renderResolution.pixelRatio(canvas, max)` before `createUnityInstance` and `renderResolution.follow(module, canvas, max)` on a
   mobile page (device / k with k a whole number, the short side at least 360, `?dpr=native|<n>`). `isOwnPage` false (a portal

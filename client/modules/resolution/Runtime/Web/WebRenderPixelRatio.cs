@@ -14,11 +14,17 @@ namespace Global.Resolution
 
         [DllImport("__Internal")]
         private static extern void WebRenderResolutionScale(float scale, float minRatio);
+
+        [DllImport("__Internal")]
+        private static extern bool RenderResolutionIsIos();
 #else
         private static void WebRenderResolutionSet(int mode) =>
             throw JsLibStub.Missing();
 
         private static void WebRenderResolutionScale(float scale, float minRatio) =>
+            throw JsLibStub.Missing();
+
+        private static bool RenderResolutionIsIos() =>
             throw JsLibStub.Missing();
 #endif
 
@@ -31,5 +37,7 @@ namespace Global.Resolution
         {
             WebRenderResolutionScale(scale, minRatio);
         }
+
+        public bool IsIos => RenderResolutionIsIos();
     }
 }

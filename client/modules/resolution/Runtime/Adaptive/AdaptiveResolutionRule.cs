@@ -3,7 +3,8 @@ namespace Global.Resolution
     // The decision of the adaptive resolution (AdaptiveResolutionOptions), fed with the time of every frame and the target
     // interval. Level 0 is the ratio of the mode, each level one Step lower. The intervals are averaged over windows; the
     // window after a change is skipped (the canvas and the render targets are made anew). Down: DropWindows slow windows in a
-    // row; the next window must be faster by Gain, else the level goes back and stays the lowest one of the session. Up: after
+    // row; the next window must be faster by Gain or no longer slow, else one more step is tried against the same time before,
+    // and two that do not pay go back and make the level above them the lowest one of the session. Up: after
     // RiseSeconds of windows that keep the rate; a slow window right after it goes back and makes the level the highest one of
     // the session. A gap in the frames starts the count anew.
     public class AdaptiveResolutionRule
@@ -27,6 +28,7 @@ namespace Global.Resolution
         private double _keptSeconds;
         private Check _check;
         private double _before;
+        private bool _isUnpaid;
         private int _highest;
         private int _lowest;
 
@@ -77,11 +79,25 @@ namespace Global.Resolution
             {
                 _check = Check.None;
 
-                if (average > _before * _options.Gain)
+                // A step that left the frames slow and did not pay. A display that shows frames at whole intervals (iOS: 33
+                // or 50 ms) hides a gain of one step until the GPU time crosses an interval (iPad 7: DPR 2 and 1.8 both 41 ms,
+                // 1080x740 at 60, 2026-12-04), so the second step is judged against the time before the first one; two that
+                // do not pay go back and the level above them is the lowest of the session.
+                if (slow == true && average > _before * _options.Gain)
                 {
-                    _lowest = Level - 1;
-                    return Change(Level - 1, Check.None);
+                    if (_isUnpaid == false && Level < _lowest)
+                    {
+                        _isUnpaid = true;
+                        return Change(Level + 1, Check.Drop);
+                    }
+
+                    var back = _isUnpaid == true ? 2 : 1;
+                    _isUnpaid = false;
+                    _lowest = Level - back;
+                    return Change(Level - back, Check.None);
                 }
+
+                _isUnpaid = false;
             }
             else if (_check == Check.Rise)
             {

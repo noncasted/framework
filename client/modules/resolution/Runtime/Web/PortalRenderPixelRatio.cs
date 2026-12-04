@@ -11,8 +11,14 @@ namespace Global.Resolution
 #if UNITY_WEBGL && !UNITY_EDITOR
         [DllImport("__Internal")]
         private static extern void PortalRenderResolutionScale(float scale, float minRatio);
+
+        [DllImport("__Internal")]
+        private static extern bool RenderResolutionIsIos();
 #else
         private static void PortalRenderResolutionScale(float scale, float minRatio) =>
+            throw JsLibStub.Missing();
+
+        private static bool RenderResolutionIsIos() =>
             throw JsLibStub.Missing();
 #endif
 
@@ -24,5 +30,7 @@ namespace Global.Resolution
         {
             PortalRenderResolutionScale(scale, minRatio);
         }
+
+        public bool IsIos => RenderResolutionIsIos();
     }
 }

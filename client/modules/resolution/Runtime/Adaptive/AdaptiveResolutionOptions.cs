@@ -11,8 +11,9 @@ namespace Global.Resolution
     public class AdaptiveResolutionOptions
     {
         [SerializeField] [Range(0.5f, 0.99f)] private float _step = 0.9f;
-        [SerializeField] [Min(0.5f)] private float _minRatio = 1.25f;
+        [SerializeField] [Min(0.5f)] private float _minRatio = 1f;
         [SerializeField] [Min(0)] private int _maxLevel = 8;
+        [SerializeField] [Min(0)] private int _iosStartLevel = 7;
         [SerializeField] [Min(1)] private int _maxRate = 60;
         [SerializeField] [Min(0.1f)] private float _windowSeconds = 1f;
         [SerializeField] [Min(1f)] private float _slowInterval = 1.06f;
@@ -24,10 +25,15 @@ namespace Global.Resolution
         // The factor of the render pixel ratio per level (0.9: 19% fewer pixels).
         public float Step => _step;
 
-        // The lowest render pixel ratio the levels go to.
+        // The lowest render pixel ratio the levels go to: 1, a canvas pixel per CSS pixel (iPad 7 keeps 60 only there, 1080x740;
+        // Redmi 12 at 1.2).
         public float MinRatio => _minRatio;
 
         public int MaxLevel => _maxLevel;
+
+        // The level of the first start on iOS and iPadOS (no level remembered yet): their GPU is bound at the full ratio
+        // already (iPad 7: 23 fps at DPR 2, 59 at 1), so they begin low and step up while the rate is kept.
+        public int IosStartLevel => _iosStartLevel;
 
         // The highest rate aimed at: the target of the frame rate limit when it is lower, this one without a limit (a 120 Hz
         // screen is not a reason to drop the resolution).
@@ -50,8 +56,9 @@ namespace Global.Resolution
         // tried again in the session.
         public float RiseSeconds => _riseSeconds;
 
-        // A step down must pay: the first window after it must have an average interval at most Gain times the one before,
-        // else the frames were not limited by the pixels (the CPU, the page) and the step is taken back for the session.
+        // A step down must pay: a window after it must have an average interval at most Gain times the one before (or be slow no
+        // more), within two steps, else the frames were not limited by the pixels (the CPU, the page) and the steps are taken
+        // back for the session.
         public float Gain => _gain;
 
         public void Validate()
@@ -62,6 +69,10 @@ namespace Global.Resolution
 
             if (_step <= 0f || _step >= 1f)
                 throw new InvalidOperationException($"[Resolution] The step {_step} must be between 0 and 1");
+
+            if (_iosStartLevel > _maxLevel)
+                throw new InvalidOperationException(
+                    $"[Resolution] The iOS start level {_iosStartLevel} must be at most the max level {_maxLevel}");
 
             if (_windowSeconds <= 0f)
                 throw new InvalidOperationException($"[Resolution] The window {_windowSeconds} s must be positive");

@@ -89,6 +89,8 @@ namespace Global.Resolution.Tests
             public void Scale(float scale, float minRatio)
             {
             }
+
+            public bool IsIos => false;
         }
 
         private class FakeAdaptive : IAdaptiveResolution
