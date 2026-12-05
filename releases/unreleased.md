@@ -26,3 +26,11 @@ Do: the Devvit app of the game (`tools/devvit`) starts as a copy of `client/plat
 tsconfig (one copy of hono and `@devvit/web`); its server mounts `platformRoutes(devvitDeps)` at `/api/platform`,
 its page calls `runPage(...)` (`client/platforms/reddit/CLAUDE.md` § Devvit kit). The WebGL build goes into the app by
 `tools/framework/tools/scripts/reddit/devvit-pack.sh <build dir> tools/devvit`; `reddit-check.mjs --app tools/devvit` checks a playtest.
+
+### Devvit kit: one copy of @devvit/server, the splash of the expanded view
+Who: a game published on Reddit (neon-dodge has it); the others nothing.
+Search: `git grep -n 'dedupe\|overrides\|runSplash' -- tools/devvit/vite.config.ts tools/devvit/package.json tools/devvit/src/client`
+Do: in `tools/devvit/vite.config.ts` add `dedupe: ['@devvit/web', '@devvit/server', '@devvit/redis', '@devvit/reddit', 'hono']` to `resolve`
+and in `tools/devvit/package.json` pin `"overrides": { "@devvit/server": "<the version of @devvit/web>" }`, then `npm install`: mixed copies of
+`@devvit/server` fail every trigger on Devvit with `No context found`. Optional: `runSplash({ gameEntry })` for a light inline view whose PLAY opens the
+game in the expanded view (`client/platforms/reddit/CLAUDE.md` § Devvit kit).

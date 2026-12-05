@@ -56,7 +56,11 @@ them; `~` hides the folder from Unity). A game depends on it by `"@noncasted/dev
 "file:../framework/client/platforms/reddit/Devvit~"` in the `package.json` of its app (`tools/devvit`) and copies
 `app-template/` once (`devvit.json`, `vite.config.ts`, `src/client/{index.html,script.ts}`, `src/server/index.ts`). The app keeps
 `preserveSymlinks: true` in its vite config (the template) and in its tsconfig: the imports of the kit (hono, `@devvit/web`) then
-resolve from the `node_modules` of the app, not from those of `Devvit~` (two copies, two `context` of Devvit, two `Hono` types). Node
+resolve from the `node_modules` of the app, not from those of `Devvit~` (two copies, two `context` of Devvit, two `Hono` types).
+When `Devvit~` has its own `node_modules` (after `npm ci` here) the symlink alone is not enough: the app also lists
+`resolve.dedupe: ['@devvit/web', '@devvit/server', '@devvit/redis', '@devvit/reddit', 'hono']`, and its `package.json` pins
+`overrides: { "@devvit/server": "<the version of @devvit/web>" }` (`@devvit/analytics` hoists a newer one): mixed copies lose
+the context of the request on Devvit (`No context found` in a trigger), while a local run still works. Node
 >= 22 (24 in `engines`); `npm ci && npm test && npx tsc --build && npm run lint` here, the stage `devvit` of `test-all.sh`.
 
 - `@noncasted/devvit-kit/client`: `runPage({ companyName, productName, productVersion, pixelRatio: { min, max },
@@ -67,6 +71,12 @@ resolve from the `node_modules` of the app, not from those of `Devvit~` (two cop
   `devvitTakeEarly` (the requests of `earlyRequests` sent at PLAY, taken by `DevvitApi.jslib`), the optional
   `devvitStartupStage(content | meta | ready)` of a game that reports its stages, the wasm streamed through
   `DecompressionStream` + `instantiateWasm`, the prefetch of the build 3 s after the load, Unity on PLAY.
+- `runSplash({ gameEntry })` (`splash.ts`): the light page of the inline view (the poster and PLAY over `#poster-play`,
+  `#game-error`, no Unity, the build prefetched 3 s after the load) whose PLAY calls `requestExpandedMode(event,
+  gameEntry)`: the game is a second entrypoint of `devvit.json` whose page runs `runPage({ load: 'now' })`. The expanded
+  view is the whole screen on a phone and a modal on a desktop (about 725x545 at 1600x1000: the height of a modal is capped
+  at 512 by the schema); the frames of Reddit allow no Fullscreen API (`allow="clipboard-write; web-share"`). A game whose
+  inline view must stay light, or that needs the whole phone screen, uses it (neon-dodge: `splash.html` -> `index.html`).
 - `@noncasted/devvit-kit/server`: `platformRoutes(devvitDeps)` mounted at `/api/platform` (the routes above); `PlatformDeps`
   (store, user of the request, clock, users, Journeys, social) with `devvitDeps` the real one, a game extends the type with
   its own; the core (`Store` / `redisStore`, `transactRetry`, `HttpError` + `errorResponse`, strict JSON readers, `hash32`,

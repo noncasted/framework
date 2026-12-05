@@ -17,7 +17,8 @@ export type PageOptions = {
   pixelRatio: PixelRatioLimits;
   // The requests of the game at its start, sent at PLAY (earlyRequests.ts).
   earlyRequests: readonly EarlyRequest[];
-  // 'play': Unity loads by PLAY on the poster (the inline view keeps Lighthouse > 80); 'now': at once with the page.
+  // 'play': Unity loads by PLAY on the poster (the inline view keeps Lighthouse > 80); 'now': at once with the page (the
+  // page of the game opened by the PLAY of a splash in the expanded view, splash.ts; measurements).
   load: 'play' | 'now';
 };
 
@@ -52,7 +53,8 @@ const FRAMEWORK_URL = 'Build/Game.framework.js';
 // starts from the HTTP cache (the streamed wasm too: it fetches the same url).
 const PREFETCH_DELAY_MS = 3000;
 
-function prefetchUnity(): void {
+// Also the splash (splash.ts) before it opens the page of the game.
+export function prefetchUnity(): void {
   for (const file of [LOADER_URL, FRAMEWORK_URL, WASM_URL, DATA_URL]) {
     const link = document.createElement('link');
     link.rel = 'prefetch';
