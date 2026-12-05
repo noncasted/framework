@@ -26,6 +26,10 @@ namespace Global.Publisher.CrazyGames.Tests
         private readonly List<string> _clipboard = new();
         private readonly List<Action<PortalUser>> _authListeners = new();
         private readonly List<(string Encrypted, long Score)> _scores = new();
+        private readonly List<string> _bannerRequests = new();
+
+        private readonly List<Action<SdkError, string>> _tokenRequests = new();
+        private readonly List<Action<SdkError, PortalUser>> _authPrompts = new();
 
         private Action _started;
         private Action<SdkError> _error;
@@ -45,6 +49,12 @@ namespace Global.Publisher.CrazyGames.Tests
         public IReadOnlyList<string> Clipboard => _clipboard;
         public IReadOnlyList<Action<PortalUser>> AuthListeners => _authListeners;
         public IReadOnlyList<(string Encrypted, long Score)> Scores => _scores;
+        public bool IsUserAccountAvailable { get; private set; } = true;
+        public int TokenRequests => _tokenRequests.Count;
+        public int AuthPrompts => _authPrompts.Count;
+
+        // The JSON of each RequestBanners, in order.
+        public IReadOnlyList<string> BannerRequests => _bannerRequests;
 
         public UniTask Init() => _init.Task;
 
@@ -61,6 +71,8 @@ namespace Global.Publisher.CrazyGames.Tests
             _error = error;
             _finished = finished;
         }
+
+        public void RequestBanners(string bannersJson) => _bannerRequests.Add(bannersJson);
 
         public void GameplayStart() => _calls.Add(GameplayStartCall);
         public void GameplayStop() => _calls.Add(GameplayStopCall);
@@ -113,6 +125,23 @@ namespace Global.Publisher.CrazyGames.Tests
 
         public UniTask<string> GetUsername() => UniTask.FromResult(Username);
 
+        // The token and the prompt wait for the test: AnswerToken / FailToken, AnswerAuthPrompt / FailAuthPrompt.
+        public void GetUserToken(Action<SdkError, string> callback) => _tokenRequests.Add(callback);
+        public void ShowAuthPrompt(Action<SdkError, PortalUser> callback) => _authPrompts.Add(callback);
+
+        public void SetUserAccountAvailable(bool isAvailable) => IsUserAccountAvailable = isAvailable;
+
+        public void AnswerToken(string token) => TakeTokenRequest()(null, token);
+        public void FailToken(string code) => TakeTokenRequest()(new SdkError(code, "fake"), null);
+
+        public void AnswerAuthPrompt(string username)
+        {
+            Username = username;
+            TakeAuthPrompt()(null, new PortalUser { username = username });
+        }
+
+        public void FailAuthPrompt(string code) => TakeAuthPrompt()(new SdkError(code, "fake"), null);
+
         public void StartByInvite(Dictionary<string, string> inviteParams) => InviteParams = inviteParams;
 
         public void StartInstantMultiplayer() => IsInstantMultiplayer = true;
@@ -144,5 +173,19 @@ namespace Global.Publisher.CrazyGames.Tests
         public void FailAd(string code) => _error(new SdkError(code, "fake"));
 
         public void FinishAd() => _finished();
+
+        private Action<SdkError, string> TakeTokenRequest()
+        {
+            var request = _tokenRequests[0];
+            _tokenRequests.RemoveAt(0);
+            return request;
+        }
+
+        private Action<SdkError, PortalUser> TakeAuthPrompt()
+        {
+            var prompt = _authPrompts[0];
+            _authPrompts.RemoveAt(0);
+            return prompt;
+        }
     }
 }
