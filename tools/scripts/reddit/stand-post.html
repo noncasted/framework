@@ -57,6 +57,18 @@
       } else if (m.showToast) show(`toast: ${m.showToast.toast?.text ?? JSON.stringify(m.showToast)}`);
       else if (m.navigateToUrl) show(`navigate: ${m.navigateToUrl.url}`);
       else if (m.loginPrompt) show('login prompt');
+      else if (m.immersiveMode?.immersiveMode === 2) {
+        // requestExpandedMode: the entry over the whole viewport, as the expanded view of a phone.
+        const url = new URL(m.immersiveMode.entryUrl);
+        url.searchParams.set('stand-expanded', '');
+        show(`expanded: ${m.immersiveMode.entryUrl}`);
+        const frame = document.createElement('iframe');
+        frame.id = 'expanded';
+        frame.src = `${url}`;
+        frame.allow = 'autoplay; fullscreen';
+        frame.style.cssText = 'position: fixed; inset: 0; width: 100vw; height: 100vh; max-width: none; border-radius: 0; z-index: 10;';
+        document.body.append(frame);
+      }
       else if (m.share) show(`share: ${JSON.stringify(m.share)}`);
       else show(`effect: ${JSON.stringify(m).slice(0, 300)}`);
     });

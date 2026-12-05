@@ -34,3 +34,10 @@ Do: in `tools/devvit/vite.config.ts` add `dedupe: ['@devvit/web', '@devvit/serve
 and in `tools/devvit/package.json` pin `"overrides": { "@devvit/server": "<the version of @devvit/web>" }`, then `npm install`: mixed copies of
 `@devvit/server` fail every trigger on Devvit with `No context found`. Optional: `runSplash({ gameEntry })` for a light inline view whose PLAY opens the
 game in the expanded view (`client/platforms/reddit/CLAUDE.md` § Devvit kit).
+
+### Devvit kit: PLAY of a phone opens the expanded view, a computer plays in the post
+Who: a game published on Reddit (neon-dodge has it); the others nothing.
+Search: `git grep -n 'runSplash\|runPage' -- tools/devvit/src/client`
+Do: optional. `runPage({ ..., load: getWebViewMode() === 'expanded' ? 'now' : 'play', phoneEntry: '<entry>' })` with a second entrypoint of
+`devvit.json` on the same page: a phone opens the whole screen, a computer runs the game in the post (the desktop modal of Reddit opens
+in its "Mobile" frame). `Poster.waitForPlay` resolves with the click event now.

@@ -4,15 +4,15 @@ import { createPoster, installLoadingScreen, type PosterDom, startFailedText } f
 function dom() {
   const classes = new Set<string>();
   const attributes = new Map<string, string>();
-  const clicks: (() => void)[] = [];
+  const clicks: ((event: MouseEvent) => void)[] = [];
   const parts = {
     root: { classList: { add: (name: string) => void classes.add(name), remove: (name: string) => void classes.delete(name) } },
     progressBar: { hidden: false, setAttribute: (name: string, value: string) => void attributes.set(name, value) },
     progressFill: { style: { transform: '' } },
-    play: { hidden: true, addEventListener: (_type: 'click', listener: () => void) => void clicks.push(listener) },
+    play: { hidden: true, addEventListener: (_type: 'click', listener: (event: MouseEvent) => void) => void clicks.push(listener) },
     error: { textContent: '' as string | null, style: { display: 'none' } },
   } satisfies PosterDom;
-  return { parts, classes, attributes, click: () => clicks.shift()?.() };
+  return { parts, classes, attributes, click: () => clicks.shift()?.({ type: 'click' } as MouseEvent) };
 }
 
 describe('the poster', () => {

@@ -2,10 +2,11 @@
 // the loading of Unity. A game calls `runPage` once from its script.ts (app-template/src/client/script.ts). The build
 // is the one tools/scripts/reddit/devvit-pack.sh puts into public/Build (Game.* names).
 
-import { getShareData, navigateTo, showForm, showLoginPrompt, showShareSheet, showToast } from '@devvit/web/client';
+import { context, getShareData, navigateTo, requestExpandedMode, showForm, showLoginPrompt, showShareSheet, showToast } from '@devvit/web/client';
 import { installBridge } from './bridge';
 import { canvasPixelRatio, type PixelRatioLimits } from './canvasPixelRatio';
 import { type EarlyRequest, startEarlyRequests } from './earlyRequests';
+import { playTarget } from './playTarget';
 import { createPoster, installLoadingScreen, type Poster, posterDom } from './poster';
 import { filesProgress, isGameStage, stageProgress } from './startupStages';
 import { canStreamGzippedWasm, emptyCodeUrl, type InstantiateWasm, streamGzippedWasm } from './wasmStreaming';
@@ -20,6 +21,9 @@ export type PageOptions = {
   // 'play': Unity loads by PLAY on the poster (the inline view keeps Lighthouse > 80); 'now': at once with the page (the
   // page of the game opened by the PLAY of a splash in the expanded view, splash.ts; measurements).
   load: 'play' | 'now';
+  // With 'play': the entrypoint of devvit.json the PLAY of a phone opens in the expanded view (playTarget.ts) instead of
+  // starting Unity in the post; its page runs `load: 'now'`. Undefined: PLAY starts Unity in the post everywhere.
+  phoneEntry?: string;
 };
 
 type UnityConfig = {
@@ -145,8 +149,15 @@ export function runPage(options: PageOptions): void {
   }
 
   window.addEventListener('load', () => setTimeout(prefetchUnity, PREFETCH_DELAY_MS), { once: true });
-  poster
-    .waitForPlay()
-    .then(start)
-    .catch((reason: unknown) => poster.fail(String(reason)));
+  const expanded =
+    options.phoneEntry !== undefined &&
+    playTarget({ nativeClient: context.client !== undefined, userAgent: navigator.userAgent, maxTouchPoints: navigator.maxTouchPoints }) === 'expanded';
+  // A phone: every PLAY opens the expanded view (closing it brings the post back with PLAY).
+  const play = (): Promise<void> =>
+    poster.waitForPlay().then((event) => {
+      if (!expanded) return start();
+      requestExpandedMode(event, options.phoneEntry as string);
+      return play();
+    });
+  play().catch((reason: unknown) => poster.fail(String(reason)));
 }

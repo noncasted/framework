@@ -7,11 +7,11 @@
 // - the post: http://localhost:<port>/ (default 7480), a page like a post of Reddit: a title, the frame of the game
 //   (620 px wide at most, --height 512 the inline `tall` view), comments below, so a swipe over the frame can scroll it.
 //   It answers the effects of the page of the game (@devvit/web/client posts them to its parent): a form is submitted
-//   (--forms submit) or canceled, the rest (toast, login prompt, navigation, share) is shown under the frame and logged
-//   to its console as `stand: <effect>`.
+//   (--forms submit) or canceled, requestExpandedMode opens its entrypoint in a frame over the whole viewport, the rest
+//   (toast, login prompt, navigation, share) is shown under the frame; all are logged to its console as `stand: <effect>`.
 // - the webview: http://127.0.0.1:<port + 1>/ (another site: an out-of-process frame, as on Reddit), the built page
 //   <app>/dist/client with the headers of the CDN of Reddit (static.mjs) and its CSP (`script-src 'self' ... 'wasm-unsafe-eval'`,
-//   `connect-src 'self' blob:`), the global `devvit` of the webview (the context of the post) added to index.html;
+//   `connect-src 'self' blob:`), the global `devvit` of the webview (the context of the post, the entrypoints, the mode) added to index.html;
 //   /api/* and /internal/* go to the server of the app.
 // - the server: the default export of --module (default src/server/stand.ts of the app, loaded by the vite of the app):
 //   `({ user, time }) => { fetch(Request): Promise<Response>, logs?(): string[] }` - the real routes of the app over its
@@ -66,11 +66,17 @@ async function loadServer(options) {
     return { server, listener: nodeServer.getRequestListener((request) => server.fetch(request)) };
 }
 
-// The global `devvit` the host of Reddit gives a webview: the context of the post.
+// The global `devvit` the host of Reddit gives a webview: the context of the post, the URLs of the entrypoints of
+// devvit.json and the mode: expanded (2) in the frame the post opens for requestExpandedMode (`?stand-expanded`), else
+// inline (1).
 function devvitGlobal(options) {
     const context = { postId: 't3_stand', appName: 'stand', subredditName: 'stand', subredditId: 't5_stand',
         ...(options.user ? { userId: `t2_${options.user}`, username: options.user } : {}) };
-    return `globalThis.devvit = ${JSON.stringify({ context, webViewMode: 1 })};\n`;
+    const config = JSON.parse(fs.readFileSync(path.join(options.app, 'devvit.json'), 'utf8'));
+    const entrypoints = Object.fromEntries(Object.entries(config.post.entrypoints)
+        .map(([name, entrypoint]) => [name, `http://127.0.0.1:${options.port + 1}/${entrypoint.entry}`]));
+    return `globalThis.devvit = { ...${JSON.stringify({ context, entrypoints })}, `
+        + `webViewMode: new URLSearchParams(location.search).has('stand-expanded') ? 2 : 1 };\n`;
 }
 
 function webview(options, root, server, listener) {

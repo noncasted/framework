@@ -10,15 +10,16 @@ export type PosterDom = {
   root: { classList: { add(name: string): void; remove(name: string): void } };
   progressBar: { hidden: HTMLElement['hidden']; setAttribute(name: string, value: string): void };
   progressFill: { style: { transform: string } };
-  play: { hidden: HTMLElement['hidden']; addEventListener(type: 'click', listener: () => void, options: { once: boolean }): void };
+  play: { hidden: HTMLElement['hidden']; addEventListener(type: 'click', listener: (event: MouseEvent) => void, options: { once: boolean }): void };
   error: { textContent: string | null; style: { display: string } };
 };
 
 export type Poster = {
   // The progress of the startup, 0..1; it never goes back.
   progress: (value: number) => void;
-  // PLAY instead of the progress bar; resolves on the first press (a user gesture: sound may start after it).
-  waitForPlay: () => Promise<void>;
+  // PLAY instead of the progress bar; resolves with the first press (a user gesture: sound may start after it, the expanded
+  // view may be requested with it).
+  waitForPlay: () => Promise<MouseEvent>;
   hide: () => void;
   show: () => void;
   // The error line over the poster.
@@ -66,10 +67,10 @@ export function createPoster(dom: PosterDom): Poster {
         dom.play.hidden = false;
         dom.play.addEventListener(
           'click',
-          () => {
+          (event) => {
             dom.play.hidden = true;
             dom.progressBar.hidden = false;
-            resolve();
+            resolve(event);
           },
           { once: true }
         );

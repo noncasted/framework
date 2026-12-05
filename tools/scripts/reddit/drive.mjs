@@ -38,6 +38,7 @@ const MOBILE = flag('--mobile');
 const DPR = Number(value('--dpr', '3'));
 const [WIDTH, HEIGHT] = value('--size', MOBILE ? '390x844' : '1280x1100').split('x').map(Number);
 const REDDIT = isReddit(URL_);
+const MOBILE_UA = 'Mozilla/5.0 (Linux; Android 13; 23053RN02Y) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36';
 const SHOTS = path.resolve('builds') + '/';
 fs.mkdirSync(SHOTS, { recursive: true });
 fs.writeFileSync(CMD, '');
@@ -49,8 +50,14 @@ const ts = () => ((Date.now() - t0) / 1000).toFixed(1).padStart(6);
 const enable = async (sid) => {
     const send = (m, p) => browser.send(m, p, sid);
     await Promise.all([send('Runtime.enable'), send('Network.enable'), send('Log.enable').catch(() => {}), send('Page.enable').catch(() => {})]);
-    if (MOBILE) await send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 }).catch(() => {});
-    await send('Target.setAutoAttach', { autoAttach: true, waitForDebuggerOnStart: false, flatten: true });
+    if (MOBILE) {
+        await send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 }).catch(() => {});
+        // An out-of-process frame keeps the user agent of the browser unless overridden in its own session.
+        await send('Emulation.setUserAgentOverride', { userAgent: MOBILE_UA }).catch(() => {});
+    }
+    // A new frame waits until its session is set up (its user agent above), then runs.
+    await send('Target.setAutoAttach', { autoAttach: true, waitForDebuggerOnStart: true, flatten: true });
+    await send('Runtime.runIfWaitingForDebugger').catch(() => {});
 };
 browser.on('Target.attachedToTarget', ({ sessionId, targetInfo }, parent) => {
     sessions.set(sessionId, { url: targetInfo.url, targetId: targetInfo.targetId, parent, kind: targetInfo.type });
@@ -92,7 +99,7 @@ browser.on('Network.loadingFinished', async ({ requestId }) => {
 if (MOBILE) {
     await page.send('Emulation.setDeviceMetricsOverride', { width: WIDTH, height: HEIGHT, deviceScaleFactor: DPR, mobile: true });
     await page.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
-    await page.send('Emulation.setUserAgentOverride', { userAgent: 'Mozilla/5.0 (Linux; Android 13; 23053RN02Y) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36' });
+    await page.send('Emulation.setUserAgentOverride', { userAgent: MOBILE_UA });
 }
 await enable(page.id);
 sessions.set(page.id, { url: 'page', kind: 'page' });

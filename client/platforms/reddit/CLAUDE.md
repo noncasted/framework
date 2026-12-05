@@ -64,19 +64,23 @@ the context of the request on Devvit (`No context found` in a trigger), while a 
 >= 22 (24 in `engines`); `npm ci && npm test && npx tsc --build && npm run lint` here, the stage `devvit` of `test-all.sh`.
 
 - `@noncasted/devvit-kit/client`: `runPage({ companyName, productName, productVersion, pixelRatio: { min, max },
-  earlyRequests, load: 'play' | 'now' })` is the whole page: the poster controller over the ids `#game-poster`,
+  earlyRequests, load: 'play' | 'now', phoneEntry? })` is the whole page: the poster controller over the ids `#game-poster`,
   `#poster-progress`, `#game-progress`, `#poster-play`, `#game-error` (the look is the game's), `window.loadingScreen`
   (`hide`, `showInstantly`, `fail`) and `window.loadingStatus.startFailed` (the cover the startup of the game drives), the
   bridge (`globalThis.devvit{Share,ShareData,Login,Toast,OpenUrl,ConfirmComment}`, the page side of `RedditPage.jslib`),
   `devvitTakeEarly` (the requests of `earlyRequests` sent at PLAY, taken by `DevvitApi.jslib`), the optional
   `devvitStartupStage(content | meta | ready)` of a game that reports its stages, the wasm streamed through
-  `DecompressionStream` + `instantiateWasm`, the prefetch of the build 3 s after the load, Unity on PLAY.
+  `DecompressionStream` + `instantiateWasm`, the prefetch of the build 3 s after the load, Unity on PLAY. With `phoneEntry` the
+  PLAY of a phone (`playTarget.ts`: `context.client` of the Reddit apps, a mobile user agent, iPadOS) opens that entrypoint
+  in the expanded view instead (the same page, `load: 'now'` when `getWebViewMode()` is `expanded`), while a computer runs
+  the game in the post: the expanded modal of a desktop opens in the "Mobile" frame of the size menu of Reddit by default,
+  and no API picks its size (`requestExpandedMode` takes a title only, `@devvit/web` 0.15).
 - `runSplash({ gameEntry })` (`splash.ts`): the light page of the inline view (the poster and PLAY over `#poster-play`,
   `#game-error`, no Unity, the build prefetched 3 s after the load) whose PLAY calls `requestExpandedMode(event,
   gameEntry)`: the game is a second entrypoint of `devvit.json` whose page runs `runPage({ load: 'now' })`. The expanded
   view is the whole screen on a phone and a modal on a desktop (about 725x545 at 1600x1000: the height of a modal is capped
   at 512 by the schema); the frames of Reddit allow no Fullscreen API (`allow="clipboard-write; web-share"`). A game whose
-  inline view must stay light, or that needs the whole phone screen, uses it (neon-dodge: `splash.html` -> `index.html`).
+  inline view must stay light on a computer too uses it; for the whole phone screen alone `phoneEntry` is enough.
 - `@noncasted/devvit-kit/server`: `platformRoutes(devvitDeps)` mounted at `/api/platform` (the routes above); `PlatformDeps`
   (store, user of the request, clock, users, Journeys, social) with `devvitDeps` the real one, a game extends the type with
   its own; the core (`Store` / `redisStore`, `transactRetry`, `HttpError` + `errorResponse`, strict JSON readers, `hash32`,
