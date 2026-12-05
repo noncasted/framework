@@ -107,8 +107,9 @@ sessions.set(page.id, { url: 'page', kind: 'page' });
 const evaluate = async (sid, expression) =>
     (await browser.send('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true }, sid)).result;
 
+// The newest frame with the canvas: the expanded view over the post when one is open.
 async function gameFrame() {
-    for (const [sid, s] of sessions) {
+    for (const [sid, s] of [...sessions].reverse()) {
         if (s.kind !== 'iframe' || (REDDIT && !/-webview\.devvit\.net$/.test(new URL(s.url).host))) continue;
         try {
             const result = await evaluate(sid, `(() => { const c = document.getElementById('game-canvas'); if (!c) return null;
