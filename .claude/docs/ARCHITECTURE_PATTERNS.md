@@ -4,27 +4,29 @@ Purpose: a list of checkable patterns shared by the games on the framework, for 
 task. The format of a line: **if** the task has X -> **the plan must contain** Y. Every pattern has a source
 (`DOC.md` § Section). The ids are shared with the `ARCHITECTURE_PATTERNS.md` of a game, the numbers have gaps: the other
 patterns (network, UI, tests, editor) are tied to the docs of the game and live there. A source that is not next to this file
-(`CLAUDE_MISTAKES.md`, `ENTITIES.md`, `CODEGEN.md`, `CLAUDE.md`) is a doc of the game, see `INDEX.md`; in a game without it
-the rule rests on the other sources of the line.
+(`CLAUDE_MISTAKES.md`, `ENTITIES.md`, `CODEGEN.md`, `AGENTS.md`) is a doc of the game, see `INDEX.md`; in a game without it
+the rule rests on the other sources of the line. In older game or framework checkouts, read the corresponding `CLAUDE.md`
+when there is no `AGENTS.md`.
 
 ---
 
 ## 0. General rules (G)
 
 - **G-1** If the plan adds error handling, a fallback, `try/catch` or null checks -> the plan says explicitly that the
-  user asked for the degradation; otherwise throw / log an error through `ILog<T>` (fail fast). `CLAUDE.md` § MOST IMPORTANT RULE.
-- **G-2** If the task touches `tools/framework` -> the plan has: read `tools/framework/CLAUDE.md` and the `CLAUDE.md` of the touched folder, commit and push
-  inside the submodule, then commit the submodule pointer; an estimate of the effect on the other games. `CLAUDE.md` § Framework.
+  user asked for the degradation; otherwise throw / log an error through `ILog<T>` (fail fast). `AGENTS.md` § MOST IMPORTANT RULE.
+- **G-2** If the task touches `tools/framework` -> the plan has: read `tools/framework/AGENTS.md` and the contracts for the
+  paths it touches ([framework index](INDEX.md#contracts-by-area)), commit and push inside the submodule, then commit
+  the submodule pointer; an estimate of the effect on the other games. `AGENTS.md` § Framework.
 - **G-3** If a new asmdef appears that references `Internal` (a temporary one, a benchmark, a build script included) ->
-  the plan references `Internal.Content` too. `CLAUDE.md` § Framework; `CLAUDE_MISTAKES.md` § G37.
+  the plan references `Internal.Content` too. `AGENTS.md` § Framework; `CLAUDE_MISTAKES.md` § G37.
 - **G-4** If a type is registered from another assembly and has an `[Inject]` method -> the method is `public`.
-  `client/core/CLAUDE.md` of the framework (`[Inject]` methods); `COMMON_CONTAINER.md` § MonoBehaviour Services.
+  `CLIENT_CORE.md` (`[Inject]` methods); `COMMON_CONTAINER.md` § MonoBehaviour Services.
 - **G-5** If the plan mixes layers -> the client patterns (container, MonoBehaviour) only in the client, the grain pattern
-  only in the backend. `CLAUDE.md` § Critical Rules (8).
+  only in the backend. `AGENTS.md` § Critical Rules (8).
 - **G-6** If the task moves a type into the framework -> the same step deletes the duplicate of the game (otherwise the
   interface of the game with the same name shadows the one of the framework at registration). `CLAUDE_MISTAKES.md` § G22.
 - **G-8** If the task brings new knowledge about the mistakes of the agent -> a step "update the knowledge base"
-  (`CLAUDE_MISTAKES.md`, the doc of the area). `CLAUDE.md` § Critical Rules (5).
+  (`CLAUDE_MISTAKES.md`, the doc of the area). `AGENTS.md` § Critical Rules (5).
 
 ---
 
@@ -57,7 +59,7 @@ the rule rests on the other sources of the line.
   `[ContainerScopeParent]`, the scene of the scope is chosen (`WithRuntimeScene` / `WithAssetScene` / no scene).
   `COMMON_CONTAINER.md` § Service scope, § Common Mistakes.
 - **C-DI-5** If implementations are chosen by a condition -> the variants are different roots through a `switch` at the call site;
-  inside a root only a `bool` / a closed enum changes the graph (CINGR005). A platform: `#if` or branches inside one installer (`client/modules/CLAUDE.md` of the framework, publish).
+  inside a root only a `bool` / a closed enum changes the graph (CINGR005). A platform: `#if` or branches inside one installer (`CLIENT_MODULES.md`, publish).
   `COMMON_CONTAINER.md` § Entity scope ("One graph per root"); `CLAUDE_MISTAKES.md` § F2, § F3.
 - **C-DI-6** If one scope has several alternatives with a marker interface of a phase -> at most one group of alternatives
   with `IScopeSetup` and the like; a platform service with a phase is registered on every platform and checks the platform itself.
@@ -228,7 +230,7 @@ the rule rests on the other sources of the line.
 ## 4. Shared (S)
 
 - **S-1** If both the client and the backend need a type -> `shared/` (protocol, models, configs); the states of grains only in the
-  backend. `CLAUDE.md` § Overview; `COMMON_ORLEANS.md` § Direct state class.
+  backend. `AGENTS.md` § Overview; `COMMON_ORLEANS.md` § Direct state class.
 - **S-2** If a payload / a state payload / an event -> MemoryPack, the tag in the partial declaration of the union next to the type,
   a member of a union type with `[MemoryPackAllowSerialize]`. `NETWORK.md` § Union tags; `GAMEPLAY_ARCHITECTURE.md` § Entity (Network).
 - **S-3** If session logic -> `Framework.Session.Core` (C# 9, synchronous, without Unity and Microsoft.Extensions); the lists of

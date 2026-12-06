@@ -37,7 +37,7 @@ the assets and its generated `GlobalPrefabs` / `GlobalAssets`), so the project's
   composes its publisher from the platforms; registrations under a runtime `if` around another installer are all
   built by the generator, so a platform choice is made with `#if` or inside one installer.
 - `browser` (`Internal.Browser`): fullscreen, leave confirmation and clipboard of a web page.
-- `network` (`Internal.Network`, namespace `Internal`): `network/CLAUDE.md`.
+- `network` (`Internal.Network`, namespace `Internal`): [CLIENT_NETWORK.md](CLIENT_NETWORK.md).
 - `localization` (`AddLocalization(LocalizationOptions)`): texts in several languages from the table asset of the
   game (`Localization.json`, a column per `Language`), `TextKey` declared in code, `LocalizedText` with format
   arguments, the static `Localizer` (current language, `FromSystem`, `Next`), no uGUI / TMP. `LocalizedLabel` (keeps a
@@ -73,5 +73,5 @@ the assets and its generated `GlobalPrefabs` / `GlobalAssets`), so the project's
   properties of the game in `CollectProperties`); `OfflineLobbyService` for the offline local server (the game
   gives `IOfflineLobbyMatches`); `SessionData`, `LobbyJoinResult`, `SessionSearchResult`. Depends on `network`.
 - `telemetry` (`Internal.Telemetry`, namespace `Global.Telemetry`): metrics, errors and the startup trace of a client,
-  `telemetry/CLAUDE.md`. Depends on `network`.
-- `match-metrics`: what a game writes about a match, `.claude/docs/MATCH_METRICS.md`.
+  [CLIENT_TELEMETRY.md](CLIENT_TELEMETRY.md). Depends on `network`.
+- `match-metrics`: what a game writes about a match, [MATCH_METRICS.md](MATCH_METRICS.md).

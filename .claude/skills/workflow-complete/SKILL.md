@@ -139,7 +139,7 @@ Pick the docs by what the task changed:
   framework; the index is always loaded), `ARCHITECTURE_PATTERNS.md` and `GAMEPLAY_ARCHITECTURE.md` among them;
 - the docs of the game in its `.claude/docs` (`CLAUDE_MISTAKES.md`, `VOCABULARY.md`, `TRIGGERS.md`, `TESTING.md`, `TELEMETRY.md`,
   `ERRORS.md`, `DEPLOY.md`, `DEPLOY_TROUBLESHOOTING.md` and its own, when present), picked by the keyword table of its
-  `CLAUDE.md`.
+  `AGENTS.md` (or `CLAUDE.md` in older checkouts).
 
 ### 6.2 — What to update
 

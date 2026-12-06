@@ -1,6 +1,6 @@
 # deploy
 
-`registry.json` is the map of every deployment of the games: which VPS hosts which project, the Coolify uuids, the public
+`deploy/registry.json` is the map of every deployment of the games: which VPS hosts which project, the Coolify uuids, the public
 domains, the deploy branch. Sessions and scripts (logs, deploy, `claude-coolify`) read it to know where to go. No secrets.
 `tools/scripts/deploy/prod registry show [<project>]` prints one project with its server (skill `backend-logs`).
 

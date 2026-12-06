@@ -3,7 +3,7 @@ using Microsoft.Extensions.Configuration;
 namespace Console.Infrastructure.BackendTraces.VictoriaTraces;
 
 // Where the console reads the backend traces: the query API of VictoriaTraces of the observability stack, inside the network
-// `observability` http://victoriatraces:10428 (deploy/observability/CLAUDE.md). No key: the port is not published outside.
+// `observability` http://victoriatraces:10428 (.agents/docs/OBSERVABILITY.md). No key: the port is not published outside.
 public sealed record VictoriaTracesOptions
 {
     public required Uri BaseUrl { get; init; }

@@ -1,8 +1,8 @@
 # Telemetry module
 
 The module `telemetry` (`Internal.Telemetry`, namespace `Global.Telemetry`): metrics, errors and the startup trace of a
-client. Depends on `network`. The backend side: `backend/ClientTelemetry/CLAUDE.md`. The end to end tests of the transport
-and their host: `backend/ClientTelemetry.TestHost/CLAUDE.md`.
+client. Depends on `network`. The backend side: [BACKEND_CLIENT_TELEMETRY.md](BACKEND_CLIENT_TELEMETRY.md). The end to end tests of the transport
+and their host: [BACKEND_CLIENT_TELEMETRY_TEST_HOST.md](BACKEND_CLIENT_TELEMETRY_TEST_HOST.md).
 
 ## Wiring
 

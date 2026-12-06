@@ -53,7 +53,7 @@ Include the docs that are **relevant** to this task:
   `GAMEPLAY_ARCHITECTURE.md`;
 - the docs of the game in its `.claude/docs` (`CLAUDE_MISTAKES.md`, `VOCABULARY.md`, `TRIGGERS.md`, `TESTING.md`, `TELEMETRY.md`,
   `ERRORS.md`, `DEPLOY.md`, `DEPLOY_TROUBLESHOOTING.md` and its own, when present), picked by the keyword table of its
-  `CLAUDE.md`; `.claude/project-skills.md` § workflow names more when the game has that section.
+  `AGENTS.md` (or `CLAUDE.md` in older checkouts); `.claude/project-skills.md` § workflow names more when the game has that section.
 
 ### Step 4 — Decompose into steps
 

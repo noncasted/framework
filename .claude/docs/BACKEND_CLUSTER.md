@@ -59,4 +59,4 @@ await MonolithRunner.Create(args, [
   `Telemetry:ProcessProviders` does nothing (`BackendMeter` is static: a snapshot per host would hold the totals of all roles).
 - Per host: the logger provider, `service.name` of the logs = the role. So in a monolith the spans and metrics carry the
   deploy name, the logs the role; in separate services all three carry the role.
-- The OTel defaults themselves (`AddTelemetryDefaults`, the OTLP endpoints): `backend/Infrastructure/CLAUDE.md`.
+- The OTel defaults themselves (`AddTelemetryDefaults`, the OTLP endpoints): [BACKEND_INFRASTRUCTURE.md](BACKEND_INFRASTRUCTURE.md).

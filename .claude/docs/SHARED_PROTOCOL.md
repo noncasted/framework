@@ -2,8 +2,8 @@
 
 Protocol and types used by both the Unity client and the backend: `Protocol/` (messages, union tags), `Session/` (the
 real-time session), `Lobbies/` and `Matchmaking/` (lobby rooms and the session requests of the meta), `ClientTelemetry/` (the
-telemetry of a client over its meta socket). The contract of a part is written with its backend: `backend/Session/CLAUDE.md`,
-`backend/Hosting/CLAUDE.md` (lobbies, matchmaking), `backend/ClientTelemetry/CLAUDE.md`.
+telemetry of a client over its meta socket). The contract of a part is written with its backend: [BACKEND_SESSION.md](BACKEND_SESSION.md),
+[BACKEND_HOSTING.md](BACKEND_HOSTING.md) (lobbies, matchmaking), [BACKEND_CLIENT_TELEMETRY.md](BACKEND_CLIENT_TELEMETRY.md).
 
 ## Protocol
 

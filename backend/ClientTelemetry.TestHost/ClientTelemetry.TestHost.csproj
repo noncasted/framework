@@ -2,7 +2,7 @@
 
     <!-- A process for the end to end checks of the client telemetry: a real Kestrel on a port, a silo over its own PostgreSQL
          container, the real switch. Built on the fixtures of the tests; no game and no production build references it.
-         tools/scripts/test-telemetry-transport.sh runs it around the PlayMode test, see CLAUDE.md, Tests. -->
+         tools/scripts/test-telemetry-transport.sh runs it around the PlayMode test, see .agents/docs/BACKEND_CLIENT_TELEMETRY_TEST_HOST.md. -->
     <PropertyGroup>
         <AssemblyName>Framework.ClientTelemetry.TestHost</AssemblyName>
         <RootNamespace>Framework.ClientTelemetry.TestHost</RootNamespace>

@@ -13,7 +13,8 @@ Audits parts of the `.claude` folder by researching domain-specific best practic
 - `/audit skills` — audit all skills in `.claude/skills/`
 - `/audit skills/benchmark` — audit a specific skill
 - `/audit docs` — audit docs in `.claude/docs/` and `tools/framework/.claude/docs/`
-- `/audit CLAUDE.md` — audit the main CLAUDE.md
+- `/audit AGENTS.md` or `/audit CLAUDE.md` — audit the main project instructions. If `CLAUDE.md` imports
+  `AGENTS.md`, review the imported file and the import paths.
 - `/audit all` — full audit of everything (takes a while)
 
 If no argument given, ask the user what to audit.
@@ -162,5 +163,5 @@ Errors: N | Gaps: N | Improvements: N | Style: N
 3. **Cite sources** — when a recommendation comes from research, mention where (e.g., "per Orleans documentation..." or "common pattern in prompt engineering...")
 4. **Cross-reference with project** — if a rule says "always do X", grep the codebase to see if X is actually done. Rules that don't match reality are either wrong rules or unenforced rules — both are findings
 5. **Russian prose** for the report, English for code and technical terms
-6. **Don't suggest changes that would break the keyword -> doc table of `INDEX.md` of the framework docs (`.claude/docs` in the framework, `tools/framework/.claude/docs` in a game) or its `@` import in CLAUDE.md** — they are load-bearing
+6. Preserve the keyword -> doc table of the framework `INDEX.md`, its references in `AGENTS.md`, and its `@` import in `CLAUDE.md`.
 7. **Prioritize actionable findings** — "this could be better" is less useful than "change line 42 from X to Y because Z"

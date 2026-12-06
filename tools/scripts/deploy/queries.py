@@ -1,5 +1,5 @@
 # The LogsQL of the commands. Field names are the ones VictoriaLogs v1.54 / VictoriaTraces v0.13 give OTLP data
-# (deploy/observability/CLAUDE.md); the project filter is added by the store (api.py), not here.
+# (.agents/docs/OBSERVABILITY.md); the project filter is added by the store (api.py), not here.
 
 # OTLP severity numbers: 13-16 warn, 17-20 error, 21-24 fatal. The number, not the text: exporters spell the text differently.
 WARNINGS_AND_ERRORS = "severity_number:>=13"

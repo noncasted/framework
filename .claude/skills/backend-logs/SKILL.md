@@ -7,8 +7,8 @@ description: Find where a game is deployed (server, Coolify uuids and MCP server
 
 One read-only script: `tools/scripts/deploy/prod` of the framework (`tools/framework/tools/scripts/deploy/prod` from a game,
 `/projects/framework/tools/scripts/deploy/prod` from anywhere else). The usage and the exit codes are in the comment at its top
-and in `common.py`; the stack, its fields and LogsQL examples are in `deploy/observability/CLAUDE.md`, the registry in
-`deploy/CLAUDE.md` (of the framework).
+and in `common.py`. The stack, its fields and LogsQL examples are in `.agents/docs/OBSERVABILITY.md` in the framework.
+The registry is documented in `.agents/docs/DEPLOY_REGISTRY.md`.
 
 - The project is the repository of the current directory (by its origin, so a worktree of a game works), or `--project <key>`
   of `deploy/registry.json`. Every query is limited to its `service.namespace` by the store, not by the query text.

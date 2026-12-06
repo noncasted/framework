@@ -10,4 +10,4 @@ whole game: the telemetry). `Internal.Network` has no uGUI / TMP: the debug over
 `Internal.Network.Overlay` (only with `com.unity.ugui`, `FRAMEWORK_TMP`), plugged by the session scope of a game with
 `AddNetworkLatencyOverlay(NetworkOverlayOptions)` next to `AddSessionServices`.
 
-The sessions, the host client included: `backend/Session/CLAUDE.md`. Lobbies and matchmaking: `backend/Hosting/CLAUDE.md`.
+The sessions, the host client included: [BACKEND_SESSION.md](BACKEND_SESSION.md). Lobbies and matchmaking: [BACKEND_HOSTING.md](BACKEND_HOSTING.md).

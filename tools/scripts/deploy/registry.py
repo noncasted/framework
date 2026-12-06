@@ -1,4 +1,4 @@
-# The deploy registry (deploy/registry.json, deploy/CLAUDE.md): read from the latest main of the framework this script lives in,
+# The deploy registry (deploy/registry.json, .agents/docs/DEPLOY_REGISTRY.md): read from the latest main of the framework this script lives in,
 # and the project of a command: --project, else the repository of the current directory.
 import json
 import re

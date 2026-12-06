@@ -32,10 +32,10 @@
   the whole bundle of the target with its dependencies and unloads it after the last hold; Play Mode loads the assets of
   the project.
 - **Player build steps.** A project step around the build entry points of the platforms implements `IPlayerBuildStep`
-  (`core/Editor/Tools/Build`: `BeforeBuild` / `AfterBuild(target, succeeded)`, a parameterless class, found by
+  (`client/core/Editor/Tools/Build`: `BeforeBuild` / `AfterBuild(target, succeeded)`, a parameterless class, found by
   `TypeCache`, ordered by full type name); `PlayerBuildSteps.Run(target, build)` calls `AfterBuild` of every started
   step also after a failed build or a throwing step, then rethrows. Unity's postprocess callbacks skip failed builds.
-- **Test tools.** `Internal.TestTools` (`core/Tests/Tools`, Editor, `UNITY_INCLUDE_TESTS`; a game references it from its test asmdef
+- **Test tools.** `Internal.TestTools` (`client/core/Tests/Tools`, Editor, `UNITY_INCLUDE_TESTS`; a game references it from its test asmdef
   and lists `com.noncasted.framework.core` in `testables`): `FrameAllocations.AssertNone(what, passes, pass, warmup)` / `Measure`, the
   guard of a hot path (below a byte a pass); `WebGlShaderCheck.Find(folders, excluded)` + `AssertSafe(shaders)`, the WebGL code of the
   shaders without `ImmCB_` / `TempArray` / flat varyings (`WEBGL_TROUBLESHOOTING.md` G1, G2); the folders are the game's, in its test.
@@ -51,7 +51,7 @@
 - **Framework.Analyzers.** The Roslyn rules of the code style (FWR001-FWR006, warnings): sources in `client/core/Source~/Analyzers`,
   the dll next to `ContainerGenerator.dll`, given by Unity to every assembly of a game; third-party code (packages, `Assets/Plugins`)
   and generated code are skipped. Unity reads no `.editorconfig`: the settings of a game work in `dotnet build` only. Rules, settings,
-  build: `Source~/Analyzers/README.md`.
+  build: `client/core/Source~/Analyzers/README.md`.
 - **Logging.** Runtime code logs through `ILog<T>` (a parameter of a constructor or an `[Inject]` method, given by every
   scope without a registration; a static class takes `Logs.Of(typeof(X))`), not `Debug.Log*`. Templates, levels (`LogOptions`
   of the `OptionsContainer` of the game), sinks and what the telemetry takes: `LOGGING.md`.
@@ -60,7 +60,7 @@
   `OperationCanceledException` when its lifetime ends first. `Pause` / `Continue` are counted (Continue without Pause
   throws); an updatable that throws does not stop the others (reported through `ReactiveExceptions`). `RunPostUpdate(lifetime,
   callback)` calls back on every PostUpdate until the lifetime ends (the drawing of a state on its handle lifetime), nothing to await.
-- **Prefab pool.** `PrefabPool<T>` (`Runtime/Services/Pools`): instances of a template under one parent; `Get(lifetime)` takes one
+- **Prefab pool.** `PrefabPool<T>` (`client/core/Runtime/Services/Pools`): instances of a template under one parent; `Get(lifetime)` takes one
   for that lifetime and gives it back when the lifetime ends (inactive while free), `created` runs once per instance (injection
   with `IViewInjector`, layers), the user resets the state on every take; the lifetime of the pool destroys every instance.
 - **Hierarchy bindings.** Generated `*Bindings.g.cs` (`ObjectBindings`) go to `Assets/Generated` of a module root

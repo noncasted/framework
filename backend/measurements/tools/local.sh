@@ -53,7 +53,7 @@ import sys
 sys.path.insert(0, f"{sys.argv[1]}/tools/scripts/deploy")
 import registry
 entry = registry.find(registry.load(f"{sys.argv[1]}/deploy/registry.json"), sys.argv[2])
-compose = entry.get("compose") or sys.exit(f"{sys.argv[2]}: no compose in the registry (deploy/CLAUDE.md)")
+compose = entry.get("compose") or sys.exit(f"{sys.argv[2]}: no compose in the registry (.agents/docs/DEPLOY_REGISTRY.md)")
 print(entry["repository"], entry["branch"], entry["coolify"]["name"], compose.get("services", "-"), compose.get("monolith", "-"))
 EOF
 )

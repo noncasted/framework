@@ -1,5 +1,5 @@
 # The read ports of the stores of a server, bound to 127.0.0.1 of the host, forwarded by `ssh -N -L` on free local ports
-# for the time of one command (deploy/observability/CLAUDE.md, "Reading: ssh tunnel"). No tokens: the ssh alias is the access.
+# for the time of one command (.agents/docs/OBSERVABILITY.md, "Reading: ssh tunnel"). No tokens: the ssh alias is the access.
 import os
 import socket
 import subprocess

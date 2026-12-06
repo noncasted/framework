@@ -2,12 +2,12 @@
 
 VictoriaLogs and VictoriaTraces with a small OTLP/HTTP router (nginx), one stack per VPS for all its games. The games export
 OTLP into the Docker network `observability`; agents read over an ssh tunnel. The contract with the games, the access
-scheme and the queries are in [CLAUDE.md](CLAUDE.md).
+scheme and the queries are in [the observability contract][contract].
 
 | File | What |
 |---|---|
 | `docker-compose.yaml` | the stack; deployed as is by Coolify |
-| `CLAUDE.md` | the contract (network, addresses, resource attributes), where a project lives, how to read it |
+| [Observability contract][contract] | network, addresses, resource attributes, project lookup and queries |
 | `smoke.py` | sends one OTLP protobuf log and one span, finds them by LogsQL and the Jaeger API (python stdlib) |
 
 Idle memory (2026-11-25, local, 24 cores): victorialogs 12-22 MiB, victoriatraces 12-32 MiB, otlp 3 MiB; limits
@@ -57,7 +57,7 @@ Done this way on `ovh` and `firstvds` (2026-11-25); the Coolify uuids are in `se
    (`http://127.0.0.1:9428`, `http://127.0.0.1:10428`, `access: ssh-tunnel`) and the Coolify uuids (`project`,
    `application`).
 6. **Check.** On the host `docker ps` shows the three containers `(healthy)`, `ss -ltn | grep -E ':(9428|10428) '` lists
-   only `127.0.0.1`. Through the tunnel (CLAUDE.md, "Reading"):
+   only `127.0.0.1`. Through the tunnel ([SSH tunnel instructions][contract]):
    `./smoke.py --logs http://127.0.0.1:19428 --traces http://127.0.0.1:20428`; the router too, by forwarding a third
    local port to the address of the `otlp` container on `observability` (`docker inspect`), e.g.
    `-L 24318:<otlp ip>:4318`, and `--ingest http://127.0.0.1:24318`. Idle memory on the VPS right after the install:
@@ -83,5 +83,7 @@ Done this way on `ovh` and `firstvds` (2026-11-25); the Coolify uuids are in `se
 
 - Images: pin the new tags (GitHub releases of `VictoriaMetrics/VictoriaLogs`, `VictoriaMetrics/VictoriaTraces`, the
   stable `nginx:<version>-alpine-slim`), run "Run locally", read the release notes for renamed fields or flags.
-- The contract of CLAUDE.md only changes compatibly: games on old framework versions keep exporting into the same stack.
+- The [observability contract][contract] only changes compatibly: games on old framework versions keep exporting into the same stack.
 - Retention or limits: edit the literals; both VPS take the same file, so a value must fit the smaller disk (firstvds).
+
+[contract]: https://github.com/noncasted/framework/blob/main/.claude/docs/OBSERVABILITY.md

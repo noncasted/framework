@@ -1,9 +1,9 @@
 # deploy/observability
 
 The logs and traces of every game on a VPS: one stack per host (`ovh`, `firstvds`), deployed by the Coolify of that host
-from the branch the framework publishes. `docker-compose.yaml` is the stack, `README.md` how to run and install it. This file
-is the contract with the games and the way an agent reads a project. `smoke.py` sends one log and one span and finds
-them (README.md).
+from the branch the framework publishes. `deploy/observability/docker-compose.yaml` defines the stack. The [stack README](../../deploy/observability/README.md)
+covers installation and local runs. This file gives the contract with the games and the way an agent reads a project.
+`deploy/observability/smoke.py` sends one log and one span and finds them.
 
 | Service | Image | Inside the network `observability` | On the host |
 |---|---|---|---|
@@ -18,10 +18,10 @@ Metrics are not stored.
 
 Games on different framework versions export into the same stack, so everything below only changes compatibly: names,
 ports, paths and stream fields stay; a new thing is added next to the old one; a removal waits until no deployed game
-uses it (check every project of `../registry.json`). A breaking change of the stack is a framework release step for all games.
+uses it (check every project of `deploy/registry.json`). A breaking change of the stack is a framework release step for all games.
 
 - **Network.** Every service that exports joins the external Docker network `observability` (created once per host,
-  `README.md`). Nothing is published for ingest: it is reachable only from that network.
+  the [stack README](../../deploy/observability/README.md)). Nothing is published for ingest: it is reachable only from that network.
 - **Own network first.** The services of every game on the host share `observability`, so a short name (`silo`,
   `pgbouncer`, `coordinator`) resolves there too, and Docker searches the networks of a container in name order: with
   `observability` before the own network (`pixel-swarm`, `peace-data`, a Coolify uuid) `silo` returns the silos of several
@@ -51,7 +51,7 @@ uses it (check every project of `../registry.json`). A breaking change of the st
   field, and `service.instance.id` starts a new stream on each restart. VictoriaLogs rejects OTLP JSON
   (`json encoding isn't supported for opentelemetry format`); VictoriaTraces takes both.
 - **Resource attributes.**
-  - `service.namespace` = the project key of `../registry.json` (`pixel-swarm`): separates the games on the host.
+  - `service.namespace` = the project key of `deploy/registry.json` (`pixel-swarm`): separates the games on the host.
   - `service.name` = the role (`silo`, `coordinator`, `meta`, `game`, `console`; one name per process in the monolith).
   - `deployment.environment` = `production`.
 
@@ -62,7 +62,7 @@ uses it (check every project of `../registry.json`). A breaking change of the st
 
 ## Where a project lives
 
-Only `../registry.json` (read from the latest main, see `../CLAUDE.md`): `projects.<project>.server` names the server and
+Only `deploy/registry.json` (read from the latest main, see [DEPLOY_REGISTRY.md](DEPLOY_REGISTRY.md)): `projects.<project>.server` names the server and
 `projects.<project>.namespace` the `service.namespace`; `servers.<server>.ssh` is the ssh alias and
 `servers.<server>.observability.logs` / `.traces` the read addresses on the host (`access: ssh-tunnel`). A project has no
 files of its own about it. The project is the name of the repository root, or given explicitly.

@@ -1,8 +1,9 @@
 # Framework docs
 
-Docs shared by every game built on the framework. Names below are relative to this folder: `.claude/docs` in the
-framework, `tools/framework/.claude/docs` in a game. Read a doc when its keywords come up; only the principles are
-always loaded.
+Docs shared by every game built on the framework. Names below are relative to this folder, accessible at
+`.agents/docs` and `.claude/docs` in the framework. From a game, use `tools/framework/.agents/docs` or
+`tools/framework/.claude/docs`. Read
+`ARCHITECTURE_PRINCIPLES.md` before starting work and open the other docs when their keywords come up.
 
 Paths inside the docs:
 - `client/core`, `client/flow`, `client/modules`, `client/platforms`, `shared`, `common` and
@@ -33,6 +34,35 @@ the session itself. Once per task.
 Research media of a project: work in progress is in `docs/media/research/<topic>`, finished research in
 `docs/media/research/complete/<topic>`. A session that finished its task and left files in `docs/media` runs the
 `media-cleanup` skill. Before a new study look in both places.
+
+## Contracts by area
+
+Before working in a folder below, open its contract and any more specific matching contract. Paths are relative to
+the framework root.
+
+| Area | Contract |
+|------|----------|
+| `common` | [Common reactive primitives](COMMON.md) |
+| `shared` | [Shared protocol](SHARED_PROTOCOL.md) |
+| `client/core` | [Client core](CLIENT_CORE.md) |
+| `client/flow` | [Client flow](CLIENT_FLOW.md) |
+| `client/modules` | [Client modules](CLIENT_MODULES.md) |
+| `client/modules/network` | [Network client](CLIENT_NETWORK.md) |
+| `client/modules/telemetry` | [Client telemetry module](CLIENT_TELEMETRY.md) |
+| `client/platforms` | [Client platforms](CLIENT_PLATFORMS.md) |
+| `client/packages/com.unity.render-pipelines.core`, `client/packages/com.unity.render-pipelines.universal` | [Unity render pipeline forks](UNITY_RENDER_PIPELINES.md) |
+| `backend` | [Persisted type names](BACKEND.md) |
+| `backend/Cluster` | [Cluster and monolith](BACKEND_CLUSTER.md) |
+| `backend/Infrastructure` | [Telemetry defaults](BACKEND_INFRASTRUCTURE.md) |
+| `backend/Console` | [Console](BACKEND_CONSOLE.md) |
+| `backend/Session` | [Sessions](BACKEND_SESSION.md) |
+| `backend/Hosting` | [Session hosting and lobbies](BACKEND_HOSTING.md) |
+| `backend/ClientTelemetry` | [Client telemetry backend](BACKEND_CLIENT_TELEMETRY.md) |
+| `backend/ClientTelemetry.TestHost` | [Client telemetry test host](BACKEND_CLIENT_TELEMETRY_TEST_HOST.md) |
+| `backend/MatchMetrics`, `client/modules/match-metrics` | [Match metrics](MATCH_METRICS.md) |
+| `deploy` | [Deploy registry](DEPLOY_REGISTRY.md) |
+| `deploy/observability` | [Observability stack](OBSERVABILITY.md) |
+| `.claude/skills`, `.agents/skills` | [Shared skills](SHARED_SKILLS.md) |
 
 ## Keyword -> doc
 

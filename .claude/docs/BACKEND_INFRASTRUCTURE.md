@@ -15,7 +15,7 @@ Read from the configuration of the host, never from `Environment` (`TelemetrySet
 | `SERVICE_NAME` | `service.name` of the resource and the name of the dev log; absent: the SDK keeps `OTEL_SERVICE_NAME` (Aspire) |
 | `SERVICE_INSTANCE_ID`, `HOSTNAME` | `service.instance.id`, else the service name |
 | `Telemetry:ExportMetrics` | `false`: no meter provider (a stack without metrics); default `true` |
-| `Telemetry:ProcessProviders` | set by the monolith runner: the host owns only its logger provider and writes no dev metrics snapshot (`backend/Cluster/CLAUDE.md` § Monolith) |
+| `Telemetry:ProcessProviders` | set by the monolith runner: the host owns only its logger provider and writes no dev metrics snapshot ([BACKEND_CLUSTER.md](BACKEND_CLUSTER.md) § Monolith) |
 
 OTLP endpoint of each signal (`OtlpSignalExport`), first match wins:
 1. `ConnectionStrings:otel` (the AppHost): a base url, `http/protobuf`, `/v1/<signal>` appended.

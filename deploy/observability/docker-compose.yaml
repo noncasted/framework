@@ -1,6 +1,6 @@
 # Logs and traces of every game on one VPS: VictoriaLogs, VictoriaTraces and a tiny OTLP router.
 #
-# The contract with the games (network, addresses, resource attributes) is in CLAUDE.md next to this file;
+# The contract with the games (network, addresses, resource attributes) is in .agents/docs/OBSERVABILITY.md of the framework;
 # it only changes compatibly: games on different framework versions export into the same stack.
 # Deployed by Coolify (docker compose build pack) from the branch that the framework publishes; see README.md.
 #
@@ -36,7 +36,7 @@ services:
       - -retention.maxDiskSpaceUsageBytes=4GiB
     volumes:
       - victorialogs-data:/data
-    # Reading: the host loopback only, agents come through `ssh -L` (CLAUDE.md). Never 0.0.0.0.
+    # Reading: the host loopback only, agents come through `ssh -L` (.agents/docs/OBSERVABILITY.md). Never 0.0.0.0.
     ports:
       - "127.0.0.1:9428:9428"
     networks:
