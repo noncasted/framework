@@ -10,8 +10,13 @@ verify_target() {
     guid="$(cat "$output/build-guid.txt" 2>/dev/null || true)"
     [[ -n "$guid" ]] || failed+=("no build-guid.txt")
 
+    # The suffix of the payloads: .br (Brotli), or .unityweb (a build with the decompression fallback: GZip for the CDN
+    # of Reddit, which serves no Brotli and no content encoding).
+    local payload=br
+    compgen -G "$output/Build/*.wasm.unityweb" >/dev/null && payload=unityweb
+
     # Exactly one fresh payload of each kind: an older or a second one is a leftover of another build.
-    for kind in '*.wasm.br' '*.data.br' '*.framework.js.br' '*.loader.js'; do
+    for kind in "*.wasm.$payload" "*.data.$payload" "*.framework.js.$payload" '*.loader.js'; do
         mapfile -t files < <(find "$output/Build" -maxdepth 1 -name "$kind" 2>/dev/null)
         if ((${#files[@]} != 1)); then
             failed+=("Build/$kind: ${#files[@]} files, expected 1")
@@ -29,7 +34,7 @@ verify_target() {
     # the original wasm only after a strip.
     backup="$copy/client/Library/com.unity.web.stripping-tool/$(basename "$output")-$guid"
     [[ -f "$backup/stripping_info.json" ]] || failed+=("no stripping_info.json in $backup")
-    compgen -G "$backup/*.wasm.br.bak" >/dev/null || failed+=("no *.wasm.br.bak in $backup")
+    compgen -G "$backup/*.wasm*.bak" >/dev/null || failed+=("no *.wasm*.bak in $backup")
     ! grep -q "Submodule stripping failed" "$log" || failed+=("Submodule stripping failed in the log")
     stripped="$(jq -r '"\(.strippedSubmodules | length) submodules, \(.strippedSize) bytes"' "$backup/stripping_info.json" 2>/dev/null || echo "?")"
 
@@ -76,10 +81,14 @@ content_check() {
 
     # The .data file once, unpacked: the catalog (Resources) names every file, the preloaded ones are in it. Resources
     # are in data.unity3d, a UnityFS archive of LZ4 blocks inside the .data: webdata.py unpacks it for the search.
-    data="$(find "$output/Build" -maxdepth 1 -name '*.data.br' 2>/dev/null | head -1)"
+    data="$(find "$output/Build" -maxdepth 1 \( -name '*.data.br' -o -name '*.data.unityweb' \) 2>/dev/null | head -1)"
     [[ -n "$data" ]] || return # reported by the payload check
     text="$(mktemp)"
-    brotli -dc "$data" > "$text.data"
+    if [[ "$data" == *.unityweb ]]; then
+        gzip -dc "$data" > "$text.data"
+    else
+        brotli -dc "$data" > "$text.data"
+    fi
     if ! python3 -I "$LIB/webdata.py" "$text.data" "$text"; then
         failures+=("the .data file could not be unpacked by webdata.py")
         rm -f "$text" "$text.data"

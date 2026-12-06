@@ -11,6 +11,7 @@ from pathlib import Path
 import crash
 import dialogs
 from bridge import bridge_command
+from editor_graphics import configure_vulkan
 from shutdown import bug_reporters, close_bug_reporters, exit_through_bridge, save_open_work
 from common import ControlError, descendants, kill_now, listening, lock, processes, spawn_detached, terminate
 
@@ -187,13 +188,12 @@ def free_memory_gb():
 
 def launch(project, client, headless):
     binary = unity_binary(project, client)
+    args = [binary, "-projectPath", str(client), "-ignoreCompilerErrors"]
+    env = {**os.environ, "UNITY_DONOTSTARTBUGREPORTER": "1"}
+    configure_vulkan(args, env)
     (client / "Temp" / "UnityLockfile").unlink(missing_ok=True)
     (client / "Logs").mkdir(exist_ok=True)
-    # Without it a compile error stops the start: the Safe Mode dialog in a window, an exit in batch mode.
-    args = [binary, "-projectPath", str(client), "-ignoreCompilerErrors"]
     log = client / "Logs" / "control-launch.log"
-    # A crash ends the process: no window of the bug reporter for nobody to close.
-    env = {**os.environ, "UNITY_DONOTSTARTBUGREPORTER": "1"}
     if headless:
         # Without -nographics: the Tilemap renderer crashes with it. The bridge refuses a batch editor unless it is allowed.
         spawn_detached(args + ["-batchmode", "-logFile", str(client / "Logs" / "Editor.log")], log, client, {**env, "UNITY_MCP_ALLOW_BATCH": "1"})

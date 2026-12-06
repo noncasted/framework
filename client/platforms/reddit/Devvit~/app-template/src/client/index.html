@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="My Game: one line about the game, shown by search engines and Lighthouse.">
+    <title>My Game</title>
+    <link rel="icon" href="data:,">
+    <link rel="stylesheet" href="game.css">
+  </head>
+  <body>
+    <main id="game">
+      <canvas id="game-canvas" tabindex="-1" aria-label="My Game"></canvas>
+      <!-- The poster (src/client/poster.ts of the kit): drawn at once, hidden on the first frame of the first screen of the
+           game. The ids are the contract of the kit, the look is the game's. -->
+      <div id="game-poster">
+        <h1>My Game</h1>
+        <div id="poster-progress" role="progressbar" aria-label="Loading" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div id="game-progress"></div></div>
+        <button id="poster-play" type="button" hidden>PLAY</button>
+      </div>
+      <div id="game-error" role="alert"></div>
+    </main>
+    <script type="module" src="script.ts"></script>
+  </body>
+</html>

@@ -60,7 +60,9 @@ Read `.claude/deploy-client.json` and run, in parallel, `DEPLOY ARGS(t) --list` 
 The checks of the game itself are hooks of the json, run by the script, not by you: `preflight` before the snapshot (with
 `--notest` too: what must hold for any upload, it may regenerate a derived file of the tree) and `beforeUpload` after the
 builds passed, before the first upload (it may wait, for a backend going out; not run with `--no-deploy`). A failed hook
-stops the run, nothing is uploaded. What the hooks of a game check is in `.claude/project-skills.md` § deploy-client.
+stops the run, nothing is uploaded. A hook gets `DEPLOY_TARGETS` (the targets of the run for `preflight`, those about
+to be uploaded for `beforeUpload`), so a check of one host can skip itself for a target that does not use it. What the
+hooks of a game check is in `.claude/project-skills.md` § deploy-client.
 
 ## Step 2 - Run
 

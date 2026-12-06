@@ -1,0 +1,38 @@
+{
+  "private": true,
+  "name": "@noncasted/devvit-kit",
+  "version": "0.0.0",
+  "license": "BSD-3-Clause",
+  "type": "module",
+  "description": "The generic part of a Devvit Web app of a Unity WebGL game: the page loader, the bridge of the jslibs of the platform reddit, the server core, /api/platform/*, the daily kit, the test fakes. TypeScript sources, bundled by the vite of the game.",
+  "exports": {
+    "./client": "./src/client/index.ts",
+    "./server": "./src/server/index.ts",
+    "./testing": "./src/server/testing/index.ts"
+  },
+  "scripts": {
+    "test": "vitest run --dir src",
+    "lint": "eslint 'src/**/*.ts' 'app-template/src/**/*.ts'",
+    "type-check": "tsc --build"
+  },
+  "engines": {
+    "node": ">=24.0.0"
+  },
+  "dependencies": {
+    "@devvit/analytics": "0.15.3",
+    "@devvit/start": "0.15.3",
+    "@devvit/web": "0.15.3",
+    "@hono/node-server": "2.1.6",
+    "hono": "4.13.17"
+  },
+  "devDependencies": {
+    "@eslint/js": "10.0.1",
+    "@types/node": "^24.13.3",
+    "eslint": "10.14.0",
+    "globals": "17.14.0",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.72.2",
+    "vite": "8.3.7",
+    "vitest": "5.1.0"
+  }
+}

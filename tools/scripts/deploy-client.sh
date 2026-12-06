@@ -31,9 +31,11 @@
 #     "deploy": "tools/scripts/deploy-webgl.sh",   // run in the game root with BUILD_DIR=<abs>; prints "Deployed ... <tag>";
 #                                                  // with --list its last line names the current release
 #     "preflight": "tools/scripts/x.sh",           // optional, run in the game root before the snapshot; exit 0 = go on,
-#                                                  // its last line is the detail of the summary
+#                                                  // its last line is the detail of the summary; DEPLOY_TARGETS: the
+#                                                  // targets of the run, separated by spaces
 #     "beforeUpload": "tools/scripts/y.sh",        // optional, run in the game root before the first upload (not with
-#                                                  // --no-deploy); exit 0 = upload, else nothing is uploaded
+#                                                  // --no-deploy); exit 0 = upload, else nothing is uploaded;
+#                                                  // DEPLOY_TARGETS: the targets about to be uploaded
 #     "exclude": ["builds", "client/Build"],       // paths (globs, from the root) left out of the snapshot
 #     "same": [["<file>", "<file>"]],              // files of the tree that must be byte-equal (cmp)
 #     "targets": [{                                // the order is the order of the uploads
@@ -180,7 +182,7 @@ start_memory_sampler
 preflight_script="$(config_value preflight)"
 if [[ "$preflight_script" != null ]]; then
     stage_start=$SECONDS
-    if ! run_hook preflight "$preflight_script"; then
+    if ! run_hook preflight "$preflight_script" "${TARGETS[@]}"; then
         print_summary
         exit 1
     fi
@@ -293,7 +295,7 @@ else
     before_upload_script="$(config_value beforeUpload)"
     if [[ "$before_upload_script" != null ]]; then
         stage_start=$SECONDS
-        if ! run_hook "before upload" "$before_upload_script"; then
+        if ! run_hook "before upload" "$before_upload_script" "${UPLOADS[@]}"; then
             print_summary
             exit 1
         fi

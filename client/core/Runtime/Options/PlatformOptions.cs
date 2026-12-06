@@ -20,10 +20,10 @@ namespace Internal
 
         private static Func<bool> _mobileCheck;
 
-        // A build gets Telegram, Steam, WebStress or CrazyGames from the define of its profile (web_telegram, steam_*, web_stress,
-        // crazygames), not from this shared asset: the builds would overwrite one field. The serialized Telegram, Steam or
-        // CrazyGames is for the editor only (a debug run of the platform: the debug API of Telegram, a running Steam client
-        // for Steam, the editor mode of the CrazyGames SDK).
+        // A build gets Telegram, Steam, WebStress, CrazyGames or Reddit from the define of its profile (web_telegram, steam_*,
+        // web_stress, crazygames, reddit), not from this shared asset: the builds would overwrite one field. The serialized
+        // Telegram, Steam, CrazyGames or Reddit is for the editor only (a debug run of the platform: the debug API of
+        // Telegram, a running Steam client for Steam, the editor mode of the CrazyGames SDK, the editor Devvit API).
         public PlatformType PlatformType
         {
             get
@@ -36,6 +36,8 @@ namespace Internal
                 return PlatformType.WebStress;
 #elif PLATFORM_CRAZYGAMES
                 return PlatformType.CrazyGames;
+#elif PLATFORM_REDDIT
+                return PlatformType.Reddit;
 #else
                 if (_platform == PlatformType.Telegram && IsEditor == false)
                     throw new InvalidOperationException(
@@ -52,6 +54,10 @@ namespace Internal
                 if (_platform == PlatformType.CrazyGames && IsEditor == false)
                     throw new InvalidOperationException(
                         "[Platform] PlatformType.CrazyGames without the PLATFORM_CRAZYGAMES define: build with the crazygames profile");
+
+                if (_platform == PlatformType.Reddit && IsEditor == false)
+                    throw new InvalidOperationException(
+                        "[Platform] PlatformType.Reddit without the PLATFORM_REDDIT define: build with the reddit profile");
 
                 return _platform;
 #endif

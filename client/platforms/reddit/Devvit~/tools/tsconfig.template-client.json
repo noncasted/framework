@@ -1,0 +1,11 @@
+{
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "outDir": "../dist/types/template-client",
+    "tsBuildInfoFile": "../dist/types/template-client/tsconfig.tsbuildinfo",
+    "customConditions": ["browser"], "types": ["vite/client"],
+    "rootDir": ".."
+  },
+  "include": ["../app-template/src/client/**/*.ts", "../src/client/**/*.ts"],
+  "exclude": ["../src/**/*.test.ts", "../src/server/testing/**"]
+}

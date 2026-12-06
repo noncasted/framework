@@ -65,7 +65,7 @@ the assets and its generated `GlobalPrefabs` / `GlobalAssets`), so the project's
   strongest first: `?fps=native|<n>` of the page, the choice of the settings (`IFrameRateSetting`, Auto / 30 / 60), Auto: the rate
   of the screen on a desktop, on a phone `AutoFrameRateRule` (work of a frame above 12 ms for 8 s -> 30, only while the frames come at
   about 60, at most 22 ms apart: below that the limit of the web skips every other frame; below 6 ms for 30 s -> 60),
-  remembered on the device (`FrameRate.AutoLow.2`). `AddFrameRateTelemetry`: the marks `fps.auto.<limit>`. The `*.Telemetry` assemblies
+  remembered on the device (`FrameRate.AutoLow.3`). `AddFrameRateTelemetry`: the marks `fps.auto.<limit>`. The `*.Telemetry` assemblies
   of both compile only with the `telemetry` package (`FRAMEWORK_TELEMETRY`, a version define; `client/project` sets it).
 - `lobbies` (`Internal.Lobbies`, namespace `Global.Lobbies`; `AddMatchmaking`, `AddLobbyNetworkService`):
   `IMatchmaking` (search, solo, lobby create / join / match join, tickets) over the meta socket the game registers

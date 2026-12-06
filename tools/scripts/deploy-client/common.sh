@@ -64,12 +64,13 @@ record() {
 
 # A hook script of the game (preflight, beforeUpload): "<stage>" "<script>", run in the root of the game, its output
 # in <stage>.log and on the console; its last line is the detail of the summary. Uses stage_start of the caller.
+# A hook of the game: run_hook <stage> <script> <target...>; the targets go to it as DEPLOY_TARGETS (separated by spaces).
 run_hook() {
-    local stage="$1" script="$2" log code=0 last
+    local stage="$1" script="$2" log code=0 last targets="${*:3}"
     log="$LOG_DIR/${stage// /-}.log"
     [[ -x "$ROOT/$script" ]] || fail_config "$CONFIG: $stage script $script is not an executable file"
     echo "$stage: $script (log: $log)"
-    (cd "$ROOT" && exec "$ROOT/$script") 2>&1 | tee "$log" | sed "s/^/  [$stage] /" || code=$?
+    (cd "$ROOT" && DEPLOY_TARGETS="$targets" exec "$ROOT/$script") 2>&1 | tee "$log" | sed "s/^/  [$stage] /" || code=$?
     last="$(grep -v '^[[:space:]]*$' "$log" | tail -1 || true)"
     if ((code != 0)); then
         record "$stage" FAIL $((SECONDS - stage_start)) "exit $code: $last; $log"
