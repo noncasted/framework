@@ -40,6 +40,7 @@ A game stands on a release, not on a random commit, and gets the list of what to
 | [0.20.1](0.20.1.md) | 2026-12-04 | Device Lab: the heat of a device, `thermal.py` check / watch / cooldown, `run-res.sh` waits for a cold device; `iosctl.py` refuses a port of another process; `merge-check` in a submodule | No |
 | [0.20.2](0.20.2.md) | 2026-12-04 | Device Lab: `cooldown` holds a settle time, a cold source under a device (a frozen board) makes it 20 min | No |
 | [0.20.3](0.20.3.md) | 2026-12-04 | Device Lab: `adbctl.py open` takes the page into fullscreen by a tap, the viewport of every run (iOS recorded); adb restarts under a batchmode Unity | No |
+| [0.21.0](0.21.0.md) | 2026-12-06 | Reddit Devvit Web, adaptive mobile render resolution, CrazyGames banners and login, per-user Vulkan driver for control | Yes, for consumers of the changed resolution API, custom CrazyGames SDKs, and Reddit integrations |
 
 ## Versions
 
