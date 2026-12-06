@@ -117,3 +117,16 @@ A copy has its own `.git`, so the project would know nothing of it. `control` ke
 `.claude/control.json`: `cluster.health` (required for the cluster), `cluster.project`, `cluster.profile`, `cluster.processes`, `editor.project` (`client`),
 `editor.install` (`/tools/unity/{version}/Editor/Unity` when not set), `editor.copies` (`/var/tmp/unity-copies`).
 To run without prompts `.claude/settings.json` of the project has `"permissions": {"allow": ["Bash(.claude/skills/control/control *)"]}`.
+
+## Vulkan graphics on this machine
+
+Set `vulkan_driver` in `$XDG_CONFIG_HOME/claude-control/editor.json` (default `~/.config/claude-control/editor.json`) to the
+absolute path of a Vulkan driver manifest. For Radeon with Mesa on Arch:
+
+```json
+{"vulkan_driver": "/usr/share/vulkan/icd.d/radeon_icd.json"}
+```
+
+New editor processes started by `control`, including batchmode and copies, launch with `-force-vulkan` and pass
+`VK_DRIVER_FILES` to their children. Restart an editor to apply the setting. The file is shared by all projects for the
+current user. Omit the file or the option to use the normal Unity startup.
