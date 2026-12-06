@@ -1,6 +1,6 @@
 ---
 name: visualize
-description: For visual tasks - before changing the project, produce N distinct variants of the visual (sprites, icons, UI, palettes, effects, scene looks), compose them into one labelled contact sheet PNG (and a GIF when animated) and let the user pick. Use when the user runs /visualize [N] [conditions / style], or asks for visual options, variants, mockups or a choice of look before implementation ("варианты визуала", "покажи варианты", "сделай N вариантов", "мокапы", "на выбор").
+description: For visual tasks - before changing the project, produce N distinct variants of the visual (sprites, icons, UI, palettes, effects, scene looks), compose a labelled contact sheet PNG (and a GIF when animated) and show the individual variants in Lightbox for the user to compare or pick. Use when the user runs /visualize [N] [conditions / style], or asks for visual options, variants, mockups or a choice of look before implementation ("варианты визуала", "покажи варианты", "сделай N вариантов", "мокапы", "на выбор").
 ---
 
 # Visualize Skill
@@ -106,16 +106,25 @@ Choice: <empty until the user answers>
 Then give one line per variant and a recommendation with the reason, and let the user choose (a mix is fine: "B with
 the frame of D"). Do not implement before the answer.
 
-- With Лайтбокс (`lightbox-pick` on the PATH): pass the variant sources, not the sheet, so each one zooms on its own, and run it in
-  the background (`run_in_background: true`); its JSON is the answer, `note` carries the mix; an empty `selected` with a `note` means none fits, the note says why
-  (make new variants from it):
+- Always open Lightbox when showing image variants for comparison or selection. Pass each source separately so it can
+  be zoomed on its own. Use `lightbox-pick` from `PATH` or the launcher at `tools/scripts/lightbox/lightbox-pick`
+  (`tools/framework/tools/scripts/lightbox/lightbox-pick` in a game checkout). If a comparison sheet is also shown in chat,
+  open Lightbox as well.
   ```
   lightbox-pick --title "<topic>: <short brief>" --from "/visualize <topic>: <tools that drew them>" \
       "A=<dir>/A_<slug>.png:<caption>" "B=<dir>/B_<slug>/:<caption>" ...
   ```
+  In Codex Desktop, use `exec_command` with a short `yield_time_ms` and poll the returned session with `write_stdin`
+  until the user answers. Lightbox needs access to the local Hyprland session. If the sandbox blocks `hyprctl` or the
+  Lightbox runtime socket, use `sandbox_permissions: "require_escalated"` for the picker if the environment supports it.
+  In Claude Code, use `run_in_background: true` and wait for the background command's result.
+
+  The command's JSON is the answer. `note` carries a mix of variants. An empty `selected` with a note means none fits,
+  so make new variants based on the note.
   A folder of frames plays at `--delay` ms; GIFs, videos and folders share one timeline with a slider (the longest
   sets its length, a shorter one holds its last frame). A cancelled pick (exit 3) is no answer: ask in text.
-- Without it: read the sheet PNG so it is in the conversation and ask in text.
+- If Lightbox cannot be launched after the available recovery steps, report the specific blocker, show the sheet in chat,
+  and ask in text.
 
 Under `/auto` the user is not there: take the recommended variant, record the choice and the alternatives in the
 decisions file (`auto` skill), and continue - the sheet stays for the user to overrule.
