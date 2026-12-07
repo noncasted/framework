@@ -42,6 +42,7 @@ A game stands on a release, not on a random commit, and gets the list of what to
 | [0.20.3](0.20.3.md) | 2026-12-04 | Device Lab: `adbctl.py open` takes the page into fullscreen by a tap, the viewport of every run (iOS recorded); adb restarts under a batchmode Unity | No |
 | [0.21.0](0.21.0.md) | 2026-12-06 | Reddit Devvit Web, adaptive mobile render resolution, CrazyGames banners and login, per-user Vulkan driver for control | Yes, for consumers of the changed resolution API, custom CrazyGames SDKs, and Reddit integrations |
 | [0.22.0](0.22.0.md) | 2026-12-06 | Centralized framework contracts and Lightbox for visual comparisons | Yes, update references to moved framework docs |
+| [0.22.1](0.22.1.md) | 2026-12-07 | The `control unity` launcher for scripted Unity runs | No |
 
 ## Versions
 
