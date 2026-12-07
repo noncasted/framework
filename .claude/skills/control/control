@@ -1,24 +1,30 @@
 #!/usr/bin/env python3
-# Control of the Unity editor, its copies and the backend cluster for agents. Prints JSON, exit code 1 on a failure.
+# Control of the Unity editor, its copies and the backend cluster for agents.
 #   control editor status|start|stop|restart|wait [--copy NAME] [--force] [--no-save] [--hung-after S] [--timeout S]
 #   control editor all
 #   control editor watch|crash [--copy NAME]
 #   control editor dialog [--copy NAME] | control editor answer --button N [--address A] [--copy NAME]
+#   control unity -- UNITY [ARGS...]
 #   control copy create|start|stop|sync|save|remove|drop NAME [--all] [--force] | control copy list|sweep|install
 #   control cluster status|start|stop|restart|rebuild|logs [--lines N] [--timeout S]
 import argparse
 import json
+import os
 import sys
 
 import cluster
 import copies
 import editor
 from common import ControlError, Project
+from editor_graphics import configure_vulkan
 
 
 def parse():
     parser = argparse.ArgumentParser(prog="control")
     groups = parser.add_subparsers(dest="group", required=True)
+
+    unity = groups.add_parser("unity", help="run a Unity command using the configured graphics driver")
+    unity.add_argument("command", nargs=argparse.REMAINDER, metavar="UNITY [ARGS...]")
 
     edit = groups.add_parser("editor")
     edit.add_argument("action", choices=["status", "start", "stop", "restart", "wait", "all", "dialog", "answer", "crash", "watch"])
@@ -52,6 +58,18 @@ def parse():
 
 def main():
     args = parse()
+    if args.group == "unity":
+        command = args.command
+        if command[:1] == ["--"]:
+            command = command[1:]
+        if not command:
+            raise ControlError("usage: control unity -- UNITY [ARGS...]")
+        env = os.environ.copy()
+        configure_vulkan(command, env)
+        try:
+            os.execvpe(command[0], command, env)
+        except OSError as error:
+            raise ControlError(f"could not launch {command[0]}: {error}") from error
     if args.group == "copy" and args.action in ("sweep", "install"):
         return copies.run_without_project(args)
     project = Project.detect()
@@ -66,7 +84,8 @@ if __name__ == "__main__":
     try:
         result = main()
     except ControlError as error:
-        print(json.dumps({"error": str(error)}, indent=2, ensure_ascii=False))
+        stream = sys.stderr if sys.argv[1:2] == ["unity"] else sys.stdout
+        print(json.dumps({"error": str(error)}, indent=2, ensure_ascii=False), file=stream)
         sys.exit(1)
     print(json.dumps(result, indent=2, ensure_ascii=False))
     sys.exit(1 if isinstance(result, dict) and result.get("error") else 0)

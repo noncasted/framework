@@ -6,7 +6,7 @@ description: Start, stop, restart or rebuild the backend cluster and the Unity e
 # Control
 
 The editor and the cluster are tools of the agent. Start, restart and rebuild them yourself; do not ask the user and do not tell
-them to do it. Run from the root of the project (or of a copy). Every command prints JSON; exit code 1 with `error` on a failure.
+them to do it. Run from the root of the project (or of a copy). Editor, copy, and cluster commands print JSON and exit with code 1 on a failure.
 
 ```
 C=.claude/skills/control/control
@@ -130,3 +130,6 @@ absolute path of a Vulkan driver manifest. For Radeon with Mesa on Arch:
 New editor processes started by `control`, including batchmode and copies, launch with `-force-vulkan` and pass
 `VK_DRIVER_FILES` to their children. Restart an editor to apply the setting. The file is shared by all projects for the
 current user. Omit the file or the option to use the normal Unity startup.
+
+Scripts that manage their own Unity process can use `control unity -- /path/to/Unity -batchmode ...`. It applies the same
+graphics settings and replaces itself with Unity, preserving Unity's output and exit status. It can run outside the project root.
