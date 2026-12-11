@@ -4,9 +4,8 @@ using Internal;
 
 namespace Global.Publisher.CrazyGames
 {
-    // "Log in with CrazyGames" for a guest of the portal (the account rules of CrazyGames: guests always play, the login
-    // is offered, never required, no logout in the game). After a login the auth listeners of the SDK are called: the
-    // game reloads its page there and starts as the account.
+    // "Log in with CrazyGames" for a guest of the portal. After login the SDK calls the auth listeners, letting the game
+    // handle the account change.
     public class CrazyGamesLogin : IPlatformLogin
     {
         public CrazyGamesLogin(ICrazyGamesSdk sdk)

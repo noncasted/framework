@@ -34,6 +34,7 @@ namespace Global.Publisher.CrazyGames.Tests
         private Action _started;
         private Action<SdkError> _error;
         private Action _finished;
+        private UniTaskCompletionSource<PortalUser> _profile;
 
         public AdblockStatus AdblockStatus { get; private set; } = AdblockStatus.Missing;
         public IReadOnlyDictionary<string, string> Data => _data;
@@ -42,7 +43,9 @@ namespace Global.Publisher.CrazyGames.Tests
         public int Requests { get; private set; }
         public Dictionary<string, string> InviteParams { get; private set; }
         public bool IsInstantMultiplayer { get; private set; }
+        public bool IsOfflineMode { get; private set; }
         public string Username { get; private set; }
+        public int ProfileRequests { get; private set; }
         public IReadOnlyList<UpdateRoomInput> RoomUpdates => _roomUpdates;
         public IReadOnlyList<Action<Dictionary<string, string>>> JoinRoomListeners => _joinRoomListeners;
         public IReadOnlyList<Dictionary<string, string>> InviteLinks => _inviteLinks;
@@ -123,7 +126,22 @@ namespace Global.Publisher.CrazyGames.Tests
 
         public void CopyToClipboard(string text) => _clipboard.Add(text);
 
+        public UniTask<PortalUser> GetUser()
+        {
+            ProfileRequests++;
+
+            if (_profile != null)
+                return _profile.Task;
+
+            var user = Username == null ? null : new PortalUser { username = Username };
+            return UniTask.FromResult(user);
+        }
+
         public UniTask<string> GetUsername() => UniTask.FromResult(Username);
+
+        public void DeferProfile() => _profile = new UniTaskCompletionSource<PortalUser>();
+
+        public void AnswerProfile(PortalUser user) => _profile.TrySetResult(user);
 
         // The token and the prompt wait for the test: AnswerToken / FailToken, AnswerAuthPrompt / FailAuthPrompt.
         public void GetUserToken(Action<SdkError, string> callback) => _tokenRequests.Add(callback);
@@ -145,6 +163,8 @@ namespace Global.Publisher.CrazyGames.Tests
         public void StartByInvite(Dictionary<string, string> inviteParams) => InviteParams = inviteParams;
 
         public void StartInstantMultiplayer() => IsInstantMultiplayer = true;
+
+        public void SetOfflineMode(bool isOffline) => IsOfflineMode = isOffline;
 
         public void LogIn(string username) => Username = username;
 

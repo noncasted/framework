@@ -49,6 +49,7 @@ namespace Global.Publisher.CrazyGames
 
         // The page was started by Instant Multiplayer: a new private room at once.
         bool IsInstantMultiplayer { get; }
+        bool IsOfflineMode { get; }
 
         string InviteLink(Dictionary<string, string> parameters);
 
@@ -61,6 +62,9 @@ namespace Global.Publisher.CrazyGames
         void RemoveJoinRoomListener(Action<Dictionary<string, string>> listener);
 
         void CopyToClipboard(string text);
+
+        // The current portal profile, null when nobody is logged in.
+        UniTask<PortalUser> GetUser();
 
         // The name of the logged in user, null when nobody is logged in.
         UniTask<string> GetUsername();
@@ -127,6 +131,7 @@ namespace Global.Publisher.CrazyGames
 
         public Dictionary<string, string> InviteParams => CrazySDK.Game.InviteParams;
         public bool IsInstantMultiplayer => CrazySDK.Game.IsInstantMultiplayer;
+        public bool IsOfflineMode => CrazySDK.Game.IsOfflineMode;
 
         public string InviteLink(Dictionary<string, string> parameters) => CrazySDK.Game.InviteLink(parameters);
 
@@ -145,11 +150,17 @@ namespace Global.Publisher.CrazyGames
 
         public void CopyToClipboard(string text) => CrazySDK.Game.CopyToClipboard(text);
 
-        public UniTask<string> GetUsername()
+        public UniTask<PortalUser> GetUser()
         {
-            var completion = new UniTaskCompletionSource<string>();
-            CrazySDK.User.GetUser(user => completion.TrySetResult(user?.username));
+            var completion = new UniTaskCompletionSource<PortalUser>();
+            CrazySDK.User.GetUser(user => completion.TrySetResult(user));
             return completion.Task;
+        }
+
+        public async UniTask<string> GetUsername()
+        {
+            var user = await GetUser();
+            return user?.username;
         }
 
         public bool IsUserAccountAvailable => CrazySDK.User.IsUserAccountAvailable;
