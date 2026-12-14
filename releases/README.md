@@ -46,6 +46,7 @@ A game stands on a release, not on a random commit, and gets the list of what to
 | [0.23.0](0.23.0.md) | 2026-12-11 | Shared CrazyGames platform adapters, optional publish policies, WebGL Brotli and browser test fixture | Yes, for games adopting shared adapters or implementing the SDK facade |
 | [0.24.0](0.24.0.md) | 2026-12-14 | MemoryPack 1.22.0, .NET 10 / C# 14 (`common`, `shared`, file-scoped namespaces, extension blocks), Unity `7000.0.0b1`, Roslyn 5.0.0 `ContainerGenerator` & `FWR007`–`FWR009`, `required`/`init` protocol messages | Yes: Unity `7000.0.0b1`, `MemoryPack` `1.22.0`, `required`/`init` protocol message construction |
 | [0.24.1](0.24.1.md) | 2026-12-14 | Lightbox 3D model previews (`visualize`), Unity `7000.0.0b1` WebGL baseline measurements, Unity 7 `.NET 10` docs and `-enable-alc-leak-detection` in `test-all.sh` | No |
+| [0.25.0](0.25.0.md) | 2026-12-15 | Lower allocation costs for generated containers and entities, combined Rider solution, Devvit lockfile fix | Only hand-written factories that mutate or rebuild the active builder |
 
 ## Versions
 
