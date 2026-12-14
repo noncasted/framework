@@ -44,6 +44,7 @@ A game stands on a release, not on a random commit, and gets the list of what to
 | [0.22.0](0.22.0.md) | 2026-12-06 | Centralized framework contracts and Lightbox for visual comparisons | Yes, update references to moved framework docs |
 | [0.22.1](0.22.1.md) | 2026-12-07 | The `control unity` launcher for scripted Unity runs | No |
 | [0.23.0](0.23.0.md) | 2026-12-11 | Shared CrazyGames platform adapters, optional publish policies, WebGL Brotli and browser test fixture | Yes, for games adopting shared adapters or implementing the SDK facade |
+| [0.24.0](0.24.0.md) | 2026-12-14 | MemoryPack 1.22.0, .NET 10 / C# 14 (`common`, `shared`, file-scoped namespaces, extension blocks), Unity `7000.0.0b1`, Roslyn 5.0.0 `ContainerGenerator` & `FWR007`–`FWR009`, `required`/`init` protocol messages | Yes: Unity `7000.0.0b1`, `MemoryPack` `1.22.0`, `required`/`init` protocol message construction |
 
 ## Versions
 
