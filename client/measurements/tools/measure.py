@@ -95,7 +95,12 @@ class MeasurementError(Exception):
 def applies(override, version):
     if 'unity' in override:
         return version.startswith(override['unity'])
-    return version_key(version) >= version_key(override['from'])
+    key = version_key(version)
+    if key < version_key(override['from']):
+        return False
+    if 'before' in override and key >= version_key(override['before']):
+        return False
+    return True
 
 
 def version_key(version):

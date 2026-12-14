@@ -30,5 +30,6 @@ The script puts the DLL into `Runtime/MemoryPack.Core.dll` of this package, the 
 ## Contents of the package
 
 - `Runtime/MemoryPack.Core.dll` - the trimmed build (the result of `Source~/build.sh`).
+- `Runtime/MemoryPack.UnityPackage.asmdef` - empty marker asmdef (`autoReferenced: false`, `noEngineReferences: true`, no `.cs` files) so Unity 7000.0.0b1+ `ProjectAndPackagesEnumerator` scans this external `file:` package and discovers `Analyzers/MemoryPack.Generator.dll` as a global Roslyn analyzer without emitting an extra assembly.
 - `Analyzers/MemoryPack.Generator.dll` - the generator from NuGet 1.22.0, unchanged.
 - `Source~/` - the sources of the trimmed build. The history of the fork in git: the commit "Upstream MemoryPack.Core 1.22.0 source" is the original, the next one the removals.

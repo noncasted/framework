@@ -20,9 +20,9 @@
   </ItemGroup>
   <ItemGroup>
     <PackageVersion Include="Newtonsoft.Json" Version="13.0.4" />
-    <PackageVersion Include="MemoryPack" Version="1.21.4" />
-    <PackageVersion Include="MemoryPack.Core" Version="1.21.4" />
-    <PackageVersion Include="MemoryPack.UnityShims" Version="1.21.4" />
+    <PackageVersion Include="MemoryPack" Version="1.22.0" />
+    <PackageVersion Include="MemoryPack.Core" Version="1.22.0" />
+    <PackageVersion Include="MemoryPack.UnityShims" Version="1.22.0" />
   </ItemGroup>
   <ItemGroup>
     <PackageVersion Include="Microsoft.Orleans.Runtime" Version="10.4.2" />

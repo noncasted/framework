@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
-    <!-- The same sources are compiled by Unity through Framework.Shared.asmdef (C# 9, no implicit usings). -->
+    <!-- The same sources are compiled by Unity through Framework.Shared.asmdef (C# 14 / net10.0, no implicit usings, nullable off). -->
     <PropertyGroup>
         <AssemblyName>Framework.Shared</AssemblyName>
         <RootNamespace>Shared</RootNamespace>
