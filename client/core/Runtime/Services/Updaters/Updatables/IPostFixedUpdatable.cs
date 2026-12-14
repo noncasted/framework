@@ -1,7 +1,6 @@
-﻿namespace Internal
+﻿namespace Internal;
+
+public interface IPostFixedUpdatable
 {
-    public interface IPostFixedUpdatable
-    {
-        void OnPostFixedUpdate(float delta);
-    }
+    void OnPostFixedUpdate(float delta);
 }

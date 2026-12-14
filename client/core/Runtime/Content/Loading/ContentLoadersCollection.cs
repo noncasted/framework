@@ -2,67 +2,66 @@ using System;
 using System.Collections.Generic;
 using Cysharp.Threading.Tasks;
 
-namespace Internal
+namespace Internal;
+
+// The loaders of the root scope by the name of their bundle. Public: the container of the root scope of a game,
+// generated in its own assembly, names the registered type.
+public sealed class ContentLoadersCollection : IContentLoadersCollection
 {
-    // The loaders of the root scope by the name of their bundle. Public: the container of the root scope of a game,
-    // generated in its own assembly, names the registered type.
-    public sealed class ContentLoadersCollection : IContentLoadersCollection
+    private readonly Dictionary<string, UniTaskCompletionSource<IContentLoader>> _loaders = new(StringComparer.OrdinalIgnoreCase);
+
+    // The registrations of ContentRegistration.OnFirstWait not started yet: the first Wait of the name starts one.
+    private readonly Dictionary<string, Action> _deferred = new(StringComparer.OrdinalIgnoreCase);
+
+    public IContentLoader Get(string name)
     {
-        private readonly Dictionary<string, UniTaskCompletionSource<IContentLoader>> _loaders = new(StringComparer.OrdinalIgnoreCase);
+        var task = Find(name).Task;
 
-        // The registrations of ContentRegistration.OnFirstWait not started yet: the first Wait of the name starts one.
-        private readonly Dictionary<string, Action> _deferred = new(StringComparer.OrdinalIgnoreCase);
+        if (task.Status != UniTaskStatus.Succeeded)
+            throw new InvalidOperationException($"[Content] The content bundle {name} is {task.Status}: Wait for its registration");
 
-        public IContentLoader Get(string name)
-        {
-            var task = Find(name).Task;
+        return task.GetAwaiter().GetResult();
+    }
 
-            if (task.Status != UniTaskStatus.Succeeded)
-                throw new InvalidOperationException($"[Content] The content bundle {name} is {task.Status}: Wait for its registration");
+    public UniTask<IContentLoader> Wait(IReadOnlyLifetime lifetime, string name)
+    {
+        var source = Find(name);
 
-            return task.GetAwaiter().GetResult();
-        }
+        if (_deferred.Remove(name, out var start))
+            start();
 
-        public UniTask<IContentLoader> Wait(IReadOnlyLifetime lifetime, string name)
-        {
-            var source = Find(name);
+        return source.Task.AttachExternalCancellation(lifetime.Token);
+    }
 
-            if (_deferred.Remove(name, out var start))
-                start();
+    internal void Add(string name, IContentLoader loader)
+    {
+        Begin(name).TrySetResult(loader);
+    }
 
-            return source.Task.AttachExternalCancellation(lifetime.Token);
-        }
+    // A bundle whose registration has started: the source gets its loader or its failure.
+    internal UniTaskCompletionSource<IContentLoader> Begin(string name)
+    {
+        if (_loaders.ContainsKey(name))
+            throw new InvalidOperationException($"[Content] The content bundle {name} is registered twice");
 
-        internal void Add(string name, IContentLoader loader)
-        {
-            Begin(name).TrySetResult(loader);
-        }
+        var source = new UniTaskCompletionSource<IContentLoader>();
+        _loaders.Add(name, source);
+        return source;
+    }
 
-        // A bundle whose registration has started: the source gets its loader or its failure.
-        internal UniTaskCompletionSource<IContentLoader> Begin(string name)
-        {
-            if (_loaders.ContainsKey(name))
-                throw new InvalidOperationException($"[Content] The content bundle {name} is registered twice");
+    // A bundle whose registration starts at the first Wait of its name.
+    internal void Defer(string name, Action<UniTaskCompletionSource<IContentLoader>> start)
+    {
+        var source = Begin(name);
+        _deferred.Add(name, () => start(source));
+    }
 
-            var source = new UniTaskCompletionSource<IContentLoader>();
-            _loaders.Add(name, source);
+    private UniTaskCompletionSource<IContentLoader> Find(string name)
+    {
+        if (_loaders.TryGetValue(name, out var source))
             return source;
-        }
 
-        // A bundle whose registration starts at the first Wait of its name.
-        internal void Defer(string name, Action<UniTaskCompletionSource<IContentLoader>> start)
-        {
-            var source = Begin(name);
-            _deferred.Add(name, () => start(source));
-        }
-
-        private UniTaskCompletionSource<IContentLoader> Find(string name)
-        {
-            if (_loaders.TryGetValue(name, out var source))
-                return source;
-
-            throw new InvalidOperationException(
-                $"[Content] No content bundle {name} in the root scope: it has {string.Join(", ", _loaders.Keys)} (AddContentBundle registers one)");
-        }
+        throw new InvalidOperationException(
+            $"[Content] No content bundle {name} in the root scope: it has {string.Join(", ", _loaders.Keys)} (AddContentBundle registers one)");
     }
 }

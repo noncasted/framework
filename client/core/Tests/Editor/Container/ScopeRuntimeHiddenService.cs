@@ -1,6 +1,5 @@
-namespace Internal.Tests
+namespace Internal.Tests;
+
+public sealed class ScopeRuntimeHiddenService
 {
-    public sealed class ScopeRuntimeHiddenService
-    {
-    }
 }

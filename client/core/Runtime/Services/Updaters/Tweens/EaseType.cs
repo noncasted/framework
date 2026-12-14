@@ -1,12 +1,11 @@
-namespace Internal
+namespace Internal;
+
+public enum EaseType
 {
-    public enum EaseType
-    {
-        Linear,
-        OutQuad,
-        InOutSine,
-        OutCirc,
-        OutBack,
-        InBounce
-    }
+    Linear,
+    OutQuad,
+    InOutSine,
+    OutCirc,
+    OutBack,
+    InBounce
 }

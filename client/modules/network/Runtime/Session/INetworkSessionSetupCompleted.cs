@@ -1,9 +1,8 @@
 ﻿using Cysharp.Threading.Tasks;
 
-namespace Internal
+namespace Internal;
+
+public interface INetworkSessionSetupCompleted : INetworkSessionCallbackEntry
 {
-    public interface INetworkSessionSetupCompleted : INetworkSessionCallbackEntry
-    {
-        UniTask OnSessionSetupCompleted(IReadOnlyLifetime lifetime);
-    }
+    UniTask OnSessionSetupCompleted(IReadOnlyLifetime lifetime);
 }

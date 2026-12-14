@@ -72,7 +72,7 @@ public class ConnectionReaderTests : LifetimeTest
     {
         var socket = new ScriptedSocket();
         socket.Enqueue(Pack(new OneWayMessageFromClient { Context = new SharedSessionLatency.Ping { Id = 1 } }), true);
-        socket.Enqueue(Pack(new RequestMessageFromClient { RequestId = 7, Context = new SharedSessionLatency.Ping() }), true);
+        socket.Enqueue(Pack(new RequestMessageFromClient { RequestId = 7, Context = new SharedSessionLatency.Ping { Id = 0 } }), true);
         socket.EnqueueClose();
 
         var reader = new ConnectionReader(socket, NullLogger.Instance);

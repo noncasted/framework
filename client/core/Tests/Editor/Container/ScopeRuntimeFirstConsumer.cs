@@ -1,12 +1,11 @@
-namespace Internal.Tests
-{
-    public sealed class ScopeRuntimeFirstConsumer
-    {
-        public ScopeRuntimeFirstConsumer(ScopeRuntimeConfig config)
-        {
-            Config = config;
-        }
+namespace Internal.Tests;
 
-        public ScopeRuntimeConfig Config { get; }
+public sealed class ScopeRuntimeFirstConsumer
+{
+    public ScopeRuntimeFirstConsumer(ScopeRuntimeConfig config)
+    {
+        Config = config;
     }
+
+    public ScopeRuntimeConfig Config { get; }
 }

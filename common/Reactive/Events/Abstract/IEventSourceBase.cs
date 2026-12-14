@@ -1,9 +1,8 @@
 ﻿using System;
 
-namespace Internal
+namespace Internal;
+
+public interface IEventSourceBase<T> : IDisposable
 {
-    public interface IEventSourceBase<T> : IDisposable
-    {
-        void Advise(IReadOnlyLifetime lifetime, T handler);
-    }
+    void Advise(IReadOnlyLifetime lifetime, T handler);
 }

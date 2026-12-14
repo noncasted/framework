@@ -83,15 +83,16 @@ public class SessionTickets : ISessionTicketIssuer, ISessionTicketVerifier
         if (string.IsNullOrEmpty(text) == true)
             return false;
 
-        var parts = text.Split('.');
+        var span = text.AsSpan();
+        Span<Range> ranges = stackalloc Range[4];
 
-        if (parts.Length != 3 || parts[0] != Version)
+        if (span.Split(ranges, '.') != 3 || span[ranges[0]].SequenceEqual(Version) == false)
             return false;
 
         Span<byte> payload = stackalloc byte[PayloadSize];
         Span<byte> mac = stackalloc byte[MacSize];
 
-        if (TryDecode(parts[1], payload) == false || TryDecode(parts[2], mac) == false)
+        if (TryDecode(span[ranges[1]], payload) == false || TryDecode(span[ranges[2]], mac) == false)
             return false;
 
         Span<byte> expected = stackalloc byte[MacSize];
@@ -111,8 +112,11 @@ public class SessionTickets : ISessionTicketIssuer, ISessionTicketVerifier
         return true;
     }
 
-    private static bool TryDecode(string text, Span<byte> destination)
+    private static bool TryDecode(ReadOnlySpan<char> text, Span<byte> destination)
     {
+        if (text.Length != Base64Url.GetEncodedLength(destination.Length))
+            return false;
+
         if (Base64Url.IsValid(text, out var length) == false || length != destination.Length)
             return false;
 

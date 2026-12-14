@@ -2,131 +2,130 @@ using System;
 using System.Collections.Generic;
 using UnityEngine.UIElements;
 
-namespace Internal
+namespace Internal;
+
+// The allocations of the selected container; choosing a listener selects its registration.
+internal sealed class ContainerAllocationsSection
 {
-    // The allocations of the selected container; choosing a listener selects its registration.
-    internal sealed class ContainerAllocationsSection
+    public ContainerAllocationsSection(ContainerDebuggerSelection selection, Action<Type> onListenerSelected)
     {
-        public ContainerAllocationsSection(ContainerDebuggerSelection selection, Action<Type> onListenerSelected)
+        _selection = selection;
+        _onListenerSelected = onListenerSelected;
+    }
+
+    private readonly ContainerDebuggerSelection _selection;
+    private readonly Action<Type> _onListenerSelected;
+    private readonly List<AllocationRecord> _items = new();
+    private readonly Dictionary<Type, long> _phaseBytesByType = new();
+
+    private MultiColumnListView _view;
+    private Label _hint;
+
+    public VisualElement Build()
+    {
+        var section = ContainerDebuggerElements.Section(
+            "allocations-section",
+            "Allocations",
+            "Managed bytes allocated on the main thread, editor only.\n" +
+            "Build: generated constructor, every eager service included.\n" +
+            "Phases: EventLoop callbacks per listener; async ones only up to the first await.\n" +
+            "Numbers are inclusive: a callback that builds child scopes carries their bytes too.");
+
+        _hint = new Label();
+        _hint.AddToClassList("hint");
+        section.Add(_hint);
+
+        var columns = new Columns();
+        columns.Add(MakeColumn("phase", "Phase", 150, false, ContainerDebuggerFormat.Phase));
+        columns.Add(MakeColumn("listener", "Listener", 200, true, ContainerDebuggerFormat.Listener));
+        columns.Add(MakeColumn("calls", "Calls", 50, false, record => record.Calls.ToString()));
+        columns.Add(MakeColumn("bytes", "Bytes", 80, false, record => ContainerDebuggerFormat.Bytes(record.Bytes)));
+
+        _view = ContainerDebuggerElements.Table(columns, _items, SelectionType.Single);
+        _view.selectedIndicesChanged += OnSelected;
+        section.Add(_view);
+
+        return section;
+    }
+
+    public void Clear()
+    {
+        _items.Clear();
+        _phaseBytesByType.Clear();
+        _view.Rebuild();
+    }
+
+    public void Rebuild(IContainerDiagnostics container)
+    {
+        _items.Clear();
+        _phaseBytesByType.Clear();
+
+        long buildBytes = 0;
+        long phaseBytes = 0;
+
+        foreach (var record in ContainerGraphRead.List(() => container.Allocations))
         {
-            _selection = selection;
-            _onListenerSelected = onListenerSelected;
-        }
+            _items.Add(record);
 
-        private readonly ContainerDebuggerSelection _selection;
-        private readonly Action<Type> _onListenerSelected;
-        private readonly List<AllocationRecord> _items = new();
-        private readonly Dictionary<Type, long> _phaseBytesByType = new();
-
-        private MultiColumnListView _view;
-        private Label _hint;
-
-        public VisualElement Build()
-        {
-            var section = ContainerDebuggerElements.Section(
-                "allocations-section",
-                "Allocations",
-                "Managed bytes allocated on the main thread, editor only.\n" +
-                "Build: generated constructor, every eager service included.\n" +
-                "Phases: EventLoop callbacks per listener; async ones only up to the first await.\n" +
-                "Numbers are inclusive: a callback that builds child scopes carries their bytes too.");
-
-            _hint = new Label();
-            _hint.AddToClassList("hint");
-            section.Add(_hint);
-
-            var columns = new Columns();
-            columns.Add(MakeColumn("phase", "Phase", 150, false, ContainerDebuggerFormat.Phase));
-            columns.Add(MakeColumn("listener", "Listener", 200, true, ContainerDebuggerFormat.Listener));
-            columns.Add(MakeColumn("calls", "Calls", 50, false, record => record.Calls.ToString()));
-            columns.Add(MakeColumn("bytes", "Bytes", 80, false, record => ContainerDebuggerFormat.Bytes(record.Bytes)));
-
-            _view = ContainerDebuggerElements.Table(columns, _items, SelectionType.Single);
-            _view.selectedIndicesChanged += OnSelected;
-            section.Add(_view);
-
-            return section;
-        }
-
-        public void Clear()
-        {
-            _items.Clear();
-            _phaseBytesByType.Clear();
-            _view.Rebuild();
-        }
-
-        public void Rebuild(IContainerDiagnostics container)
-        {
-            _items.Clear();
-            _phaseBytesByType.Clear();
-
-            long buildBytes = 0;
-            long phaseBytes = 0;
-
-            foreach (var record in ContainerGraphRead.List(() => container.Allocations))
+            if (record.Phase == null)
             {
-                _items.Add(record);
-
-                if (record.Phase == null)
-                {
-                    buildBytes += record.Bytes;
-                    continue;
-                }
-
-                phaseBytes += record.Bytes;
-
-                if (record.Listener == null)
-                    continue;
-
-                _phaseBytesByType.TryGetValue(record.Listener, out var bytes);
-                _phaseBytesByType[record.Listener] = bytes + record.Bytes;
+                buildBytes += record.Bytes;
+                continue;
             }
 
-            _items.Sort((a, b) => b.Bytes.CompareTo(a.Bytes));
-            _view.Rebuild();
+            phaseBytes += record.Bytes;
 
-            var containers = 0;
-            var subtreeBytes = ContainerDebuggerFormat.SubtreeBytes(container, ref containers, 0);
+            if (record.Listener == null)
+                continue;
 
-            _hint.text =
-                $"Build {ContainerDebuggerFormat.Bytes(buildBytes)} · Phases {ContainerDebuggerFormat.Bytes(phaseBytes)} · " +
-                $"With children {ContainerDebuggerFormat.Bytes(subtreeBytes)} ({containers} container(s))";
+            _phaseBytesByType.TryGetValue(record.Listener, out var bytes);
+            _phaseBytesByType[record.Listener] = bytes + record.Bytes;
         }
 
-        public string FormatPhaseBytes(Type implementation)
-        {
-            return implementation != null && _phaseBytesByType.TryGetValue(implementation, out var bytes)
-                ? ContainerDebuggerFormat.Bytes(bytes)
-                : "—";
-        }
+        _items.Sort((a, b) => b.Bytes.CompareTo(a.Bytes));
+        _view.Rebuild();
 
-        private Column MakeColumn(string name, string title, float width, bool stretchable, Func<AllocationRecord, string> read)
-        {
-            return ContainerDebuggerElements.Column(name, title, width, 40, stretchable, _items, read, FormatTooltip);
-        }
+        var containers = 0;
+        var subtreeBytes = ContainerDebuggerFormat.SubtreeBytes(container, ref containers, 0);
 
-        private void OnSelected(IEnumerable<int> indices)
-        {
-            if (_selection.IsRefreshing)
-                return;
+        _hint.text =
+            $"Build {ContainerDebuggerFormat.Bytes(buildBytes)} · Phases {ContainerDebuggerFormat.Bytes(phaseBytes)} · " +
+            $"With children {ContainerDebuggerFormat.Bytes(subtreeBytes)} ({containers} container(s))";
+    }
 
-            var index = ContainerDebuggerElements.FirstIndex(indices);
+    public string FormatPhaseBytes(Type implementation)
+    {
+        return implementation != null && _phaseBytesByType.TryGetValue(implementation, out var bytes)
+            ? ContainerDebuggerFormat.Bytes(bytes)
+            : "—";
+    }
 
-            if (index < 0 || index >= _items.Count)
-                return;
+    private Column MakeColumn(string name, string title, float width, bool stretchable, Func<AllocationRecord, string> read)
+    {
+        return ContainerDebuggerElements.Column(name, title, width, 40, stretchable, _items, read, FormatTooltip);
+    }
 
-            var listener = _items[index].Listener;
+    private void OnSelected(IEnumerable<int> indices)
+    {
+        if (_selection.IsRefreshing)
+            return;
 
-            if (listener == null)
-                return;
+        var index = ContainerDebuggerElements.FirstIndex(indices);
 
-            _onListenerSelected(listener);
-        }
+        if (index < 0 || index >= _items.Count)
+            return;
 
-        private static string FormatTooltip(AllocationRecord record)
-        {
-            return $"{ContainerDebuggerFormat.Phase(record)} · {ContainerDebuggerFormat.Listener(record)}\n" +
-                   $"{record.Bytes} B in {record.Calls} call(s)";
-        }
+        var listener = _items[index].Listener;
+
+        if (listener == null)
+            return;
+
+        _onListenerSelected(listener);
+    }
+
+    private static string FormatTooltip(AllocationRecord record)
+    {
+        return $"{ContainerDebuggerFormat.Phase(record)} · {ContainerDebuggerFormat.Listener(record)}\n" +
+               $"{record.Bytes} B in {record.Calls} call(s)";
     }
 }

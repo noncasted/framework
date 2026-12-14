@@ -1,19 +1,18 @@
-namespace Global.MatchMetrics
+namespace Global.MatchMetrics;
+
+public class MatchCounter : IMatchCounter
 {
-    public class MatchCounter : IMatchCounter
+    public MatchCounter(MatchMetricsStream stream, int slot)
     {
-        public MatchCounter(MatchMetricsStream stream, int slot)
-        {
-            _stream = stream;
-            _slot = slot;
-        }
+        _stream = stream;
+        _slot = slot;
+    }
 
-        private readonly MatchMetricsStream _stream;
-        private readonly int _slot;
+    private readonly MatchMetricsStream _stream;
+    private readonly int _slot;
 
-        public void Add(float value)
-        {
-            _stream.Add(_slot, value);
-        }
+    public void Add(float value)
+    {
+        _stream.Add(_slot, value);
     }
 }

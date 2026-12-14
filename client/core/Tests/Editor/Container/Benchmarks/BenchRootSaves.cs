@@ -1,12 +1,11 @@
-namespace Internal.Tests
-{
-    internal sealed class BenchRootSaves : IBenchDispose
-    {
-        public readonly BenchRootConfig Config;
+namespace Internal.Tests;
 
-        public BenchRootSaves(BenchRootConfig config)
-        {
-            Config = config;
-        }
+internal sealed class BenchRootSaves : IBenchDispose
+{
+    public readonly BenchRootConfig Config;
+
+    public BenchRootSaves(BenchRootConfig config)
+    {
+        Config = config;
     }
 }

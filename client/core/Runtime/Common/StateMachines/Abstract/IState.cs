@@ -1,13 +1,12 @@
 ﻿using Cysharp.Threading.Tasks;
 
-namespace Internal
-{
-    public interface IState
-    {
-        IStateDefinition Definition { get; }
-        int Priority { get; }
+namespace Internal;
 
-        bool IsAvailable();
-        UniTask Enter();
-    }
+public interface IState
+{
+    IStateDefinition Definition { get; }
+    int Priority { get; }
+
+    bool IsAvailable();
+    UniTask Enter();
 }

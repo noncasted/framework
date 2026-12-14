@@ -1,9 +1,8 @@
-namespace Internal
+namespace Internal;
+
+public enum ServiceLifetime
 {
-    public enum ServiceLifetime
-    {
-        Transient,
-        Scoped,
-        Singleton
-    }
+    Transient,
+    Scoped,
+    Singleton
 }

@@ -2,81 +2,80 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 
-namespace Internal
+namespace Internal;
+
+// The folders a sprite catalogue reads: FrameworkSettings.ArtFolder and the Assets folder of every game module
+// (ModuleRoots). A root that lies inside another one is left out: the first root already names its sources.
+internal static class SpriteArtRoots
 {
-    // The folders a sprite catalogue reads: FrameworkSettings.ArtFolder and the Assets folder of every game module
-    // (ModuleRoots). A root that lies inside another one is left out: the first root already names its sources.
-    internal static class SpriteArtRoots
+    internal static IReadOnlyList<SpriteArtRoot> All
     {
-        internal static IReadOnlyList<SpriteArtRoot> All
+        get
         {
-            get
+            var roots = new List<SpriteArtRoot>();
+            Add(roots, FrameworkSettings.ArtFolder, string.Empty, true);
+
+            foreach (var moduleRoot in FrameworkSettings.ModuleRoots)
             {
-                var roots = new List<SpriteArtRoot>();
-                Add(roots, FrameworkSettings.ArtFolder, string.Empty, true);
-
-                foreach (var moduleRoot in FrameworkSettings.ModuleRoots)
-                {
-                    var name = Path.GetFileName(moduleRoot.TrimEnd('/'));
-                    Add(roots, moduleRoot.TrimEnd('/') + "/Assets", CatalogNaming.ToGroupName(name), false);
-                }
-
-                return roots;
+                var name = Path.GetFileName(moduleRoot.TrimEnd('/'));
+                Add(roots, moduleRoot.TrimEnd('/') + "/Assets", CatalogNaming.ToGroupName(name), false);
             }
-        }
 
-        internal static bool HasExistingFolder
+            return roots;
+        }
+    }
+
+    internal static bool HasExistingFolder
+    {
+        get
         {
-            get
+            foreach (var root in All)
             {
-                foreach (var root in All)
-                {
-                    if (Directory.Exists(CatalogPaths.ToFullPath(root.Folder)))
-                        return true;
-                }
-
-                return false;
-            }
-        }
-
-        internal static bool Contains(string assetPath)
-        {
-            return TryGet(assetPath, out _);
-        }
-
-        internal static bool TryGet(string assetPath, out SpriteArtRoot root)
-        {
-            foreach (var candidate in All)
-            {
-                if (candidate.Contains(assetPath))
-                {
-                    root = candidate;
+                if (Directory.Exists(CatalogPaths.ToFullPath(root.Folder)))
                     return true;
-                }
             }
 
-            root = default;
             return false;
         }
+    }
 
-        private static void Add(List<SpriteArtRoot> roots, string folder, string groupPrefix, bool offersFolderGroups)
+    internal static bool Contains(string assetPath)
+    {
+        return TryGet(assetPath, out _);
+    }
+
+    internal static bool TryGet(string assetPath, out SpriteArtRoot root)
+    {
+        foreach (var candidate in All)
         {
-            if (string.IsNullOrEmpty(folder))
-                return;
-
-            foreach (var existing in roots)
+            if (candidate.Contains(assetPath))
             {
-                if (IsInside(folder, existing.Folder) || IsInside(existing.Folder, folder))
-                    return;
+                root = candidate;
+                return true;
             }
-
-            roots.Add(new SpriteArtRoot(folder, groupPrefix, offersFolderGroups));
         }
 
-        private static bool IsInside(string folder, string root)
+        root = default;
+        return false;
+    }
+
+    private static void Add(List<SpriteArtRoot> roots, string folder, string groupPrefix, bool offersFolderGroups)
+    {
+        if (string.IsNullOrEmpty(folder))
+            return;
+
+        foreach (var existing in roots)
         {
-            return string.Equals(folder, root, StringComparison.OrdinalIgnoreCase) ||
-                   folder.StartsWith(root + "/", StringComparison.OrdinalIgnoreCase);
+            if (IsInside(folder, existing.Folder) || IsInside(existing.Folder, folder))
+                return;
         }
+
+        roots.Add(new SpriteArtRoot(folder, groupPrefix, offersFolderGroups));
+    }
+
+    private static bool IsInside(string folder, string root)
+    {
+        return string.Equals(folder, root, StringComparison.OrdinalIgnoreCase) ||
+               folder.StartsWith(root + "/", StringComparison.OrdinalIgnoreCase);
     }
 }

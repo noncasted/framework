@@ -4,29 +4,28 @@ using System.Linq;
 using Internal;
 using Shared;
 
-namespace Game.Session
+namespace Game.Session;
+
+public interface ISessionData
 {
-    public interface ISessionData
+    SessionType Type { get; }
+    int ExpectedUsers { get; }
+    Guid Id { get; }
+    IReadOnlyLifetime Lifetime { get; }
+}
+
+public class SessionData : ISessionData
+{
+    public SessionData(SessionType type, int expectedUsers, Guid id, IReadOnlyLifetime lifetime)
     {
-        SessionType Type { get; }
-        int ExpectedUsers { get; }
-        Guid Id { get; }
-        IReadOnlyLifetime Lifetime { get; }
+        Type = type;
+        ExpectedUsers = expectedUsers;
+        Id = id;
+        Lifetime = lifetime;
     }
 
-    public class SessionData : ISessionData
-    {
-        public SessionData(SessionType type, int expectedUsers, Guid id, IReadOnlyLifetime lifetime)
-        {
-            Type = type;
-            ExpectedUsers = expectedUsers;
-            Id = id;
-            Lifetime = lifetime;
-        }
-
-        public SessionType Type { get; }
-        public int ExpectedUsers { get; }
-        public Guid Id { get; }
-        public IReadOnlyLifetime Lifetime { get; }
-    }
+    public SessionType Type { get; }
+    public int ExpectedUsers { get; }
+    public Guid Id { get; }
+    public IReadOnlyLifetime Lifetime { get; }
 }

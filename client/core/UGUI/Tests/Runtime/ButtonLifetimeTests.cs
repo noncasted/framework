@@ -4,29 +4,28 @@ using UnityEngine;
 using UnityEngine.TestTools;
 using UnityEngine.UI;
 
-namespace Internal.Tests
+namespace Internal.Tests;
+
+// The click of a button follows the lifetime of its object, so it is tested in play mode.
+public class ButtonLifetimeTests
 {
-    // The click of a button follows the lifetime of its object, so it is tested in play mode.
-    public class ButtonLifetimeTests
+    [UnityTest]
+    public IEnumerator HiddenBeforeStart_ListenClick_WorksWhenShown()
     {
-        [UnityTest]
-        public IEnumerator HiddenBeforeStart_ListenClick_WorksWhenShown()
-        {
-            var gameObject = new GameObject("Hidden");
-            gameObject.SetActive(false);
-            var button = gameObject.AddComponent<Button>();
+        var gameObject = new GameObject("Hidden");
+        gameObject.SetActive(false);
+        var button = gameObject.AddComponent<Button>();
 
-            var clicks = 0;
-            button.ListenClick(() => clicks++);
+        var clicks = 0;
+        button.ListenClick(() => clicks++);
 
-            gameObject.SetActive(true);
-            yield return null;
+        gameObject.SetActive(true);
+        yield return null;
 
-            button.onClick.Invoke();
+        button.onClick.Invoke();
 
-            Assert.AreEqual(1, clicks);
+        Assert.AreEqual(1, clicks);
 
-            Object.Destroy(gameObject);
-        }
+        Object.Destroy(gameObject);
     }
 }

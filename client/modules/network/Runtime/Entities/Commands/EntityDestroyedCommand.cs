@@ -1,57 +1,56 @@
 ﻿using System;
 using Shared;
 
-namespace Internal
+namespace Internal;
+
+public class EntityDestroyedCommand : OneWayCommand<SharedSessionEntity.DestroyUpdate>
 {
-    public class EntityDestroyedCommand : OneWayCommand<SharedSessionEntity.DestroyUpdate>
+    private readonly INetworkEntitiesCollection _entities;
+    private readonly INetworkObjectsCollection _objects;
+    private readonly INetworkEntityFactory _factory;
+    private readonly ILog _log;
+
+    public EntityDestroyedCommand(
+        INetworkEntitiesCollection entities,
+        INetworkObjectsCollection objects,
+        INetworkEntityFactory factory,
+        ILog<EntityDestroyedCommand> log)
     {
-        private readonly INetworkEntitiesCollection _entities;
-        private readonly INetworkObjectsCollection _objects;
-        private readonly INetworkEntityFactory _factory;
-        private readonly ILog _log;
+        _entities = entities;
+        _objects = objects;
+        _factory = factory;
+        _log = log;
+    }
 
-        public EntityDestroyedCommand(
-            INetworkEntitiesCollection entities,
-            INetworkObjectsCollection objects,
-            INetworkEntityFactory factory,
-            ILog<EntityDestroyedCommand> log)
+    protected override void Execute(IReadOnlyLifetime lifetime, SharedSessionEntity.DestroyUpdate context)
+    {
+        var id = context.EntityId;
+        var state = _objects.GetState(id);
+
+        switch (state)
         {
-            _entities = entities;
-            _objects = objects;
-            _factory = factory;
-            _log = log;
-        }
+            case NetworkObjectState.Live:
+                _log.Debug("Destroying entity with ID: {Id}", id);
+                _entities.Entries[id].DestroyRemote();
+                break;
 
-        protected override void Execute(IReadOnlyLifetime lifetime, SharedSessionEntity.DestroyUpdate context)
-        {
-            var id = context.EntityId;
-            var state = _objects.GetState(id);
+            // Not built yet: its listener still waits (a room object of a level that is not assembled,
+            // destroyed with the floor the session has left).
+            case NetworkObjectState.Creating:
+                if (_factory.TryCancelRemote(id) == false)
+                    throw new InvalidOperationException($"[Network] Entity {id} is being created, but not by the factory");
 
-            switch (state)
-            {
-                case NetworkObjectState.Live:
-                    _log.Debug("Destroying entity with ID: {Id}", id);
-                    _entities.Entries[id].DestroyRemote();
-                    break;
+                _log.Debug("Entity with ID: {Id} is destroyed before it was built", id);
+                break;
 
-                // Not built yet: its listener still waits (a room object of a level that is not assembled,
-                // destroyed with the floor the session has left).
-                case NetworkObjectState.Creating:
-                    if (_factory.TryCancelRemote(id) == false)
-                        throw new InvalidOperationException($"[Network] Entity {id} is being created, but not by the factory");
+            // Already gone here: destroyed with its owner, by this client (the floor it was on is unloaded) or
+            // its creation failed.
+            case NetworkObjectState.Destroyed:
+                _log.Debug("Entity with ID: {Id} is already destroyed here", id);
+                break;
 
-                    _log.Debug("Entity with ID: {Id} is destroyed before it was built", id);
-                    break;
-
-                // Already gone here: destroyed with its owner, by this client (the floor it was on is unloaded) or
-                // its creation failed.
-                case NetworkObjectState.Destroyed:
-                    _log.Debug("Entity with ID: {Id} is already destroyed here", id);
-                    break;
-
-                default:
-                    throw new InvalidOperationException($"[Network] DestroyUpdate for entity {id} that this client has never had");
-            }
+            default:
+                throw new InvalidOperationException($"[Network] DestroyUpdate for entity {id} that this client has never had");
         }
     }
 }

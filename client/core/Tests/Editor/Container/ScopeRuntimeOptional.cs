@@ -1,6 +1,5 @@
-namespace Internal.Tests
+namespace Internal.Tests;
+
+public sealed class ScopeRuntimeOptional
 {
-    public sealed class ScopeRuntimeOptional
-    {
-    }
 }

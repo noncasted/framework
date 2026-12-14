@@ -1,10 +1,9 @@
-namespace Internal.Tests
+namespace Internal.Tests;
+
+public sealed class EntityTeardownEndingSetup : IScopeSetup
 {
-    public sealed class EntityTeardownEndingSetup : IScopeSetup
+    public void OnSetup(IReadOnlyLifetime lifetime)
     {
-        public void OnSetup(IReadOnlyLifetime lifetime)
-        {
-            EntityTeardownRoots.ParentLifetime.Terminate();
-        }
+        EntityTeardownRoots.ParentLifetime.Terminate();
     }
 }

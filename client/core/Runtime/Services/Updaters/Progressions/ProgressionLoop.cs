@@ -1,8 +1,7 @@
-﻿namespace Internal
+﻿namespace Internal;
+
+public enum ProgressionLoop
 {
-    public enum ProgressionLoop
-    {
-        Frame,
-        Fixed
-    }
+    Frame,
+    Fixed
 }

@@ -1,7 +1,6 @@
-namespace Internal
+namespace Internal;
+
+public interface IProvides<T>
 {
-    public interface IProvides<T>
-    {
-        void Construct(T target);
-    }
+    void Construct(T target);
 }

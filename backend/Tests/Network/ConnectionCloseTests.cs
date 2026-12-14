@@ -195,7 +195,7 @@ public class ConnectionCloseTests
         using var client = await server.Connect();
         var connection = await server.Accepted.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
 
-        connection.Writer.WriteOneWay(new SharedSessionPeer.Tunnel { Frame = new byte[LargerThanTheSocketBuffers] });
+        connection.Writer.WriteOneWay(new SharedSessionPeer.Tunnel { TargetIndex = 0, Frame = new byte[LargerThanTheSocketBuffers] });
         await TestWait.Until(() => server.IsSendInFlight);
 
         if (end == ConnectionEnd.ForceDisconnect)
@@ -227,7 +227,7 @@ public class ConnectionCloseTests
         using var client = await server.Connect();
         var connection = await server.Accepted.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
 
-        connection.Writer.WriteOneWay(new SharedSessionPeer.Tunnel { Frame = new byte[LargerThanTheSocketBuffers] });
+        connection.Writer.WriteOneWay(new SharedSessionPeer.Tunnel { TargetIndex = 0, Frame = new byte[LargerThanTheSocketBuffers] });
         await TestWait.Until(() => server.IsSendInFlight);
 
         connection.ForceDisconnect();
@@ -251,7 +251,7 @@ public class ConnectionCloseTests
         using var client = await server.Connect();
         var connection = await server.Accepted.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
 
-        connection.Writer.WriteOneWay(new SharedSessionPeer.Tunnel { Frame = new byte[LargerThanTheSocketBuffers] });
+        connection.Writer.WriteOneWay(new SharedSessionPeer.Tunnel { TargetIndex = 0, Frame = new byte[LargerThanTheSocketBuffers] });
         await TestWait.Until(() => server.IsSendInFlight);
 
         var message = MemoryPackSerializer.Serialize<IMessageFromClient>(

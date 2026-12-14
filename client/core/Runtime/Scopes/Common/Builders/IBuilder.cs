@@ -1,9 +1,8 @@
-﻿namespace Internal
+﻿namespace Internal;
+
+public interface IBuilder
 {
-    public interface IBuilder
-    {
-        IContainerRegistry Registry { get; }
-        IEventLoop Events { get; }
-        IReadOnlyLifetime Lifetime { get; }
-    }
+    IContainerRegistry Registry { get; }
+    IEventLoop Events { get; }
+    IReadOnlyLifetime Lifetime { get; }
 }

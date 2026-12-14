@@ -1,10 +1,9 @@
 using UnityEngine;
 
-namespace Internal
+namespace Internal;
+
+public interface ISpriteAnimationRenderer
 {
-    public interface ISpriteAnimationRenderer
-    {
-        void SetSprite(Sprite sprite);
-        void SetColor(Color color);
-    }
+    void SetSprite(Sprite sprite);
+    void SetColor(Color color);
 }

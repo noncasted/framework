@@ -3,151 +3,150 @@ using System.IO;
 using UnityEditor;
 using UnityEngine;
 
-namespace Internal
+namespace Internal;
+
+// The generated class must live in an assembly the user class can see:
+// the user class inherits it. So we target the assembly of a script already on the object, and only
+// if there are no own scripts or they are from another assembly - the nearest asmdef above the scene or prefab.
+// A module (FrameworkSettings.ModuleRoots) takes the code into its Assets/Generated, another asmdef - into
+// Generated next to it. There is no fallback folder: an object outside every assembly is an error, generated
+// code in a random assembly would not compile or would end up where nobody looks for it.
+internal static class HierarchyBindingsPaths
 {
-    // The generated class must live in an assembly the user class can see:
-    // the user class inherits it. So we target the assembly of a script already on the object, and only
-    // if there are no own scripts or they are from another assembly - the nearest asmdef above the scene or prefab.
-    // A module (FrameworkSettings.ModuleRoots) takes the code into its Assets/Generated, another asmdef - into
-    // Generated next to it. There is no fallback folder: an object outside every assembly is an error, generated
-    // code in a random assembly would not compile or would end up where nobody looks for it.
-    internal static class HierarchyBindingsPaths
+    // The folder for the bindings owned by a script of the content assembly (FrameworkSettings.ContentAssembly).
+    public static string ContentFolder => FrameworkSettings.Content("Runtime/Tools/PrefabHierarchy/Generated");
+
+    private const string LogTag = "HierarchyBindingsGenerator";
+
+    private const string PluginsFolder = "Assets/Plugins/";
+
+    public static string ResolveGeneratedFolder(GameObject root, string assetPath)
     {
-        // The folder for the bindings owned by a script of the content assembly (FrameworkSettings.ContentAssembly).
-        public static string ContentFolder => FrameworkSettings.Content("Runtime/Tools/PrefabHierarchy/Generated");
+        var ownerAssembly = ResolveOwnerAssembly(root);
+        var asmdefFolder = FindAsmdefFolder(assetPath);
 
-        private const string LogTag = "HierarchyBindingsGenerator";
+        // A script from the base assembly is not considered an owner: the generated code references
+        // hierarchy types, which live in the assembly of the asset itself, and the base cannot see them.
+        if (string.IsNullOrEmpty(ownerAssembly) == false &&
+            (string.IsNullOrEmpty(asmdefFolder) || IsAssetAssembly(asmdefFolder, ownerAssembly)))
+            return ResolveOwnerFolder(root, assetPath, ownerAssembly);
 
-        private const string PluginsFolder = "Assets/Plugins/";
-
-        public static string ResolveGeneratedFolder(GameObject root, string assetPath)
-        {
-            var ownerAssembly = ResolveOwnerAssembly(root);
-            var asmdefFolder = FindAsmdefFolder(assetPath);
-
-            // A script from the base assembly is not considered an owner: the generated code references
-            // hierarchy types, which live in the assembly of the asset itself, and the base cannot see them.
-            if (string.IsNullOrEmpty(ownerAssembly) == false &&
-                (string.IsNullOrEmpty(asmdefFolder) || IsAssetAssembly(asmdefFolder, ownerAssembly)))
-                return ResolveOwnerFolder(root, assetPath, ownerAssembly);
-
-            if (string.IsNullOrEmpty(asmdefFolder) == false)
-                return CatalogAssemblies.GetConsumerGeneratedFolder(asmdefFolder);
-
-            throw new InvalidOperationException(
-                $"'{root.name}' in {assetPath}: no assembly to put the bindings into. The object has no project " +
-                "script and no asmdef lies above the asset. Move the asset into a module folder " +
-                "(FrameworkSettings.ModuleRoots) or add a script of that module to the object.");
-        }
-
-        // The file of a class is named by the short type name: classes of one name from different namespaces
-        // (Menu/Shop.prefab and GamePlay/Shop.prefab, both ShopBindings) that resolve to one folder share it.
-        public static string ToFilePath(string folder, string typeName)
-        {
-            return $"{folder}/{typeName}.g.cs";
-        }
-
-        public static string ResolveDefaultNamespace(GameObject root)
-        {
-            var owner = FindOwner(root);
-            return owner == null ? string.Empty : owner.GetType().Namespace ?? string.Empty;
-        }
-
-        private static string ResolveOwnerAssembly(GameObject root)
-        {
-            var owner = FindOwner(root);
-            return owner == null ? string.Empty : owner.GetType().Assembly.GetName().Name;
-        }
-
-        // The owner is the first project script on the object. The bindings themselves are not
-        // considered an owner: on regeneration they are already on the object. Plugin scripts are also
-        // excluded: a plugin assembly is formally "not Unity", but our generated code must not go there.
-        private static MonoBehaviour FindOwner(GameObject root)
-        {
-            foreach (var behaviour in root.GetComponents<MonoBehaviour>())
-            {
-                if (behaviour == null || behaviour is IObjectBindings)
-                    continue;
-
-                var assembly = behaviour.GetType().Assembly.GetName().Name;
-
-                if (IsProjectAssembly(assembly) == false)
-                    continue;
-
-                if (IsProjectScript(behaviour) == false)
-                    continue;
-
-                return behaviour;
-            }
-
-            return null;
-        }
-
-        private static string ResolveOwnerFolder(GameObject root, string assetPath, string ownerAssembly)
-        {
-            if (string.Equals(ownerAssembly, FrameworkSettings.ContentAssembly, StringComparison.Ordinal))
-                return ContentFolder;
-
-            var asmdefFolder = CatalogAssemblies.GetAsmdefDirectory(LogTag, ownerAssembly);
+        if (string.IsNullOrEmpty(asmdefFolder) == false)
             return CatalogAssemblies.GetConsumerGeneratedFolder(asmdefFolder);
-        }
 
-        private static bool IsProjectAssembly(string assemblyName)
+        throw new InvalidOperationException(
+            $"'{root.name}' in {assetPath}: no assembly to put the bindings into. The object has no project " +
+            "script and no asmdef lies above the asset. Move the asset into a module folder " +
+            "(FrameworkSettings.ModuleRoots) or add a script of that module to the object.");
+    }
+
+    // The file of a class is named by the short type name: classes of one name from different namespaces
+    // (Menu/Shop.prefab and GamePlay/Shop.prefab, both ShopBindings) that resolve to one folder share it.
+    public static string ToFilePath(string folder, string typeName)
+    {
+        return $"{folder}/{typeName}.g.cs";
+    }
+
+    public static string ResolveDefaultNamespace(GameObject root)
+    {
+        var owner = FindOwner(root);
+        return owner == null ? string.Empty : owner.GetType().Namespace ?? string.Empty;
+    }
+
+    private static string ResolveOwnerAssembly(GameObject root)
+    {
+        var owner = FindOwner(root);
+        return owner == null ? string.Empty : owner.GetType().Assembly.GetName().Name;
+    }
+
+    // The owner is the first project script on the object. The bindings themselves are not
+    // considered an owner: on regeneration they are already on the object. Plugin scripts are also
+    // excluded: a plugin assembly is formally "not Unity", but our generated code must not go there.
+    private static MonoBehaviour FindOwner(GameObject root)
+    {
+        foreach (var behaviour in root.GetComponents<MonoBehaviour>())
         {
-            if (string.Equals(assemblyName, FrameworkSettings.ContentAssembly, StringComparison.Ordinal))
-                return true;
+            if (behaviour == null || behaviour is IObjectBindings)
+                continue;
 
-            return CatalogAssemblies.IsConsumerAssembly(assemblyName);
+            var assembly = behaviour.GetType().Assembly.GetName().Name;
+
+            if (IsProjectAssembly(assembly) == false)
+                continue;
+
+            if (IsProjectScript(behaviour) == false)
+                continue;
+
+            return behaviour;
         }
 
-        // A type knows nothing about where it came from, so we look at the path of the script itself.
-        private static bool IsProjectScript(MonoBehaviour behaviour)
-        {
-            var script = MonoScript.FromMonoBehaviour(behaviour);
+        return null;
+    }
 
-            if (script == null)
-                return false;
+    private static string ResolveOwnerFolder(GameObject root, string assetPath, string ownerAssembly)
+    {
+        if (string.Equals(ownerAssembly, FrameworkSettings.ContentAssembly, StringComparison.Ordinal))
+            return ContentFolder;
 
-            var path = AssetDatabase.GetAssetPath(script);
+        var asmdefFolder = CatalogAssemblies.GetAsmdefDirectory(LogTag, ownerAssembly);
+        return CatalogAssemblies.GetConsumerGeneratedFolder(asmdefFolder);
+    }
 
-            if (string.IsNullOrEmpty(path))
-                return false;
+    private static bool IsProjectAssembly(string assemblyName)
+    {
+        if (string.Equals(assemblyName, FrameworkSettings.ContentAssembly, StringComparison.Ordinal))
+            return true;
 
-            if (path.StartsWith(PluginsFolder, StringComparison.Ordinal))
-                return false;
+        return CatalogAssemblies.IsConsumerAssembly(assemblyName);
+    }
 
-            return path.StartsWith("Assets/", StringComparison.Ordinal);
-        }
+    // A type knows nothing about where it came from, so we look at the path of the script itself.
+    private static bool IsProjectScript(MonoBehaviour behaviour)
+    {
+        var script = MonoScript.FromMonoBehaviour(behaviour);
 
-        private static bool IsAssetAssembly(string asmdefFolder, string assemblyName)
-        {
-            var asmdefPath = UnityEditor.Compilation.CompilationPipeline
-                .GetAssemblyDefinitionFilePathFromAssemblyName(assemblyName);
+        if (script == null)
+            return false;
 
-            if (string.IsNullOrEmpty(asmdefPath))
-                return false;
+        var path = AssetDatabase.GetAssetPath(script);
 
-            var folder = Path.GetDirectoryName(asmdefPath)?.Replace('\\', '/');
-            return string.Equals(folder, asmdefFolder, StringComparison.Ordinal);
-        }
+        if (string.IsNullOrEmpty(path))
+            return false;
 
-        // The folder of the asmdef the assembly of the asset folder is defined by. The compilation pipeline knows it,
-        // .asmref folders included (they resolve to the referenced asmdef); a script of the folder is all it needs,
-        // the file does not have to exist. Empty - the folder compiles into Assembly-CSharp, or the asset is not under
-        // Assets/ (the generated code belongs to the project, never to a package).
-        internal static string FindAsmdefFolder(string assetPath)
-        {
-            if (string.IsNullOrEmpty(assetPath) || assetPath.StartsWith("Assets/", StringComparison.Ordinal) == false)
-                return string.Empty;
+        if (path.StartsWith(PluginsFolder, StringComparison.Ordinal))
+            return false;
 
-            var folder = Path.GetDirectoryName(assetPath).Replace('\\', '/');
-            var asmdefPath = UnityEditor.Compilation.CompilationPipeline
-                .GetAssemblyDefinitionFilePathFromScriptPath(folder + "/Bindings.cs");
+        return path.StartsWith("Assets/", StringComparison.Ordinal);
+    }
 
-            if (string.IsNullOrEmpty(asmdefPath))
-                return string.Empty;
+    private static bool IsAssetAssembly(string asmdefFolder, string assemblyName)
+    {
+        var asmdefPath = UnityEditor.Compilation.CompilationPipeline
+            .GetAssemblyDefinitionFilePathFromAssemblyName(assemblyName);
 
-            return Path.GetDirectoryName(asmdefPath).Replace('\\', '/');
-        }
+        if (string.IsNullOrEmpty(asmdefPath))
+            return false;
+
+        var folder = Path.GetDirectoryName(asmdefPath)?.Replace('\\', '/');
+        return string.Equals(folder, asmdefFolder, StringComparison.Ordinal);
+    }
+
+    // The folder of the asmdef the assembly of the asset folder is defined by. The compilation pipeline knows it,
+    // .asmref folders included (they resolve to the referenced asmdef); a script of the folder is all it needs,
+    // the file does not have to exist. Empty - the folder compiles into Assembly-CSharp, or the asset is not under
+    // Assets/ (the generated code belongs to the project, never to a package).
+    internal static string FindAsmdefFolder(string assetPath)
+    {
+        if (string.IsNullOrEmpty(assetPath) || assetPath.StartsWith("Assets/", StringComparison.Ordinal) == false)
+            return string.Empty;
+
+        var folder = Path.GetDirectoryName(assetPath).Replace('\\', '/');
+        var asmdefPath = UnityEditor.Compilation.CompilationPipeline
+            .GetAssemblyDefinitionFilePathFromScriptPath(folder + "/Bindings.cs");
+
+        if (string.IsNullOrEmpty(asmdefPath))
+            return string.Empty;
+
+        return Path.GetDirectoryName(asmdefPath).Replace('\\', '/');
     }
 }

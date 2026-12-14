@@ -1,14 +1,13 @@
-namespace Internal.Tests
-{
-    internal sealed class BenchMatchSync : IBenchSetupAsync
-    {
-        public readonly BenchMatchState State;
-        public readonly BenchRootNetwork Network;
+namespace Internal.Tests;
 
-        public BenchMatchSync(BenchMatchState state, BenchRootNetwork network)
-        {
-            State = state;
-            Network = network;
-        }
+internal sealed class BenchMatchSync : IBenchSetupAsync
+{
+    public readonly BenchMatchState State;
+    public readonly BenchRootNetwork Network;
+
+    public BenchMatchSync(BenchMatchState state, BenchRootNetwork network)
+    {
+        State = state;
+        Network = network;
     }
 }

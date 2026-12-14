@@ -1,7 +1,6 @@
-﻿namespace Internal
+﻿namespace Internal;
+
+public interface ILifetime : IReadOnlyLifetime
 {
-    public interface ILifetime : IReadOnlyLifetime
-    {
-        void Terminate();
-    }
+    void Terminate();
 }

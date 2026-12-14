@@ -1,20 +1,19 @@
-﻿namespace Internal
+﻿namespace Internal;
+
+public interface IEntityScopeResult
 {
-    public interface IEntityScopeResult
+    IContainer Container { get; }
+    IReadOnlyLifetime Lifetime { get; }
+}
+
+public class EntityScopeResult : IEntityScopeResult
+{
+    public EntityScopeResult(IContainer container, IReadOnlyLifetime lifetime)
     {
-        IContainer Container { get; }
-        IReadOnlyLifetime Lifetime { get; }
+        Container = container;
+        Lifetime = lifetime;
     }
 
-    public class EntityScopeResult : IEntityScopeResult
-    {
-        public EntityScopeResult(IContainer container, IReadOnlyLifetime lifetime)
-        {
-            Container = container;
-            Lifetime = lifetime;
-        }
-
-        public IContainer Container { get; }
-        public IReadOnlyLifetime Lifetime { get; }
-    }
+    public IContainer Container { get; }
+    public IReadOnlyLifetime Lifetime { get; }
 }

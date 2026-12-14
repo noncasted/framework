@@ -5,278 +5,277 @@ using System.Text;
 using UnityEditor;
 using UnityEngine;
 
-namespace Internal
+namespace Internal;
+
+public static class ColorGenerator
 {
-    public static class ColorGenerator
+    public static string GeneratedFolder => FrameworkSettings.Content("Runtime/Catalogues/Colors");
+
+    private const string GeneratedFileName = "Colors.cs";
+
+    private static readonly ILog _log = Logs.Of(typeof(ColorGenerator));
+
+    // The path is repeated by ColorCatalog.Refresh (runtime assembly).
+    [MenuItem(FrameworkMenu.Codegen + "Colors", priority = FrameworkMenu.TrailingPriority)]
+    public static void Generate()
     {
-        public static string GeneratedFolder => FrameworkSettings.Content("Runtime/Catalogues/Colors");
+        if (EditorApplication.isPlayingOrWillChangePlaymode)
+            return;
 
-        private const string GeneratedFileName = "Colors.cs";
+        if (EditorApplication.isCompiling)
+            return;
 
-        private static readonly ILog _log = Logs.Of(typeof(ColorGenerator));
-
-        // The path is repeated by ColorCatalog.Refresh (runtime assembly).
-        [MenuItem(FrameworkMenu.Codegen + "Colors", priority = FrameworkMenu.TrailingPriority)]
-        public static void Generate()
+        if (EditorApplication.isUpdating)
         {
-            if (EditorApplication.isPlayingOrWillChangePlaymode)
-                return;
-
-            if (EditorApplication.isCompiling)
-                return;
-
-            if (EditorApplication.isUpdating)
-            {
-                EditorApplication.delayCall += Generate;
-                return;
-            }
-
-            GenerateNow();
+            EditorApplication.delayCall += Generate;
+            return;
         }
 
-        // The catalogue is optional: a project without a ColorCatalog asset has no Colors class.
-        public static bool HasCatalog()
-        {
-            return AssetDatabase.FindAssets("t:ColorCatalog").Length > 0;
-        }
+        GenerateNow();
+    }
 
-        // Synchronous run for Tools/Framework/Codegen/Regenerate All, which checks Play mode and compilation itself.
-        public static void GenerateNow()
-        {
-            var guids = AssetDatabase.FindAssets("t:ColorCatalog");
+    // The catalogue is optional: a project without a ColorCatalog asset has no Colors class.
+    public static bool HasCatalog()
+    {
+        return AssetDatabase.FindAssets("t:ColorCatalog").Length > 0;
+    }
 
-            if (guids.Length == 0)
-                throw new InvalidOperationException("[ColorGenerator] ColorCatalog asset is missing");
+    // Synchronous run for Tools/Framework/Codegen/Regenerate All, which checks Play mode and compilation itself.
+    public static void GenerateNow()
+    {
+        var guids = AssetDatabase.FindAssets("t:ColorCatalog");
 
-            if (guids.Length != 1)
-                throw new InvalidOperationException(
-                    $"[ColorGenerator] Expected exactly one ColorCatalog, found {guids.Length}");
+        if (guids.Length == 0)
+            throw new InvalidOperationException("[ColorGenerator] ColorCatalog asset is missing");
 
-            var path = AssetDatabase.GUIDToAssetPath(guids[0]);
-            var catalog = AssetDatabase.LoadAssetAtPath<ColorCatalog>(path);
+        if (guids.Length != 1)
+            throw new InvalidOperationException(
+                $"[ColorGenerator] Expected exactly one ColorCatalog, found {guids.Length}");
 
-            if (catalog == null)
-                throw new InvalidOperationException($"[ColorGenerator] Failed to load ColorCatalog at {path}");
+        var path = AssetDatabase.GUIDToAssetPath(guids[0]);
+        var catalog = AssetDatabase.LoadAssetAtPath<ColorCatalog>(path);
 
-            Generate(catalog);
-        }
+        if (catalog == null)
+            throw new InvalidOperationException($"[ColorGenerator] Failed to load ColorCatalog at {path}");
 
-        public static void Generate(ColorCatalog catalog)
-        {
-            if (catalog == null)
-                throw new ArgumentNullException(nameof(catalog));
+        Generate(catalog);
+    }
 
-            var source = BuildSource(catalog, out var groupCount);
-            CatalogPaths.EnsureFolder(GeneratedFolder);
-            GeneratedFile.WriteIfChanged($"{GeneratedFolder}/{GeneratedFileName}", source);
-            _log.Info("Generated {Groups} color group(s).", groupCount);
-        }
+    public static void Generate(ColorCatalog catalog)
+    {
+        if (catalog == null)
+            throw new ArgumentNullException(nameof(catalog));
 
-        internal static string BuildSource(ColorCatalog catalog, out int groupCount)
-        {
-            var groups = BuildGroups(catalog);
-            groupCount = groups.Count;
-            return BuildColorsClass(groups);
-        }
+        var source = BuildSource(catalog, out var groupCount);
+        CatalogPaths.EnsureFolder(GeneratedFolder);
+        GeneratedFile.WriteIfChanged($"{GeneratedFolder}/{GeneratedFileName}", source);
+        _log.Info("Generated {Groups} color group(s).", groupCount);
+    }
 
-        private static List<ColorGroupDefinition> BuildGroups(ColorCatalog catalog)
-        {
-            var groups = new List<ColorGroupDefinition>();
-            var usedGroupNames = new HashSet<string>(StringComparer.Ordinal);
-            var sourceGroups = catalog.Groups;
+    internal static string BuildSource(ColorCatalog catalog, out int groupCount)
+    {
+        var groups = BuildGroups(catalog);
+        groupCount = groups.Count;
+        return BuildColorsClass(groups);
+    }
 
-            if (sourceGroups == null)
-                return groups;
+    private static List<ColorGroupDefinition> BuildGroups(ColorCatalog catalog)
+    {
+        var groups = new List<ColorGroupDefinition>();
+        var usedGroupNames = new HashSet<string>(StringComparer.Ordinal);
+        var sourceGroups = catalog.Groups;
 
-            for (var i = 0; i < sourceGroups.Count; i++)
-            {
-                var source = sourceGroups[i];
-
-                if (source == null)
-                {
-                    _log.Error("Group at index {Index} is null", i);
-                    continue;
-                }
-
-                var groupName = ToIdentifier(source.Name);
-
-                if (string.IsNullOrEmpty(groupName))
-                {
-                    _log.Error("Group name is empty at index {Index}", i);
-                    continue;
-                }
-
-                if (usedGroupNames.Add(groupName) == false)
-                {
-                    _log.Error("Duplicate group identifier '{Group}'. Skipping group at index {Index}.", groupName, i);
-                    continue;
-                }
-
-                var group = new ColorGroupDefinition
-                {
-                    Name = groupName,
-                    ClassName = groupName + "Colors"
-                };
-
-                if (source.Entries != null)
-                {
-                    var usedEntryNames = new HashSet<string>(StringComparer.Ordinal);
-
-                    for (var entryIndex = 0; entryIndex < source.Entries.Count; entryIndex++)
-                    {
-                        var entry = source.Entries[entryIndex];
-
-                        if (entry == null)
-                        {
-                            _log.Error("Entry at index {Index} in group '{Group}' is null", entryIndex, groupName);
-                            continue;
-                        }
-
-                        var entryName = ToIdentifier(entry.Name);
-
-                        if (string.IsNullOrEmpty(entryName))
-                        {
-                            _log.Error("Color name is empty at index {Index} in group '{Group}'", entryIndex, groupName);
-                            continue;
-                        }
-
-                        if (usedEntryNames.Add(entryName) == false)
-                        {
-                            _log.Error("Duplicate color identifier '{Color}' in group '{Group}'. Skipping.", entryName,
-                                groupName);
-                            continue;
-                        }
-
-                        group.Entries.Add(new ColorEntryDefinition
-                        {
-                            Name = entryName,
-                            Value = entry.Value
-                        });
-                    }
-                }
-
-                if (group.Entries.Count == 0)
-                    continue;
-
-                group.Entries.Sort((left, right) => string.Compare(left.Name, right.Name, StringComparison.Ordinal));
-                groups.Add(group);
-            }
-
-            groups.Sort((left, right) => string.Compare(left.Name, right.Name, StringComparison.Ordinal));
+        if (sourceGroups == null)
             return groups;
-        }
 
-        private static string BuildColorsClass(IReadOnlyList<ColorGroupDefinition> groups)
+        for (var i = 0; i < sourceGroups.Count; i++)
         {
-            var builder = new StringBuilder();
-            builder.AppendLine("// <auto-generated/>");
-            builder.AppendLine("// Auto-generated by ColorGenerator. Do not edit manually.");
-            builder.AppendLine("using Unity.Scripting.LifecycleManagement;");
+            var source = sourceGroups[i];
 
-            if (groups.Count > 0)
+            if (source == null)
             {
-                builder.AppendLine("using UnityEngine;");
+                _log.Error("Group at index {Index} is null", i);
+                continue;
             }
 
-            builder.AppendLine();
+            var groupName = ToIdentifier(source.Name);
 
-            builder.AppendLine("namespace Internal {");
-            builder.AppendLine("    [NoAutoStaticsCleanup]");
-            builder.AppendLine("    public static class Colors {");
-
-            var members = new IdentifierScope("Colors", Array.Empty<string>());
-
-            foreach (var group in groups)
+            if (string.IsNullOrEmpty(groupName))
             {
-                members.Declare(group.Name, $"Color group '{group.Name}'");
-                builder.AppendLine($"        public static readonly {group.ClassName} {group.Name} = new();");
+                _log.Error("Group name is empty at index {Index}", i);
+                continue;
+            }
+
+            if (usedGroupNames.Add(groupName) == false)
+            {
+                _log.Error("Duplicate group identifier '{Group}'. Skipping group at index {Index}.", groupName, i);
+                continue;
+            }
+
+            var group = new ColorGroupDefinition
+            {
+                Name = groupName,
+                ClassName = groupName + "Colors"
+            };
+
+            if (source.Entries != null)
+            {
+                var usedEntryNames = new HashSet<string>(StringComparer.Ordinal);
+
+                for (var entryIndex = 0; entryIndex < source.Entries.Count; entryIndex++)
+                {
+                    var entry = source.Entries[entryIndex];
+
+                    if (entry == null)
+                    {
+                        _log.Error("Entry at index {Index} in group '{Group}' is null", entryIndex, groupName);
+                        continue;
+                    }
+
+                    var entryName = ToIdentifier(entry.Name);
+
+                    if (string.IsNullOrEmpty(entryName))
+                    {
+                        _log.Error("Color name is empty at index {Index} in group '{Group}'", entryIndex, groupName);
+                        continue;
+                    }
+
+                    if (usedEntryNames.Add(entryName) == false)
+                    {
+                        _log.Error("Duplicate color identifier '{Color}' in group '{Group}'. Skipping.", entryName,
+                            groupName);
+                        continue;
+                    }
+
+                    group.Entries.Add(new ColorEntryDefinition
+                    {
+                        Name = entryName,
+                        Value = entry.Value
+                    });
+                }
+            }
+
+            if (group.Entries.Count == 0)
+                continue;
+
+            group.Entries.Sort((left, right) => string.Compare(left.Name, right.Name, StringComparison.Ordinal));
+            groups.Add(group);
+        }
+
+        groups.Sort((left, right) => string.Compare(left.Name, right.Name, StringComparison.Ordinal));
+        return groups;
+    }
+
+    private static string BuildColorsClass(IReadOnlyList<ColorGroupDefinition> groups)
+    {
+        var builder = new StringBuilder();
+        builder.AppendLine("// <auto-generated/>");
+        builder.AppendLine("// Auto-generated by ColorGenerator. Do not edit manually.");
+        builder.AppendLine("using Unity.Scripting.LifecycleManagement;");
+
+        if (groups.Count > 0)
+        {
+            builder.AppendLine("using UnityEngine;");
+        }
+
+        builder.AppendLine();
+
+        builder.AppendLine("namespace Internal {");
+        builder.AppendLine("    [NoAutoStaticsCleanup]");
+        builder.AppendLine("    public static class Colors {");
+
+        var members = new IdentifierScope("Colors", Array.Empty<string>());
+
+        foreach (var group in groups)
+        {
+            members.Declare(group.Name, $"Color group '{group.Name}'");
+            builder.AppendLine($"        public static readonly {group.ClassName} {group.Name} = new();");
+        }
+
+        builder.AppendLine("    }");
+
+        foreach (var group in groups)
+        {
+            builder.AppendLine();
+            builder.AppendLine($"    public sealed class {group.ClassName} {{");
+
+            var entries = new IdentifierScope(group.ClassName, CodeIdentifiers.InheritedMembers(typeof(object)));
+
+            foreach (var entry in group.Entries)
+            {
+                entries.Declare(entry.Name, $"Color group '{group.Name}'");
+                builder.AppendLine($"        public readonly Color {entry.Name} = {FormatColor(entry.Value)};");
             }
 
             builder.AppendLine("    }");
+        }
 
-            foreach (var group in groups)
+        builder.AppendLine("}");
+        return builder.ToString();
+    }
+
+    private static string FormatColor(Color color)
+    {
+        return
+            $"new Color({FormatFloat(color.r)}, {FormatFloat(color.g)}, {FormatFloat(color.b)}, {FormatFloat(color.a)})";
+    }
+
+    private static string FormatFloat(float value)
+    {
+        if (value == 0f)
+            return "0f";
+
+        if (value == 1f)
+            return "1f";
+
+        return value.ToString("R", CultureInfo.InvariantCulture) + "f";
+    }
+
+    public static string ToIdentifier(string name)
+    {
+        if (string.IsNullOrWhiteSpace(name))
+            return string.Empty;
+
+        var builder = new StringBuilder(name.Length);
+        var startWord = true;
+
+        foreach (var character in name)
+        {
+            if (char.IsLetterOrDigit(character) == false)
             {
-                builder.AppendLine();
-                builder.AppendLine($"    public sealed class {group.ClassName} {{");
-
-                var entries = new IdentifierScope(group.ClassName, CodeIdentifiers.InheritedMembers(typeof(object)));
-
-                foreach (var entry in group.Entries)
-                {
-                    entries.Declare(entry.Name, $"Color group '{group.Name}'");
-                    builder.AppendLine($"        public readonly Color {entry.Name} = {FormatColor(entry.Value)};");
-                }
-
-                builder.AppendLine("    }");
+                startWord = true;
+                continue;
             }
 
-            builder.AppendLine("}");
-            return builder.ToString();
-        }
-
-        private static string FormatColor(Color color)
-        {
-            return
-                $"new Color({FormatFloat(color.r)}, {FormatFloat(color.g)}, {FormatFloat(color.b)}, {FormatFloat(color.a)})";
-        }
-
-        private static string FormatFloat(float value)
-        {
-            if (value == 0f)
-                return "0f";
-
-            if (value == 1f)
-                return "1f";
-
-            return value.ToString("R", CultureInfo.InvariantCulture) + "f";
-        }
-
-        public static string ToIdentifier(string name)
-        {
-            if (string.IsNullOrWhiteSpace(name))
-                return string.Empty;
-
-            var builder = new StringBuilder(name.Length);
-            var startWord = true;
-
-            foreach (var character in name)
+            if (startWord)
             {
-                if (char.IsLetterOrDigit(character) == false)
-                {
-                    startWord = true;
-                    continue;
-                }
-
-                if (startWord)
-                {
-                    builder.Append(char.ToUpperInvariant(character));
-                    startWord = false;
-                    continue;
-                }
-
-                builder.Append(character);
+                builder.Append(char.ToUpperInvariant(character));
+                startWord = false;
+                continue;
             }
 
-            if (builder.Length == 0)
-                return string.Empty;
-
-            if (char.IsDigit(builder[0]))
-                return "C" + builder;
-
-            return builder.ToString();
+            builder.Append(character);
         }
 
-        private sealed class ColorGroupDefinition
-        {
-            public string Name;
-            public string ClassName;
-            public List<ColorEntryDefinition> Entries = new();
-        }
+        if (builder.Length == 0)
+            return string.Empty;
 
-        private sealed class ColorEntryDefinition
-        {
-            public string Name;
-            public Color Value;
-        }
+        if (char.IsDigit(builder[0]))
+            return "C" + builder;
+
+        return builder.ToString();
+    }
+
+    private sealed class ColorGroupDefinition
+    {
+        public string Name;
+        public string ClassName;
+        public List<ColorEntryDefinition> Entries = new();
+    }
+
+    private sealed class ColorEntryDefinition
+    {
+        public string Name;
+        public Color Value;
     }
 }

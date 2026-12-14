@@ -1,25 +1,24 @@
 ﻿using System;
 
-namespace Internal
+namespace Internal;
+
+public class FixedUpdateProgression : UpdateProgressionBase, IFixedUpdatable
 {
-    public class FixedUpdateProgression : UpdateProgressionBase, IFixedUpdatable
+    public FixedUpdateProgression(
+        IReadOnlyLifetime lifetime,
+        IUpdater updater,
+        float time,
+        Action<float> callback) : base(lifetime, updater, time, callback)
     {
-        public FixedUpdateProgression(
-            IReadOnlyLifetime lifetime,
-            IUpdater updater,
-            float time,
-            Action<float> callback) : base(lifetime, updater, time, callback)
-        {
-        }
+    }
 
-        protected override void Setup(IReadOnlyLifetime lifetime, IUpdater updater)
-        {
-            updater.Add(lifetime, this);
-        }
+    protected override void Setup(IReadOnlyLifetime lifetime, IUpdater updater)
+    {
+        updater.Add(lifetime, this);
+    }
 
-        public void OnFixedUpdate(float delta)
-        {
-            PassDelta(delta);
-        }
+    public void OnFixedUpdate(float delta)
+    {
+        PassDelta(delta);
     }
 }

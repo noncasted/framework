@@ -91,9 +91,7 @@ public class SessionRequester : ISessionRequester
             serverUrl,
             response.IsLobby);
 
-        var result = Accepted(userId, response.SessionId, serverUrl, string.Empty);
-        result.IsLobby = response.IsLobby;
-        return result;
+        return Accepted(userId, response.SessionId, serverUrl, string.Empty, response.IsLobby);
     }
 
     public async Task<SharedSessionRequests.Result> CreateSolo(Guid userId)
@@ -284,7 +282,7 @@ public class SessionRequester : ISessionRequester
         return (entry, server);
     }
 
-    private SharedSessionRequests.Result Accepted(Guid userId, Guid sessionId, string serverUrl, string code)
+    private SharedSessionRequests.Result Accepted(Guid userId, Guid sessionId, string serverUrl, string code, bool isLobby = false)
     {
         return new SharedSessionRequests.Result
         {
@@ -292,7 +290,8 @@ public class SessionRequester : ISessionRequester
             SessionId = sessionId,
             ServerUrl = serverUrl,
             Code = code,
-            Ticket = _tickets.Issue(userId, sessionId)
+            Ticket = _tickets.Issue(userId, sessionId),
+            IsLobby = isLobby
         };
     }
 

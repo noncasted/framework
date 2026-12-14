@@ -4,96 +4,95 @@ using UnityEditor;
 using UnityEditor.Build.Reporting;
 using UnityEngine;
 
-namespace Internal
+namespace Internal;
+
+/// <summary>
+///     Batchmode entry point for CI/deploy scripts:
+///     Unity -quit -batchmode -projectPath client -executeMethod Internal.WebGlBuild.Build
+///     Output goes to client/build (or -buildOutput), with the settings of the active build profile.
+///     The project <see cref="IPlayerBuildStep" />s run around the build (<see cref="PlayerBuildSteps" />), the
+///     content bundles among them (<see cref="ContentBuild" />).
+///     The submodule stripping of the build is required (<see cref="WebGlStripping" />).
+/// </summary>
+public static class WebGlBuild
 {
-    /// <summary>
-    ///     Batchmode entry point for CI/deploy scripts:
-    ///     Unity -quit -batchmode -projectPath client -executeMethod Internal.WebGlBuild.Build
-    ///     Output goes to client/build (or -buildOutput), with the settings of the active build profile.
-    ///     The project <see cref="IPlayerBuildStep" />s run around the build (<see cref="PlayerBuildSteps" />), the
-    ///     content bundles among them (<see cref="ContentBuild" />).
-    ///     The submodule stripping of the build is required (<see cref="WebGlStripping" />).
-    /// </summary>
-    public static class WebGlBuild
+    private const string DefaultOutput = "build";
+
+    private static readonly ILog _log = Logs.Of(typeof(WebGlBuild));
+
+    [MenuItem(FrameworkMenu.Build + "WebGL", priority = FrameworkMenu.GroupPriority)]
+    public static void Build()
     {
-        private const string DefaultOutput = "build";
+        var output = GetArgument("-buildOutput") ?? DefaultOutput;
 
-        private static readonly ILog _log = Logs.Of(typeof(WebGlBuild));
-
-        [MenuItem(FrameworkMenu.Build + "WebGL", priority = FrameworkMenu.GroupPriority)]
-        public static void Build()
+        if (Application.isBatchMode == false)
         {
-            var output = GetArgument("-buildOutput") ?? DefaultOutput;
-
-            if (Application.isBatchMode == false)
-            {
-                BuildChecked(output);
-                return;
-            }
-
-            // -quit alone swallows exceptions and still exits 0, so the deploy
-            // script would happily package a stale build. Exit explicitly: 1 for a failed
-            // build and for any exception (a project step included), only after every AfterBuild.
-            try
-            {
-                BuildChecked(output);
-            }
-            catch (Exception exception)
-            {
-                _log.Exception(exception);
-                EditorApplication.Exit(1);
-                return;
-            }
-
-            EditorApplication.Exit(0);
+            BuildChecked(output);
+            return;
         }
 
-        private static void BuildChecked(string output)
+        // -quit alone swallows exceptions and still exits 0, so the deploy
+        // script would happily package a stale build. Exit explicitly: 1 for a failed
+        // build and for any exception (a project step included), only after every AfterBuild.
+        try
         {
-            WebGlStripping.Require();
-
-            var report = PlayerBuildSteps.Run(BuildTarget.WebGL, () => BuildPlayer(output));
-            var summary = report.summary;
-
-            _log.Info("WebGL build {Result}: {Bytes} bytes -> {Output}", summary.result, summary.totalSize, output);
-
-            if (summary.result != BuildResult.Succeeded)
-                throw new Exception($"WebGL build failed: {summary.result}");
+            BuildChecked(output);
+        }
+        catch (Exception exception)
+        {
+            _log.Exception(exception);
+            EditorApplication.Exit(1);
+            return;
         }
 
-        private static BuildReport BuildPlayer(string output)
+        EditorApplication.Exit(0);
+    }
+
+    private static void BuildChecked(string output)
+    {
+        WebGlStripping.Require();
+
+        var report = PlayerBuildSteps.Run(BuildTarget.WebGL, () => BuildPlayer(output));
+        var summary = report.summary;
+
+        _log.Info("WebGL build {Result}: {Bytes} bytes -> {Output}", summary.result, summary.totalSize, output);
+
+        if (summary.result != BuildResult.Succeeded)
+            throw new Exception($"WebGL build failed: {summary.result}");
+    }
+
+    private static BuildReport BuildPlayer(string output)
+    {
+        var scenes = EditorBuildSettings.scenes
+                                        .Where(scene => scene.enabled)
+                                        .Select(scene => scene.path)
+                                        .ToArray();
+
+        if (scenes.Length == 0)
+            throw new Exception("No enabled scenes in Build Settings.");
+
+        var options = new BuildPlayerOptions
         {
-            var scenes = EditorBuildSettings.scenes
-                                            .Where(scene => scene.enabled)
-                                            .Select(scene => scene.path)
-                                            .ToArray();
+            scenes = scenes,
+            locationPathName = output,
+            target = BuildTarget.WebGL,
+            targetGroup = BuildTargetGroup.WebGL,
+            options = BuildOptions.None
+        };
 
-            if (scenes.Length == 0)
-                throw new Exception("No enabled scenes in Build Settings.");
+        return BuildPipeline.BuildPlayer(options);
+    }
 
-            var options = new BuildPlayerOptions
-            {
-                scenes = scenes,
-                locationPathName = output,
-                target = BuildTarget.WebGL,
-                targetGroup = BuildTargetGroup.WebGL,
-                options = BuildOptions.None
-            };
+    private static string GetArgument(string name)
+    {
+        var args = Environment.GetCommandLineArgs();
 
-            return BuildPipeline.BuildPlayer(options);
+        for (var i = 0; i < args.Length - 1; i++)
+        {
+            if (args[i] == name)
+                return args[i + 1];
         }
 
-        private static string GetArgument(string name)
-        {
-            var args = Environment.GetCommandLineArgs();
-
-            for (var i = 0; i < args.Length - 1; i++)
-            {
-                if (args[i] == name)
-                    return args[i + 1];
-            }
-
-            return null;
-        }
+        return null;
     }
 }

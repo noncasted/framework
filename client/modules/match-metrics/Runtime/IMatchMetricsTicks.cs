@@ -1,8 +1,7 @@
-namespace Global.MatchMetrics
+namespace Global.MatchMetrics;
+
+// A monotonic real clock in milliseconds.
+public interface IMatchMetricsTicks
 {
-    // A monotonic real clock in milliseconds.
-    public interface IMatchMetricsTicks
-    {
-        double NowMs { get; }
-    }
+    double NowMs { get; }
 }

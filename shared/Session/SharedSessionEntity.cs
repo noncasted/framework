@@ -1,43 +1,42 @@
 using System.Collections.Generic;
 using MemoryPack;
 
-namespace Shared
+namespace Shared;
+
+public static partial class SharedSessionEntity
 {
-    public static partial class SharedSessionEntity
+    [MemoryPackable]
+    public partial class CreateRequest : INetworkContext
     {
-        [MemoryPackable]
-        public partial class CreateRequest : INetworkContext
-        {
-            public int Id { get; set; }
-            public IReadOnlyList<SharedSessionObject.PropertyUpdate> Properties { get; set; }
-            [MemoryPackAllowSerialize] public IEntityPayload Payload { get; set; }
-        }
+        public required int Id { get; init; }
+        public IReadOnlyList<SharedSessionObject.PropertyUpdate> Properties { get; init; }
+        [MemoryPackAllowSerialize] public required IEntityPayload Payload { get; init; }
+    }
 
-        [MemoryPackable]
-        public partial class CreateResponse : INetworkContext
-        {
-            public int EntityId { get; set; }
-        }
+    [MemoryPackable]
+    public partial class CreateResponse : INetworkContext
+    {
+        public required int EntityId { get; init; }
+    }
 
-        [MemoryPackable]
-        public partial class CreatedOverview : INetworkContext
-        {
-            public int OwnerId { get; set; }
-            public int EntityId { get; set; }
-            public IReadOnlyList<SharedSessionObject.PropertyUpdate> Properties { get; set; }
-            [MemoryPackAllowSerialize] public IEntityPayload Payload { get; set; }
-        }
+    [MemoryPackable]
+    public partial class CreatedOverview : INetworkContext
+    {
+        public required int OwnerId { get; init; }
+        public required int EntityId { get; init; }
+        public IReadOnlyList<SharedSessionObject.PropertyUpdate> Properties { get; init; }
+        [MemoryPackAllowSerialize] public required IEntityPayload Payload { get; init; }
+    }
 
-        [MemoryPackable]
-        public partial class Destroy : INetworkContext
-        {
-            public int EntityId { get; set; }
-        }
+    [MemoryPackable]
+    public partial class Destroy : INetworkContext
+    {
+        public required int EntityId { get; init; }
+    }
 
-        [MemoryPackable]
-        public partial class DestroyUpdate : INetworkContext
-        {
-            public int EntityId { get; set; }
-        }
+    [MemoryPackable]
+    public partial class DestroyUpdate : INetworkContext
+    {
+        public required int EntityId { get; init; }
     }
 }

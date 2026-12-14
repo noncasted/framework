@@ -1,11 +1,10 @@
-namespace Shared
+namespace Shared;
+
+public enum GrainKeyType
 {
-    public enum GrainKeyType
-    {
-        Integer = 100,
-        String = 200,
-        Guid = 300,
-        IntegerAndString = 400,
-        GuidAndString = 500
-    }
+    Integer = 100,
+    String = 200,
+    Guid = 300,
+    IntegerAndString = 400,
+    GuidAndString = 500
 }

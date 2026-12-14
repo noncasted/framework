@@ -1,14 +1,13 @@
-namespace Internal.Tests
-{
-    // A plain entity view: no prefab, no components.
-    public sealed class ScopeTestEntityView : IScopeEntityView
-    {
-        public void CreateViews(IEntityBuilder builder)
-        {
-        }
+namespace Internal.Tests;
 
-        public void Bind(IContainer container)
-        {
-        }
+// A plain entity view: no prefab, no components.
+public sealed class ScopeTestEntityView : IScopeEntityView
+{
+    public void CreateViews(IEntityBuilder builder)
+    {
+    }
+
+    public void Bind(IContainer container)
+    {
     }
 }

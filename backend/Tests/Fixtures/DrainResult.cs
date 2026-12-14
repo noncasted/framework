@@ -13,21 +13,24 @@ public record DrainResult(IReadOnlyList<BatchExecutionInfo> ExecutionTrace, bool
 
 public static class DrainResultExtensions
 {
-    public static void AssertDrainedSuccessfully(this DrainResult result)
+    extension(DrainResult result)
     {
-        if (!result.ReachedQuiescence)
-            throw new Exception("Drain did not reach quiescence");
+        public void AssertDrainedSuccessfully()
+        {
+            if (!result.ReachedQuiescence)
+                throw new Exception("Drain did not reach quiescence");
 
-        if (!result.AllSucceeded)
-            throw new Exception($"Drain had failures: {FormatTrace(result)}");
-    }
+            if (!result.AllSucceeded)
+                throw new Exception($"Drain had failures: {FormatTrace(result)}");
+        }
 
-    public static void AssertDrainedWithWork(this DrainResult result)
-    {
-        result.AssertDrainedSuccessfully();
+        public void AssertDrainedWithWork()
+        {
+            result.AssertDrainedSuccessfully();
 
-        if (result.TotalTasks == 0)
-            throw new Exception("Drain completed but no work was executed");
+            if (result.TotalTasks == 0)
+                throw new Exception("Drain completed but no work was executed");
+        }
     }
 
     private static string FormatTrace(DrainResult result)

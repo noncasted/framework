@@ -21,21 +21,24 @@ namespace Framework.Tests.Hosting;
 
 public static class HostingTestSessionExtensions
 {
-    // The lobby service of a lobby session.
-    public static LobbyService LobbyService(this TestSession session)
+    extension(TestSession session)
     {
-        return session.Provider.GetServices<IService>().OfType<LobbyService>().Single();
-    }
+        // The lobby service of a lobby session.
+        public LobbyService LobbyService()
+        {
+            return session.Provider.GetServices<IService>().OfType<LobbyService>().Single();
+        }
 
-    // The listing service of a match started by a lobby; null for any other session.
-    public static MatchListingService? MatchListing(this TestSession session)
-    {
-        return session.Provider.GetServices<IService>().OfType<MatchListingService>().SingleOrDefault();
-    }
+        // The listing service of a match started by a lobby; null for any other session.
+        public MatchListingService? MatchListing()
+        {
+            return session.Provider.GetServices<IService>().OfType<MatchListingService>().SingleOrDefault();
+        }
 
-    public static LobbySessionInfo LobbyInfo(this TestSession session)
-    {
-        return session.Provider.GetRequiredService<LobbySessionInfo>();
+        public LobbySessionInfo LobbyInfo()
+        {
+            return session.Provider.GetRequiredService<LobbySessionInfo>();
+        }
     }
 
     // A join by the code of a lobby that has not started its match (what the meta sends then).

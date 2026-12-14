@@ -1,14 +1,13 @@
-namespace Internal.Tests
-{
-    internal sealed class BenchLarge06 : IBenchEntityComponent
-    {
-        public readonly BenchMatchRules Parent;
-        public readonly BenchLarge05 Previous;
+namespace Internal.Tests;
 
-        public BenchLarge06(BenchMatchRules parent, BenchLarge05 previous)
-        {
-            Parent = parent;
-            Previous = previous;
-        }
+internal sealed class BenchLarge06 : IBenchEntityComponent
+{
+    public readonly BenchMatchRules Parent;
+    public readonly BenchLarge05 Previous;
+
+    public BenchLarge06(BenchMatchRules parent, BenchLarge05 previous)
+    {
+        Parent = parent;
+        Previous = previous;
     }
 }

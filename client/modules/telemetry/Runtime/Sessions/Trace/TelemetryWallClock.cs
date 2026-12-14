@@ -1,9 +1,8 @@
 using System;
 
-namespace Global.Telemetry
+namespace Global.Telemetry;
+
+public class TelemetryWallClock : ITelemetryWallClock
 {
-    public class TelemetryWallClock : ITelemetryWallClock
-    {
-        public long NowMilliseconds => DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
-    }
+    public long NowMilliseconds => DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
 }

@@ -68,7 +68,7 @@ public class SessionCoreTests : LifetimeTest
         var core = Create(start: false);
         var service = new Service("Game");
         // A plain type of the protocol stands for the state of a game service.
-        var property = new ValueProperty<SharedSessionLatency.Ping>(1);
+        var property = new ValueProperty<LobbyCountdownState>(1);
         property.RestrictWriter(user => user.Index == 1);
         service.BindProperty(property);
         core.AddService(service);
@@ -83,14 +83,14 @@ public class SessionCoreTests : LifetimeTest
         core.OnRequest(firstUser, request, 1);
         core.OnRequest(secondUser, request, 1);
 
-        var value = MemoryPack.MemoryPackSerializer.Serialize(new SharedSessionLatency.Ping { Id = 7 });
+        var value = MemoryPack.MemoryPackSerializer.Serialize(new LobbyCountdownState { SecondsLeft = 7 });
 
         core.OnOneWay(secondUser, new SharedSessionObject.SetProperty { ObjectId = service.Id, PropertyId = 1, Value = value });
-        property.Value.Id.Should().Be(0);
+        property.Value.SecondsLeft.Should().Be(0);
         first.OneWay.OfType<SharedSessionObject.PropertyUpdate>().Should().BeEmpty();
 
         core.OnOneWay(firstUser, new SharedSessionObject.SetProperty { ObjectId = service.Id, PropertyId = 1, Value = value });
-        property.Value.Id.Should().Be(7);
+        property.Value.SecondsLeft.Should().Be(7);
         second.OneWay.OfType<SharedSessionObject.PropertyUpdate>().Single().Version.Should().Be(1);
     }
 

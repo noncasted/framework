@@ -1,11 +1,13 @@
 using System;
 using UnityEngine;
 
-namespace Global.Publisher
+namespace Global.Publisher;
+
+public static class BannerSizeExtensions
 {
-    public static class BannerSizeExtensions
+    extension(BannerSize size)
     {
-        public static Vector2Int Pixels(this BannerSize size)
+        public Vector2Int Pixels()
         {
             return size switch
             {
@@ -19,7 +21,7 @@ namespace Global.Publisher
         }
 
         // "728x90": the size as the platforms name it.
-        public static string Name(this BannerSize size)
+        public string Name()
         {
             var pixels = size.Pixels();
             return $"{pixels.x}x{pixels.y}";

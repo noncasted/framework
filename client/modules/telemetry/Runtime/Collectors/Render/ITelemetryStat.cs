@@ -1,8 +1,7 @@
-namespace Global.Telemetry
+namespace Global.Telemetry;
+
+public interface ITelemetryStat
 {
-    public interface ITelemetryStat
-    {
-        // The value of the last finished frame.
-        long LastValue { get; }
-    }
+    // The value of the last finished frame.
+    long LastValue { get; }
 }

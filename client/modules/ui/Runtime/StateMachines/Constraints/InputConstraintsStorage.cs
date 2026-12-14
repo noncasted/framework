@@ -1,52 +1,51 @@
 ﻿using System;
 using System.Collections.Generic;
 
-namespace Global.UI
-{
-    // Which kinds of input are allowed now. A visible UI state adds its constraints (IUIState.Constraints) and
-    // removes them when it is hidden or exits; the kind is allowed while no state disables it.
-    public interface IInputConstraintsStorage
-    {
-        // True - the input of this kind is allowed.
-        bool this[InputConstraints key] { get; }
+namespace Global.UI;
 
-        void Add(IUIConstraints uiConstraints);
-        void Remove(IUIConstraints uiConstraints);
+// Which kinds of input are allowed now. A visible UI state adds its constraints (IUIState.Constraints) and
+// removes them when it is hidden or exits; the kind is allowed while no state disables it.
+public interface IInputConstraintsStorage
+{
+    // True - the input of this kind is allowed.
+    bool this[InputConstraints key] { get; }
+
+    void Add(IUIConstraints uiConstraints);
+    void Remove(IUIConstraints uiConstraints);
+}
+
+public class InputConstraintsStorage : IInputConstraintsStorage
+{
+    // Number of the visible states that disable each kind of input. The kinds are declared by the framework and
+    // by the project, so the storage does not list them: a kind no state has disabled yet is not here.
+    private readonly Dictionary<InputConstraints, int> _constraints = new();
+
+    public bool this[InputConstraints key] => _constraints.TryGetValue(key, out var count) == false || count == 0;
+
+    // IUIConstraints.Input: false - the state disables this kind of input, true - leaves it allowed.
+    public void Add(IUIConstraints uiConstraints)
+    {
+        foreach (var (key, isAllowed) in uiConstraints.Input)
+        {
+            if (isAllowed == true)
+                continue;
+
+            _constraints.TryGetValue(key, out var count);
+            _constraints[key] = count + 1;
+        }
     }
 
-    public class InputConstraintsStorage : IInputConstraintsStorage
+    public void Remove(IUIConstraints uiConstraints)
     {
-        // Number of the visible states that disable each kind of input. The kinds are declared by the framework and
-        // by the project, so the storage does not list them: a kind no state has disabled yet is not here.
-        private readonly Dictionary<InputConstraints, int> _constraints = new();
-
-        public bool this[InputConstraints key] => _constraints.TryGetValue(key, out var count) == false || count == 0;
-
-        // IUIConstraints.Input: false - the state disables this kind of input, true - leaves it allowed.
-        public void Add(IUIConstraints uiConstraints)
+        foreach (var (key, isAllowed) in uiConstraints.Input)
         {
-            foreach (var (key, isAllowed) in uiConstraints.Input)
-            {
-                if (isAllowed == true)
-                    continue;
+            if (isAllowed == true)
+                continue;
 
-                _constraints.TryGetValue(key, out var count);
-                _constraints[key] = count + 1;
-            }
-        }
+            if (_constraints.TryGetValue(key, out var count) == false || count == 0)
+                throw new InvalidOperationException($"[InputConstraints] {key} is removed more times than added");
 
-        public void Remove(IUIConstraints uiConstraints)
-        {
-            foreach (var (key, isAllowed) in uiConstraints.Input)
-            {
-                if (isAllowed == true)
-                    continue;
-
-                if (_constraints.TryGetValue(key, out var count) == false || count == 0)
-                    throw new InvalidOperationException($"[InputConstraints] {key} is removed more times than added");
-
-                _constraints[key] = count - 1;
-            }
+            _constraints[key] = count - 1;
         }
     }
 }

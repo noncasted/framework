@@ -3,94 +3,93 @@ using System.Collections.Generic;
 using UnityEditor;
 using UnityEngine;
 
-namespace Internal
+namespace Internal;
+
+internal static class AudioGroupAssetWriter
 {
-    internal static class AudioGroupAssetWriter
+    internal static void WriteGroupAssets(IReadOnlyList<AudioGroupDefinition> groups, string groupsFolder)
     {
-        internal static void WriteGroupAssets(IReadOnlyList<AudioGroupDefinition> groups, string groupsFolder)
+        CatalogPaths.EnsureFolder(groupsFolder);
+
+        var writtenPaths = new HashSet<string>(StringComparer.Ordinal);
+
+        foreach (var group in groups)
         {
-            CatalogPaths.EnsureFolder(groupsFolder);
-
-            var writtenPaths = new HashSet<string>(StringComparer.Ordinal);
-
-            foreach (var group in groups)
-            {
-                var path = $"{groupsFolder}/{group.Name}.asset";
-                writtenPaths.Add(path);
-                WriteGroupAsset(path, group);
-            }
-
-            CatalogGroupAssets.DeleteStale<AudioGroupAsset>(groupsFolder, writtenPaths);
+            var path = $"{groupsFolder}/{group.Name}.asset";
+            writtenPaths.Add(path);
+            WriteGroupAsset(path, group);
         }
 
-        private static void WriteGroupAsset(string path, AudioGroupDefinition group)
+        CatalogGroupAssets.DeleteStale<AudioGroupAsset>(groupsFolder, writtenPaths);
+    }
+
+    private static void WriteGroupAsset(string path, AudioGroupDefinition group)
+    {
+        var asset = AssetDatabase.LoadAssetAtPath<AudioGroupAsset>(path);
+
+        if (asset == null)
         {
-            var asset = AssetDatabase.LoadAssetAtPath<AudioGroupAsset>(path);
-
-            if (asset == null)
-            {
-                asset = ScriptableObject.CreateInstance<AudioGroupAsset>();
-                AssetDatabase.CreateAsset(asset, path);
-            }
-
-            if (EntriesMatch(asset, group.Properties) == false)
-            {
-                ApplyEntries(asset, group.Properties);
-                EditorUtility.SetDirty(asset);
-            }
-
-            group.SetGuid(AssetDatabase.AssetPathToGUID(path));
+            asset = ScriptableObject.CreateInstance<AudioGroupAsset>();
+            AssetDatabase.CreateAsset(asset, path);
         }
 
-        private static bool EntriesMatch(AudioGroupAsset asset, IReadOnlyList<AudioPropertyDefinition> properties)
+        if (EntriesMatch(asset, group.Properties) == false)
         {
-            var serializedObject = new SerializedObject(asset);
-            var entries = serializedObject.FindProperty("_entries");
+            ApplyEntries(asset, group.Properties);
+            EditorUtility.SetDirty(asset);
+        }
 
-            if (entries == null || entries.isArray == false)
+        group.SetGuid(AssetDatabase.AssetPathToGUID(path));
+    }
+
+    private static bool EntriesMatch(AudioGroupAsset asset, IReadOnlyList<AudioPropertyDefinition> properties)
+    {
+        var serializedObject = new SerializedObject(asset);
+        var entries = serializedObject.FindProperty("_entries");
+
+        if (entries == null || entries.isArray == false)
+            return false;
+
+        if (entries.arraySize != properties.Count)
+            return false;
+
+        for (var i = 0; i < properties.Count; i++)
+        {
+            var property = properties[i];
+            var entry = entries.GetArrayElementAtIndex(i);
+
+            if (entry.FindPropertyRelative(AudioAssetEntry.NameKey).stringValue != property.PropertyName)
                 return false;
 
-            if (entries.arraySize != properties.Count)
+            if (entry.FindPropertyRelative(AudioAssetEntry.ClipKey).objectReferenceValue != property.Clip)
                 return false;
 
-            for (var i = 0; i < properties.Count; i++)
-            {
-                var property = properties[i];
-                var entry = entries.GetArrayElementAtIndex(i);
+            if (entry.FindPropertyRelative(AudioAssetEntry.EncodedKey).objectReferenceValue != property.Encoded)
+                return false;
 
-                if (entry.FindPropertyRelative(AudioAssetEntry.NameKey).stringValue != property.PropertyName)
-                    return false;
-
-                if (entry.FindPropertyRelative(AudioAssetEntry.ClipKey).objectReferenceValue != property.Clip)
-                    return false;
-
-                if (entry.FindPropertyRelative(AudioAssetEntry.EncodedKey).objectReferenceValue != property.Encoded)
-                    return false;
-
-                if (Mathf.Approximately(entry.FindPropertyRelative(AudioAssetEntry.VolumeKey).floatValue, property.Volume) == false)
-                    return false;
-            }
-
-            return true;
+            if (Mathf.Approximately(entry.FindPropertyRelative(AudioAssetEntry.VolumeKey).floatValue, property.Volume) == false)
+                return false;
         }
 
-        private static void ApplyEntries(AudioGroupAsset asset, IReadOnlyList<AudioPropertyDefinition> properties)
+        return true;
+    }
+
+    private static void ApplyEntries(AudioGroupAsset asset, IReadOnlyList<AudioPropertyDefinition> properties)
+    {
+        var serializedObject = new SerializedObject(asset);
+        var entries = serializedObject.FindProperty("_entries");
+        entries.arraySize = properties.Count;
+
+        for (var i = 0; i < properties.Count; i++)
         {
-            var serializedObject = new SerializedObject(asset);
-            var entries = serializedObject.FindProperty("_entries");
-            entries.arraySize = properties.Count;
-
-            for (var i = 0; i < properties.Count; i++)
-            {
-                var property = properties[i];
-                var entry = entries.GetArrayElementAtIndex(i);
-                entry.FindPropertyRelative(AudioAssetEntry.NameKey).stringValue = property.PropertyName;
-                entry.FindPropertyRelative(AudioAssetEntry.ClipKey).objectReferenceValue = property.Clip;
-                entry.FindPropertyRelative(AudioAssetEntry.EncodedKey).objectReferenceValue = property.Encoded;
-                entry.FindPropertyRelative(AudioAssetEntry.VolumeKey).floatValue = property.Volume;
-            }
-
-            serializedObject.ApplyModifiedPropertiesWithoutUndo();
+            var property = properties[i];
+            var entry = entries.GetArrayElementAtIndex(i);
+            entry.FindPropertyRelative(AudioAssetEntry.NameKey).stringValue = property.PropertyName;
+            entry.FindPropertyRelative(AudioAssetEntry.ClipKey).objectReferenceValue = property.Clip;
+            entry.FindPropertyRelative(AudioAssetEntry.EncodedKey).objectReferenceValue = property.Encoded;
+            entry.FindPropertyRelative(AudioAssetEntry.VolumeKey).floatValue = property.Volume;
         }
+
+        serializedObject.ApplyModifiedPropertiesWithoutUndo();
     }
 }

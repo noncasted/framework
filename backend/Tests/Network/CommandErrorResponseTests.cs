@@ -69,7 +69,7 @@ public class CommandErrorResponseTests
         await using var pair = await GamePair.Create(new ThrowingGameCommand(), new ThrowingOneWayCommand());
 
         await pair.Client.SendOneWay(new SharedSessionLatency.Pong { Id = 1 });
-        await pair.Client.SendOneWay(new SharedSessionObject.SetProperty());
+        await pair.Client.SendOneWay(new SharedSessionObject.SetProperty { ObjectId = 0, PropertyId = 0, Value = [] });
         await pair.Client.SendRequest(new SharedSessionLatency.Ping { Id = 2 }, 9);
 
         var response = await pair.Client.ReadResponse();

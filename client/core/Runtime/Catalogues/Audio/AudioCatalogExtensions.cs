@@ -1,15 +1,17 @@
 using Cysharp.Threading.Tasks;
 
-namespace Internal
+namespace Internal;
+
+public static class AudioCatalogExtensions
 {
-    public static class AudioCatalogExtensions
+    extension(IScopeBuilder builder)
     {
-        public static IScopeBuilder RequestAudioGroup(this IScopeBuilder builder, AudioGroup group)
+        public IScopeBuilder RequestAudioGroup(AudioGroup group)
         {
             return builder.RequestAssetGroup(group, "Audio");
         }
 
-        public static UniTask LoadAudioGroup(this IScopeBuilder builder, AudioGroup group)
+        public UniTask LoadAudioGroup(AudioGroup group)
         {
             return builder.LoadAssetGroup(group, "Audio");
         }

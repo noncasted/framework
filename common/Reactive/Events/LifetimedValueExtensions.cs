@@ -1,27 +1,37 @@
 using System;
 
-namespace Internal
+namespace Internal;
+
+// The synchronous views of a lifetimed value. The waits are platform extensions: UniTask on the client
+// (ReactiveUniTaskExtensions of the core), Task on the backend (ReactiveTaskExtensions of Common).
+public static class LifetimedValueExtensions
 {
-    // The synchronous views of a lifetimed value. The waits are platform extensions: UniTask on the client
-    // (ReactiveUniTaskExtensions of the core), Task on the backend (ReactiveTaskExtensions of Common).
-    public static class LifetimedValueExtensions
+    extension<T>(ILifetimedValue<T> property)
     {
-        public static void View<T>(this ILifetimedValue<T> property, IReadOnlyLifetime lifetime, Action listener)
+        public void View(IReadOnlyLifetime lifetime, Action listener)
         {
             property.Advise(lifetime, (_, _) => listener.Invoke());
             listener.Invoke();
         }
 
-        public static void View<T>(this ILifetimedValue<T> property, IReadOnlyLifetime lifetime, Action<T> listener)
+        public void View(IReadOnlyLifetime lifetime, Action<T> listener)
         {
             property.Advise(lifetime, (_, value) => listener.Invoke(value));
             listener.Invoke(property.Value);
         }
 
-        public static void ViewNotNull<T>(
-            this ILifetimedValue<T> property,
-            IReadOnlyLifetime lifetime,
-            Action<T> listener) where T : class
+        public void View(IReadOnlyLifetime lifetime, Action<IReadOnlyLifetime, T> listener)
+        {
+            // The value lifetime given to the listener is bounded by the subscriber lifetime too: whatever the
+            // listener subscribes in it ends with the subscription, not only with the next value.
+            property.Advise(lifetime, (valueLifetime, value) => listener.Invoke(valueLifetime.Intersect(lifetime), value));
+            listener.Invoke(property.ValueLifetime.Intersect(lifetime), property.Value);
+        }
+    }
+
+    extension<T>(ILifetimedValue<T> property) where T : class
+    {
+        public void ViewNotNull(IReadOnlyLifetime lifetime, Action<T> listener)
         {
             property.Advise(lifetime, (_, value) => {
                 if (value != null)
@@ -32,10 +42,7 @@ namespace Internal
                 listener.Invoke(property.Value);
         }
 
-        public static void ViewNotNull<T>(
-            this ILifetimedValue<T> property,
-            IReadOnlyLifetime lifetime,
-            Action<IReadOnlyLifetime, T> listener) where T : class
+        public void ViewNotNull(IReadOnlyLifetime lifetime, Action<IReadOnlyLifetime, T> listener)
         {
             property.Advise(lifetime, (valueLifetime, value) => {
                 if (value != null)
@@ -45,22 +52,11 @@ namespace Internal
             if (property.Value != null)
                 listener.Invoke(property.ValueLifetime.Intersect(lifetime), property.Value);
         }
+    }
 
-        public static void View<T>(
-            this ILifetimedValue<T> property,
-            IReadOnlyLifetime lifetime,
-            Action<IReadOnlyLifetime, T> listener)
-        {
-            // The value lifetime given to the listener is bounded by the subscriber lifetime too: whatever the
-            // listener subscribes in it ends with the subscription, not only with the next value.
-            property.Advise(lifetime, (valueLifetime, value) => listener.Invoke(valueLifetime.Intersect(lifetime), value));
-            listener.Invoke(property.ValueLifetime.Intersect(lifetime), property.Value);
-        }
-
-        public static void AdviseTrue(
-            this ILifetimedValue<bool> property,
-            IReadOnlyLifetime lifetime,
-            Action listener)
+    extension(ILifetimedValue<bool> property)
+    {
+        public void AdviseTrue(IReadOnlyLifetime lifetime, Action listener)
         {
             property.Advise(lifetime, (_, value) => OnChange(value));
 
@@ -73,10 +69,7 @@ namespace Internal
             }
         }
 
-        public static void AdviseFalse(
-            this ILifetimedValue<bool> property,
-            IReadOnlyLifetime lifetime,
-            Action listener)
+        public void AdviseFalse(IReadOnlyLifetime lifetime, Action listener)
         {
             property.Advise(lifetime, (_, value) => OnChange(value));
 
@@ -89,10 +82,7 @@ namespace Internal
             }
         }
 
-        public static void AdviseTrue(
-            this ILifetimedValue<bool> property,
-            IReadOnlyLifetime lifetime,
-            Action<IReadOnlyLifetime> listener)
+        public void AdviseTrue(IReadOnlyLifetime lifetime, Action<IReadOnlyLifetime> listener)
         {
             property.Advise(lifetime, OnChange);
 
@@ -105,10 +95,7 @@ namespace Internal
             }
         }
 
-        public static void ViewTrue(
-            this ILifetimedValue<bool> property,
-            IReadOnlyLifetime lifetime,
-            Action<IReadOnlyLifetime> listener)
+        public void ViewTrue(IReadOnlyLifetime lifetime, Action<IReadOnlyLifetime> listener)
         {
             ILifetime trueLifetime = null;
             property.View(lifetime, (_, value) => OnChange(value));

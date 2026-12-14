@@ -1,12 +1,11 @@
-namespace Internal.Tests
-{
-    internal sealed class BenchRootPublisher : IBenchSetup
-    {
-        public readonly BenchRootLog Log;
+namespace Internal.Tests;
 
-        public BenchRootPublisher(BenchRootLog log)
-        {
-            Log = log;
-        }
+internal sealed class BenchRootPublisher : IBenchSetup
+{
+    public readonly BenchRootLog Log;
+
+    public BenchRootPublisher(BenchRootLog log)
+    {
+        Log = log;
     }
 }

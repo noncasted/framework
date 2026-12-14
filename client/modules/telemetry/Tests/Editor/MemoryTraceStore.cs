@@ -1,23 +1,22 @@
-namespace Global.Telemetry.Tests
+namespace Global.Telemetry.Tests;
+
+// The storage of the page: shared by two fixtures, it is a page that died and the next one.
+public class MemoryTraceStore : ITelemetryTraceStore
 {
-    // The storage of the page: shared by two fixtures, it is a page that died and the next one.
-    public class MemoryTraceStore : ITelemetryTraceStore
+    public string Text { get; private set; }
+
+    public string Read()
     {
-        public string Text { get; private set; }
+        return Text;
+    }
 
-        public string Read()
-        {
-            return Text;
-        }
+    public void Write(string text)
+    {
+        Text = text;
+    }
 
-        public void Write(string text)
-        {
-            Text = text;
-        }
-
-        public void Clear()
-        {
-            Text = null;
-        }
+    public void Clear()
+    {
+        Text = null;
     }
 }

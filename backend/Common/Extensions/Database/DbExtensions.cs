@@ -48,50 +48,53 @@ public static class DbExtensions
         }
     }
 
-    public static async Task CreateIfNotExists(this NpgsqlConnection connection, string tableName, string createSql)
+    extension(NpgsqlConnection connection)
     {
-        if (await connection.IsTableExists(tableName) == true)
-            return;
+        public async Task CreateIfNotExists(string tableName, string createSql)
+        {
+            if (await connection.IsTableExists(tableName) == true)
+                return;
 
-        await using var createCommand = new NpgsqlCommand(createSql, connection);
-        await createCommand.ExecuteNonQueryAsync();
-    }
+            await using var createCommand = new NpgsqlCommand(createSql, connection);
+            await createCommand.ExecuteNonQueryAsync();
+        }
 
-    public static async Task<bool> IsTableExists(this NpgsqlConnection connection, string tableName)
-    {
-        var checkTableQuery = $@"
-                SELECT EXISTS (
-                    SELECT 1
-                    FROM information_schema.tables
-                    WHERE table_schema = 'public' AND table_name = '{tableName}'
-                );";
+        public async Task<bool> IsTableExists(string tableName)
+        {
+            var checkTableQuery = $@"
+                    SELECT EXISTS (
+                        SELECT 1
+                        FROM information_schema.tables
+                        WHERE table_schema = 'public' AND table_name = '{tableName}'
+                    );";
 
-        await using var checkTableCommand = new NpgsqlCommand(checkTableQuery, connection);
-        var result = await checkTableCommand.ExecuteScalarAsync();
+            await using var checkTableCommand = new NpgsqlCommand(checkTableQuery, connection);
+            var result = await checkTableCommand.ExecuteScalarAsync();
 
-        if (result is not bool tableExists)
-            throw new Exception("Failed to check if table exists");
+            if (result is not bool tableExists)
+                throw new Exception("Failed to check if table exists");
 
-        return tableExists;
-    }
+            return tableExists;
+        }
 
-    public static async Task Truncate(this NpgsqlConnection connection, string tableName)
-    {
-        if (await connection.IsTableExists(tableName) == false)
-            return;
+        public async Task Truncate(string tableName)
+        {
+            if (await connection.IsTableExists(tableName) == false)
+                return;
 
-        var truncateQuery = $"TRUNCATE TABLE {tableName} CASCADE;";
-        await using var truncateCommand = new NpgsqlCommand(truncateQuery, connection);
-        await truncateCommand.ExecuteNonQueryAsync();
-    }
+            var truncateQuery = $"TRUNCATE TABLE {tableName} CASCADE;";
+            await using var truncateCommand = new NpgsqlCommand(truncateQuery, connection);
+            await truncateCommand.ExecuteNonQueryAsync();
+        }
 
-    public static async Task Drop(this NpgsqlConnection connection, string tableName)
-    {
-        if (await connection.IsTableExists(tableName) == false)
-            return;
+        public async Task Drop(string tableName)
+        {
+            if (await connection.IsTableExists(tableName) == false)
+                return;
 
-        var truncateQuery = $"DROP TABLE IF EXISTS {tableName} CASCADE;";
-        await using var truncateCommand = new NpgsqlCommand(truncateQuery, connection);
-        await truncateCommand.ExecuteNonQueryAsync();
+            var truncateQuery = $"DROP TABLE IF EXISTS {tableName} CASCADE;";
+            await using var truncateCommand = new NpgsqlCommand(truncateQuery, connection);
+            await truncateCommand.ExecuteNonQueryAsync();
+        }
     }
 }

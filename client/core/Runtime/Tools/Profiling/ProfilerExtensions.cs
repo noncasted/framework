@@ -1,15 +1,17 @@
-﻿using System;
+using System;
 using Cysharp.Threading.Tasks;
 
-namespace Internal
+namespace Internal;
+
+public static class ProfilerExtensions
 {
-    public static class ProfilerExtensions
+    extension(IProfilerScope parent)
     {
         /// <summary>
         /// Measures a nested operation on a specific scope, without the stack: needed where
         /// operations start in parallel (WhenAll) and stack nesting cannot be built.
         /// </summary>
-        public static async UniTask Measure(this IProfilerScope parent, string name, UniTask task)
+        public async UniTask Measure(string name, UniTask task)
         {
             var scope = parent.Child(name);
             scope.Start();
@@ -24,7 +26,7 @@ namespace Internal
             }
         }
 
-        public static async UniTask<T> Measure<T>(this IProfilerScope parent, string name, UniTask<T> task)
+        public async UniTask<T> Measure<T>(string name, UniTask<T> task)
         {
             var scope = parent.Child(name);
             scope.Start();
@@ -40,7 +42,7 @@ namespace Internal
         }
 
         /// <summary>Same, but the task is created already under the started scope.</summary>
-        public static async UniTask Measure(this IProfilerScope parent, string name, Func<UniTask> factory)
+        public async UniTask Measure(string name, Func<UniTask> factory)
         {
             var scope = parent.Child(name);
             scope.Start();
@@ -55,7 +57,7 @@ namespace Internal
             }
         }
 
-        public static async UniTask<T> Measure<T>(this IProfilerScope parent, string name, Func<UniTask<T>> factory)
+        public async UniTask<T> Measure<T>(string name, Func<UniTask<T>> factory)
         {
             var scope = parent.Child(name);
             scope.Start();
@@ -75,7 +77,7 @@ namespace Internal
         /// is made current, so nested measurements go into it rather than into the scope's stage.
         /// Suitable only for a linear chain - siblings running in parallel would nest here too.
         /// </summary>
-        public static async UniTask MeasureNested(this IProfilerScope parent, string name, Func<UniTask> factory)
+        public async UniTask MeasureNested(string name, Func<UniTask> factory)
         {
             var scope = parent.Child(name);
             scope.Start();
@@ -93,10 +95,7 @@ namespace Internal
             }
         }
 
-        public static async UniTask<T> MeasureNested<T>(
-            this IProfilerScope parent,
-            string name,
-            Func<UniTask<T>> factory)
+        public async UniTask<T> MeasureNested<T>(string name, Func<UniTask<T>> factory)
         {
             var scope = parent.Child(name);
             scope.Start();
@@ -118,7 +117,7 @@ namespace Internal
         /// Closes an already open span when the task finishes: for measurements that
         /// open in one place and finish in another.
         /// </summary>
-        public static async UniTask Track(this IProfilerScope scope, UniTask task)
+        public async UniTask Track(UniTask task)
         {
             try
             {
@@ -126,11 +125,11 @@ namespace Internal
             }
             finally
             {
-                scope.Stop();
+                parent.Stop();
             }
         }
 
-        public static async UniTask<T> Track<T>(this IProfilerScope scope, UniTask<T> task)
+        public async UniTask<T> Track<T>(UniTask<T> task)
         {
             try
             {
@@ -138,11 +137,11 @@ namespace Internal
             }
             finally
             {
-                scope.Stop();
+                parent.Stop();
             }
         }
 
-        public static void Measure(this IProfilerScope parent, string name, Action action)
+        public void Measure(string name, Action action)
         {
             var scope = parent.Child(name);
             scope.Start();

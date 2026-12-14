@@ -1,10 +1,9 @@
-namespace Global.Telemetry.Tests
+namespace Global.Telemetry.Tests;
+
+public enum TelemetryCallKind
 {
-    public enum TelemetryCallKind
-    {
-        Start,
-        Batch,
-        End,
-        Startup
-    }
+    Start,
+    Batch,
+    End,
+    Startup
 }

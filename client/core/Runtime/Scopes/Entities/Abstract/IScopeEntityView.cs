@@ -1,8 +1,7 @@
-﻿namespace Internal
+﻿namespace Internal;
+
+public interface IScopeEntityView
 {
-    public interface IScopeEntityView
-    {
-        void CreateViews(IEntityBuilder builder);
-        void Bind(IContainer container);
-    }
+    void CreateViews(IEntityBuilder builder);
+    void Bind(IContainer container);
 }

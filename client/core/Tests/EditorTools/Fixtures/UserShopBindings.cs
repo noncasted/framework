@@ -1,7 +1,6 @@
-namespace Internal.EditorTests.Menu
+namespace Internal.EditorTests.Menu;
+
+// A user class over the generated one.
+public class UserShopBindings : ShopBindings
 {
-    // A user class over the generated one.
-    public class UserShopBindings : ShopBindings
-    {
-    }
 }

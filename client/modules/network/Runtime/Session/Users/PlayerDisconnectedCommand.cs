@@ -1,19 +1,18 @@
 ﻿using Shared;
 
-namespace Internal
+namespace Internal;
+
+public class PlayerDisconnectedCommand : OneWayCommand<SharedSessionPlayer.RemoteDisconnect>
 {
-    public class PlayerDisconnectedCommand : OneWayCommand<SharedSessionPlayer.RemoteDisconnect>
+    private readonly INetworkUsersCollection _users;
+
+    public PlayerDisconnectedCommand(INetworkUsersCollection users)
     {
-        private readonly INetworkUsersCollection _users;
+        _users = users;
+    }
 
-        public PlayerDisconnectedCommand(INetworkUsersCollection users)
-        {
-            _users = users;
-        }
-
-        protected override void Execute(IReadOnlyLifetime lifetime, SharedSessionPlayer.RemoteDisconnect context)
-        {
-            _users.Entries[context.Index].DisposeRemote();
-        }
+    protected override void Execute(IReadOnlyLifetime lifetime, SharedSessionPlayer.RemoteDisconnect context)
+    {
+        _users.Entries[context.Index].DisposeRemote();
     }
 }

@@ -2,89 +2,135 @@ using System;
 using System.Collections.Generic;
 using Unity.Scripting.LifecycleManagement;
 
-namespace Internal
+namespace Internal;
+
+// The factories of the generated classes by root id.
+[NoAutoStaticsCleanup]
+internal static class GeneratedScopeRegistry
 {
-    // The factories of the generated classes by root id.
-    [NoAutoStaticsCleanup]
-    internal static class GeneratedScopeRegistry
+    private static readonly Dictionary<string, GeneratedScopeFactory> _factories =
+        new Dictionary<string, GeneratedScopeFactory>(StringComparer.Ordinal);
+
+    // Roots split into entity variants by view type: such a root has no class of its own.
+    private static readonly Dictionary<string, HashSet<string>> _variantRoots =
+        new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
+
+    private static readonly Dictionary<string, string> _variantToRoot =
+        new Dictionary<string, string>(StringComparer.Ordinal);
+
+    public static void Register(
+        string rootId,
+        Func<GeneratedScopeRequest, IContainer> factory,
+        Type[] constructed,
+        Type[] instances)
     {
-        private static readonly Dictionary<string, GeneratedScopeFactory> _factories =
-            new Dictionary<string, GeneratedScopeFactory>(StringComparer.Ordinal);
+        if (string.IsNullOrEmpty(rootId) == true)
+            throw new ArgumentException("Root id is required.", nameof(rootId));
 
-        // Roots split into entity variants by view type: such a root has no class of its own.
-        private static readonly HashSet<string> _variantRoots = new HashSet<string>(StringComparer.Ordinal);
+        if (factory == null)
+            throw new ArgumentNullException(nameof(factory));
 
-        public static void Register(
-            string rootId,
-            Func<GeneratedScopeRequest, IContainer> factory,
-            Type[] constructed,
-            Type[] instances)
+        if (constructed == null)
+            throw new ArgumentNullException(nameof(constructed));
+
+        if (instances == null)
+            throw new ArgumentNullException(nameof(instances));
+
+        if (_factories.TryGetValue(rootId, out var existing) == true)
         {
-            if (string.IsNullOrEmpty(rootId) == true)
-                throw new ArgumentException("Root id is required.", nameof(rootId));
+            // Without domain reload, statics survive entering Play mode and RegisterGenerated
+            // is called again: the same factory method is not a duplicate but a repeated registration.
+            if (existing.Create.Method == factory.Method)
+                return;
 
-            if (factory == null)
-                throw new ArgumentNullException(nameof(factory));
+            throw new InvalidOperationException(
+                "Generated scope '" + rootId + "' is already registered.");
+        }
 
-            if (constructed == null)
-                throw new ArgumentNullException(nameof(constructed));
+        _factories.Add(rootId, new GeneratedScopeFactory(factory, constructed, instances));
+    }
 
-            if (instances == null)
-                throw new ArgumentNullException(nameof(instances));
+    public static bool IsRegistered(string rootId)
+    {
+        if (string.IsNullOrEmpty(rootId) == true)
+            return false;
 
-            if (_factories.TryGetValue(rootId, out var existing) == true)
+        return _factories.ContainsKey(rootId);
+    }
+
+    public static bool Unregister(string rootId)
+    {
+        if (string.IsNullOrEmpty(rootId) == true)
+            return false;
+
+        var removed = _factories.Remove(rootId);
+
+        if (_variantToRoot.TryGetValue(rootId, out var ownerRoot) == true)
+        {
+            _variantToRoot.Remove(rootId);
+
+            if (_variantRoots.TryGetValue(ownerRoot, out var ownerVariants) == true)
             {
-                // Without domain reload, statics survive entering Play mode and RegisterGenerated
-                // is called again: the same factory method is not a duplicate but a repeated registration.
-                if (existing.Create.Method == factory.Method)
-                    return;
+                ownerVariants.Remove(rootId);
 
-                throw new InvalidOperationException(
-                    "Generated scope '" + rootId + "' is already registered.");
+                if (ownerVariants.Count == 0)
+                    _variantRoots.Remove(ownerRoot);
+            }
+        }
+
+        if (_variantRoots.TryGetValue(rootId, out var variants) == true)
+        {
+            _variantRoots.Remove(rootId);
+
+            foreach (var variantKey in variants)
+            {
+                _factories.Remove(variantKey);
+                _variantToRoot.Remove(variantKey);
             }
 
-            _factories.Add(rootId, new GeneratedScopeFactory(factory, constructed, instances));
+            removed = true;
         }
 
-        public static bool IsRegistered(string rootId)
+        return removed;
+    }
+
+    public static void RegisterVariant(
+        string rootId,
+        Type viewType,
+        Func<GeneratedScopeRequest, IContainer> factory,
+        Type[] constructed,
+        Type[] instances)
+    {
+        if (viewType == null)
+            throw new ArgumentNullException(nameof(viewType));
+
+        if (string.IsNullOrEmpty(rootId) == true)
+            throw new ArgumentException("Root id is required.", nameof(rootId));
+
+        var variantKey = GeneratedScopeIds.VariantKey(rootId, viewType);
+        Register(variantKey, factory, constructed, instances);
+
+        if (_variantRoots.TryGetValue(rootId, out var variants) == false)
         {
-            if (string.IsNullOrEmpty(rootId) == true)
-                return false;
-
-            return _factories.ContainsKey(rootId);
+            variants = new HashSet<string>(StringComparer.Ordinal);
+            _variantRoots.Add(rootId, variants);
         }
 
-        public static bool Unregister(string rootId)
-        {
-            if (string.IsNullOrEmpty(rootId) == true)
-                return false;
+        variants.Add(variantKey);
+        _variantToRoot[variantKey] = rootId;
+    }
 
-            return _factories.Remove(rootId);
-        }
+    // The root is built per view type: a view type without its variant class is an error, not the base root.
+    public static bool HasVariants(string rootId)
+    {
+        if (string.IsNullOrEmpty(rootId) == true)
+            return false;
 
-        public static void RegisterVariant(
-            string rootId,
-            Type viewType,
-            Func<GeneratedScopeRequest, IContainer> factory,
-            Type[] constructed,
-            Type[] instances)
-        {
-            if (viewType == null)
-                throw new ArgumentNullException(nameof(viewType));
+        return _variantRoots.ContainsKey(rootId);
+    }
 
-            Register(GeneratedScopeIds.VariantKey(rootId, viewType), factory, constructed, instances);
-            _variantRoots.Add(rootId);
-        }
-
-        // The root is built per view type: a view type without its variant class is an error, not the base root.
-        public static bool HasVariants(string rootId)
-        {
-            return _variantRoots.Contains(rootId);
-        }
-
-        public static bool TryGet(string rootId, out GeneratedScopeFactory factory)
-        {
-            return _factories.TryGetValue(rootId, out factory);
-        }
+    public static bool TryGet(string rootId, out GeneratedScopeFactory factory)
+    {
+        return _factories.TryGetValue(rootId, out factory);
     }
 }

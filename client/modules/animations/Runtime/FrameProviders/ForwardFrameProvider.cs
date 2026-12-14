@@ -1,22 +1,21 @@
 ﻿using System.Collections.Generic;
 using UnityEngine;
 
-namespace Internal
+namespace Internal;
+
+public class ForwardFrameProvider : IFrameProvider
 {
-    public class ForwardFrameProvider : IFrameProvider
+    public ForwardFrameProvider(IReadOnlyList<Sprite> frames)
     {
-        public ForwardFrameProvider(IReadOnlyList<Sprite> frames)
-        {
-            _frames = frames;
-        }
+        _frames = frames;
+    }
 
-        private readonly IReadOnlyList<Sprite> _frames;
+    private readonly IReadOnlyList<Sprite> _frames;
 
-        public int FrameCount => _frames.Count;
+    public int FrameCount => _frames.Count;
 
-        public Sprite GetFrame(int index)
-        {
-            return _frames[index];
-        }
+    public Sprite GetFrame(int index)
+    {
+        return _frames[index];
     }
 }

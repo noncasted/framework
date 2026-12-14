@@ -1,9 +1,8 @@
 ﻿using Cysharp.Threading.Tasks;
 
-namespace Internal
+namespace Internal;
+
+public interface IUpdatableAction
 {
-    public interface IUpdatableAction
-    {
-        UniTask Process();
-    }
+    UniTask Process();
 }

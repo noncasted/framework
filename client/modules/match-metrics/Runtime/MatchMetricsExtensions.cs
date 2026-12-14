@@ -1,12 +1,14 @@
 using Internal;
 
-namespace Global.MatchMetrics
+namespace Global.MatchMetrics;
+
+public static class MatchMetricsExtensions
 {
-    public static class MatchMetricsExtensions
+    extension(IScopeBuilder builder)
     {
         // IMatchMetrics over the meta socket: the scope or one above it needs an IMatchMetricsSocket, so a game calls this in the
         // scope of its meta backend; the scopes of the runs open the streams.
-        public static IScopeBuilder AddSocketMatchMetrics(this IScopeBuilder builder, MatchMetricsOptions options = null)
+        public IScopeBuilder AddSocketMatchMetrics(MatchMetricsOptions options = null)
         {
             builder.Register<MatchMetricsSocketTransport>()
                    .As<IMatchMetricsTransport>();
@@ -15,7 +17,7 @@ namespace Global.MatchMetrics
         }
 
         // The scope needs an IMatchMetricsTransport.
-        public static IScopeBuilder AddMatchMetrics(this IScopeBuilder builder, MatchMetricsOptions options = null)
+        public IScopeBuilder AddMatchMetrics(MatchMetricsOptions options = null)
         {
             builder.RegisterInstance(options ?? new MatchMetricsOptions());
 

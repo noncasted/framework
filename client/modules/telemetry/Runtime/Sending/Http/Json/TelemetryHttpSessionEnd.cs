@@ -1,12 +1,11 @@
 using System;
 
-namespace Global.Telemetry
+namespace Global.Telemetry;
+
+// POST <base>/end.
+[Serializable]
+public class TelemetryHttpSessionEnd
 {
-    // POST <base>/end.
-    [Serializable]
-    public class TelemetryHttpSessionEnd
-    {
-        public string linkId;
-        public string sessionId;
-    }
+    public string linkId;
+    public string sessionId;
 }

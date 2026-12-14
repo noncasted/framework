@@ -1,32 +1,31 @@
 using System;
 using Cysharp.Threading.Tasks;
 
-namespace Internal
+namespace Internal;
+
+public static class SocketPump
 {
-    public static class SocketPump
+    private static readonly ILog _log = Logs.Of(typeof(SocketPump));
+
+    // Calls the tick once a frame while the lifetime lives.
+    public static async UniTaskVoid Run(IReadOnlyLifetime lifetime, Action tick)
     {
-        private static readonly ILog _log = Logs.Of(typeof(SocketPump));
-
-        // Calls the tick once a frame while the lifetime lives.
-        public static async UniTaskVoid Run(IReadOnlyLifetime lifetime, Action tick)
+        while (true)
         {
-            while (true)
+            var isCanceled = await UniTask
+                                   .Yield(PlayerLoopTiming.Update, lifetime.Token)
+                                   .SuppressCancellationThrow();
+
+            if (isCanceled == true)
+                return;
+
+            try
             {
-                var isCanceled = await UniTask
-                                       .Yield(PlayerLoopTiming.Update, lifetime.Token)
-                                       .SuppressCancellationThrow();
-
-                if (isCanceled == true)
-                    return;
-
-                try
-                {
-                    tick();
-                }
-                catch (Exception exception)
-                {
-                    _log.Exception(exception);
-                }
+                tick();
+            }
+            catch (Exception exception)
+            {
+                _log.Exception(exception);
             }
         }
     }

@@ -1,30 +1,29 @@
 using System.Collections.Generic;
 using MemoryPack;
 
-namespace Shared
+namespace Shared;
+
+public partial class SharedSessionService
 {
-    public partial class SharedSessionService
+    [MemoryPackable]
+    public partial class GetRequest : INetworkContext
     {
-        [MemoryPackable]
-        public partial class GetRequest : INetworkContext
-        {
-            public string Key { get; set; }
-            public IReadOnlyList<int> PropertiesIds { get; set; }
-        }
+        public required string Key { get; init; }
+        public IReadOnlyList<int> PropertiesIds { get; init; }
+    }
 
-        [MemoryPackable]
-        public partial class GetResponse : INetworkContext
-        {
-            public string Key { get; set; }
-            public int Id { get; set; }
-            public IReadOnlyList<SharedSessionObject.PropertyUpdate> Properties { get; set; }
-        }
+    [MemoryPackable]
+    public partial class GetResponse : INetworkContext
+    {
+        public required string Key { get; init; }
+        public required int Id { get; init; }
+        public required IReadOnlyList<SharedSessionObject.PropertyUpdate> Properties { get; init; }
+    }
 
-        [MemoryPackable]
-        public partial class Overview : INetworkContext
-        {
-            public string Key { get; set; }
-            public IReadOnlyList<SharedSessionObject.PropertyUpdate> Properties { get; set; }
-        }
+    [MemoryPackable]
+    public partial class Overview : INetworkContext
+    {
+        public required string Key { get; init; }
+        public required IReadOnlyList<SharedSessionObject.PropertyUpdate> Properties { get; init; }
     }
 }

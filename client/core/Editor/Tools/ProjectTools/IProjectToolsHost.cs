@@ -1,12 +1,11 @@
-namespace Internal
+namespace Internal;
+
+public interface IProjectToolsHost
 {
-    public interface IProjectToolsHost
-    {
-        OptionsContainer Options { get; }
+    OptionsContainer Options { get; }
 
-        void SetStatus(string message, bool isError);
+    void SetStatus(string message, bool isError);
 
-        // Redraws the window: IMGUI parts of a tab, progress of a long run.
-        void Repaint();
-    }
+    // Redraws the window: IMGUI parts of a tab, progress of a long run.
+    void Repaint();
 }

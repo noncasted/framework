@@ -1,115 +1,114 @@
 using System;
 using System.Collections.Generic;
 
-namespace Internal
+namespace Internal;
+
+// Reads of the container diagnostics for the editor tools: a source that throws is logged and shows a placeholder.
+internal static class ContainerGraphRead
 {
-    // Reads of the container diagnostics for the editor tools: a source that throws is logged and shows a placeholder.
-    internal static class ContainerGraphRead
+    private static readonly ILog _log = Logs.Of(typeof(ContainerGraphRead));
+
+    public static IReadOnlyList<T> List<T>(Func<IReadOnlyList<T>> read)
     {
-        private static readonly ILog _log = Logs.Of(typeof(ContainerGraphRead));
-
-        public static IReadOnlyList<T> List<T>(Func<IReadOnlyList<T>> read)
+        try
         {
-            try
-            {
-                return read() ?? Array.Empty<T>();
-            }
-            catch (Exception exception)
-            {
-                _log.Exception(exception);
-                return Array.Empty<T>();
-            }
+            return read() ?? Array.Empty<T>();
         }
-
-        public static IContainerDiagnostics Parent(IContainerDiagnostics diagnostics)
+        catch (Exception exception)
         {
-            if (diagnostics == null)
-                return null;
-
-            try
-            {
-                return diagnostics.Parent;
-            }
-            catch (Exception exception)
-            {
-                _log.Exception(exception);
-                return null;
-            }
+            _log.Exception(exception);
+            return Array.Empty<T>();
         }
+    }
 
-        public static string Name(IContainerDiagnostics diagnostics)
+    public static IContainerDiagnostics Parent(IContainerDiagnostics diagnostics)
+    {
+        if (diagnostics == null)
+            return null;
+
+        try
         {
-            if (diagnostics == null)
-                return "(none)";
-
-            try
-            {
-                return string.IsNullOrEmpty(diagnostics.Name) ? "(unnamed)" : diagnostics.Name;
-            }
-            catch (Exception exception)
-            {
-                _log.Exception(exception);
-                return "(error)";
-            }
+            return diagnostics.Parent;
         }
-
-        public static string TypeName(Type type)
+        catch (Exception exception)
         {
-            if (type == null)
-                return "—";
-
-            if (type.IsGenericType == false)
-                return type.Name;
-
-            var tick = type.Name.IndexOf('`');
-            var name = tick >= 0 ? type.Name.Substring(0, tick) : type.Name;
-            var arguments = type.GetGenericArguments();
-            var inner = new string[arguments.Length];
-
-            for (var i = 0; i < arguments.Length; i++)
-                inner[i] = TypeName(arguments[i]);
-
-            return $"{name}<{string.Join(", ", inner)}>";
+            _log.Exception(exception);
+            return null;
         }
+    }
 
-        public static string Registration(RegistrationInfo info)
+    public static string Name(IContainerDiagnostics diagnostics)
+    {
+        if (diagnostics == null)
+            return "(none)";
+
+        try
         {
-            var implementation = TypeName(info.ImplementationType);
-            var services = ServiceTypes(info.ServiceTypes);
-            return $"[{info.Slot}] {implementation} : {services} · {info.Lifetime}";
+            return string.IsNullOrEmpty(diagnostics.Name) ? "(unnamed)" : diagnostics.Name;
         }
-
-        public static string Asset(LoadedAssetInfo info)
+        catch (Exception exception)
         {
-            var label = string.IsNullOrEmpty(info.Label) ? "(no label)" : info.Label;
-            var group = string.IsNullOrEmpty(info.GroupName) ? "(no group)" : info.GroupName;
-            return $"{label} · {group}";
+            _log.Exception(exception);
+            return "(error)";
         }
+    }
 
-        public static string PathOf(IContainerDiagnostics diagnostics, IContainerDiagnostics parent)
-        {
-            var name = Name(diagnostics);
+    public static string TypeName(Type type)
+    {
+        if (type == null)
+            return "—";
 
-            if (parent == null)
-                return name;
+        if (type.IsGenericType == false)
+            return type.Name;
 
-            return $"{Name(parent)} / {name}";
-        }
+        var tick = type.Name.IndexOf('`');
+        var name = tick >= 0 ? type.Name.Substring(0, tick) : type.Name;
+        var arguments = type.GetGenericArguments();
+        var inner = new string[arguments.Length];
 
-        public static string ServiceTypes(IReadOnlyList<Type> types)
-        {
-            if (types == null || types.Count == 0)
-                return "—";
+        for (var i = 0; i < arguments.Length; i++)
+            inner[i] = TypeName(arguments[i]);
 
-            if (types.Count == 1)
-                return TypeName(types[0]);
+        return $"{name}<{string.Join(", ", inner)}>";
+    }
 
-            var names = new string[types.Count];
+    public static string Registration(RegistrationInfo info)
+    {
+        var implementation = TypeName(info.ImplementationType);
+        var services = ServiceTypes(info.ServiceTypes);
+        return $"[{info.Slot}] {implementation} : {services} · {info.Lifetime}";
+    }
 
-            for (var i = 0; i < types.Count; i++)
-                names[i] = TypeName(types[i]);
+    public static string Asset(LoadedAssetInfo info)
+    {
+        var label = string.IsNullOrEmpty(info.Label) ? "(no label)" : info.Label;
+        var group = string.IsNullOrEmpty(info.GroupName) ? "(no group)" : info.GroupName;
+        return $"{label} · {group}";
+    }
 
-            return string.Join(", ", names);
-        }
+    public static string PathOf(IContainerDiagnostics diagnostics, IContainerDiagnostics parent)
+    {
+        var name = Name(diagnostics);
+
+        if (parent == null)
+            return name;
+
+        return $"{Name(parent)} / {name}";
+    }
+
+    public static string ServiceTypes(IReadOnlyList<Type> types)
+    {
+        if (types == null || types.Count == 0)
+            return "—";
+
+        if (types.Count == 1)
+            return TypeName(types[0]);
+
+        var names = new string[types.Count];
+
+        for (var i = 0; i < types.Count; i++)
+            names[i] = TypeName(types[i]);
+
+        return string.Join(", ", names);
     }
 }

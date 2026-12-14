@@ -1,6 +1,5 @@
-﻿namespace Internal
+﻿namespace Internal;
+
+public interface INetworkSessionCallbackEntry
 {
-    public interface INetworkSessionCallbackEntry
-    {
-    }
 }

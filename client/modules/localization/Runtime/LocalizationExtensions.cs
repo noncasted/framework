@@ -1,18 +1,17 @@
 using Internal;
 
-namespace Global.Localization
+namespace Global.Localization;
+
+public static class LocalizationExtensions
 {
-    public static class LocalizationExtensions
+    // The options asset belongs to the game (GlobalAssets.LocalizationOptions).
+    public static IScopeBuilder AddLocalization(this IScopeBuilder builder, LocalizationOptions options)
     {
-        // The options asset belongs to the game (GlobalAssets.LocalizationOptions).
-        public static IScopeBuilder AddLocalization(this IScopeBuilder builder, LocalizationOptions options)
-        {
-            builder.RegisterInstance(options);
+        builder.RegisterInstance(options);
 
-            builder.Register<LocalizationLoader>()
-                   .As<IScopeSetup>();
+        builder.Register<LocalizationLoader>()
+               .As<IScopeSetup>();
 
-            return builder;
-        }
+        return builder;
     }
 }

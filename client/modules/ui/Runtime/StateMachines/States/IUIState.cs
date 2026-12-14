@@ -1,7 +1,6 @@
-﻿namespace Global.UI
+﻿namespace Global.UI;
+
+public interface IUIState
 {
-    public interface IUIState
-    {
-        IUIConstraints Constraints { get; }
-    }
+    IUIConstraints Constraints { get; }
 }

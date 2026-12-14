@@ -1,12 +1,11 @@
-namespace Internal.Tests
-{
-    internal sealed class BenchCardOwner : IBenchEntityComponent
-    {
-        public readonly BenchMatchPlayers Players;
+namespace Internal.Tests;
 
-        public BenchCardOwner(BenchMatchPlayers players)
-        {
-            Players = players;
-        }
+internal sealed class BenchCardOwner : IBenchEntityComponent
+{
+    public readonly BenchMatchPlayers Players;
+
+    public BenchCardOwner(BenchMatchPlayers players)
+    {
+        Players = players;
     }
 }

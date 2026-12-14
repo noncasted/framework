@@ -58,7 +58,7 @@ public class ClientTelemetryPrivacyTests : ClientTelemetryStorageTest
         orleans.Grains.GetGrain<IClientTelemetrySession>(Arg.Any<Guid>(), Arg.Any<string?>()).Returns(grain);
 
         var connection = new ClientTelemetryConnection(telemetrySwitch, orleans, factory.CreateLogger<ClientTelemetryConnection>());
-        var id = (await connection.Start(new SharedClientTelemetry.SessionStart())).SessionId;
+        var id = (await connection.Start(new SharedClientTelemetry.SessionStart { Device = new SharedClientTelemetry.Device() })).SessionId;
 
         var result = await connection.Accept(TelemetryWire.Batch(id, errors: [TelemetryWire.Error(1, SharedClientTelemetry.ErrorLevel.Error, _marker)]));
 

@@ -1,20 +1,19 @@
 using Unity.Scripting.LifecycleManagement;
 
-namespace Internal.Tests
+namespace Internal.Tests;
+
+[NoAutoStaticsCleanup]
+public sealed class ScopeCodegenScoped
 {
-    [NoAutoStaticsCleanup]
-    public sealed class ScopeCodegenScoped
+    public static int Instances { get; private set; }
+
+    public static void ResetInstances()
     {
-        public static int Instances { get; private set; }
+        Instances = 0;
+    }
 
-        public static void ResetInstances()
-        {
-            Instances = 0;
-        }
-
-        public ScopeCodegenScoped()
-        {
-            Instances++;
-        }
+    public ScopeCodegenScoped()
+    {
+        Instances++;
     }
 }

@@ -1,6 +1,5 @@
-namespace Internal.EditorTests
+namespace Internal.EditorTests;
+
+public sealed class CatalogTestAsset : EnvAsset
 {
-    public sealed class CatalogTestAsset : EnvAsset
-    {
-    }
 }

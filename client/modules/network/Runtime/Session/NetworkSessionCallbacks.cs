@@ -1,35 +1,34 @@
 ﻿using System.Collections.Generic;
 using Cysharp.Threading.Tasks;
 
-namespace Internal
+namespace Internal;
+
+public interface INetworkSessionCallbacks
 {
-    public interface INetworkSessionCallbacks
+    void Register(INetworkSessionCallbackEntry callback);
+
+    UniTask InvokeSessionSetupCompleted(IReadOnlyLifetime lifetime);
+}
+
+public class NetworkSessionCallbacks : INetworkSessionCallbacks
+{
+    private readonly List<INetworkSessionSetupCompleted> _setupCompleted = new();
+
+    public void Register(INetworkSessionCallbackEntry callback)
     {
-        void Register(INetworkSessionCallbackEntry callback);
-
-        UniTask InvokeSessionSetupCompleted(IReadOnlyLifetime lifetime);
-    }
-
-    public class NetworkSessionCallbacks : INetworkSessionCallbacks
-    {
-        private readonly List<INetworkSessionSetupCompleted> _setupCompleted = new();
-
-        public void Register(INetworkSessionCallbackEntry callback)
+        switch (callback)
         {
-            switch (callback)
+            case INetworkSessionSetupCompleted completed:
             {
-                case INetworkSessionSetupCompleted completed:
-                {
-                    _setupCompleted.Add(completed);
-                    break;
-                }
+                _setupCompleted.Add(completed);
+                break;
             }
         }
+    }
 
-        public async UniTask InvokeSessionSetupCompleted(IReadOnlyLifetime lifetime)
-        {
-            foreach (var callback in _setupCompleted)
-                await callback.OnSessionSetupCompleted(lifetime);
-        }
+    public async UniTask InvokeSessionSetupCompleted(IReadOnlyLifetime lifetime)
+    {
+        foreach (var callback in _setupCompleted)
+            await callback.OnSessionSetupCompleted(lifetime);
     }
 }

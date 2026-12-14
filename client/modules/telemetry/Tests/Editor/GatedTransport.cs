@@ -2,76 +2,75 @@ using System;
 using System.Collections.Generic;
 using Cysharp.Threading.Tasks;
 
-namespace Global.Telemetry.Tests
+namespace Global.Telemetry.Tests;
+
+// Holds every answer back until the test gives it: a request in flight. Counts how many were in flight at once.
+public class GatedTransport : ITelemetryTransport
 {
-    // Holds every answer back until the test gives it: a request in flight. Counts how many were in flight at once.
-    public class GatedTransport : ITelemetryTransport
+    private readonly Queue<Action<TelemetrySendOutcome>> _waiting = new Queue<Action<TelemetrySendOutcome>>();
+    private int _issued;
+    private int _inFlight;
+
+    public List<TelemetryCall> Calls { get; } = new List<TelemetryCall>();
+    public int MaxInFlight { get; private set; }
+    public int InFlight => _inFlight;
+
+    public UniTask<TelemetrySessionAnswer> Start(TelemetrySessionStart start)
     {
-        private readonly Queue<Action<TelemetrySendOutcome>> _waiting = new Queue<Action<TelemetrySendOutcome>>();
-        private int _issued;
-        private int _inFlight;
+        var id = RecordingTransport.IdOf(++_issued);
+        var answer = new UniTaskCompletionSource<TelemetrySessionAnswer>();
 
-        public List<TelemetryCall> Calls { get; } = new List<TelemetryCall>();
-        public int MaxInFlight { get; private set; }
-        public int InFlight => _inFlight;
+        Enter(new TelemetryCall(TelemetryCallKind.Start, id, start, null), outcome =>
+            answer.TrySetResult(outcome == TelemetrySendOutcome.Accepted
+                ? TelemetrySessionAnswer.Accepted(id)
+                : TelemetrySessionAnswer.Refused(outcome)));
 
-        public UniTask<TelemetrySessionAnswer> Start(TelemetrySessionStart start)
-        {
-            var id = RecordingTransport.IdOf(++_issued);
-            var answer = new UniTaskCompletionSource<TelemetrySessionAnswer>();
+        return answer.Task;
+    }
 
-            Enter(new TelemetryCall(TelemetryCallKind.Start, id, start, null), outcome =>
-                answer.TrySetResult(outcome == TelemetrySendOutcome.Accepted
-                    ? TelemetrySessionAnswer.Accepted(id)
-                    : TelemetrySessionAnswer.Refused(outcome)));
+    public UniTask<TelemetrySendOutcome> Send(Guid sessionId, TelemetryBatch batch)
+    {
+        var answer = new UniTaskCompletionSource<TelemetrySendOutcome>();
 
-            return answer.Task;
-        }
+        Enter(new TelemetryCall(TelemetryCallKind.Batch, sessionId, null, batch), outcome => answer.TrySetResult(outcome));
 
-        public UniTask<TelemetrySendOutcome> Send(Guid sessionId, TelemetryBatch batch)
-        {
-            var answer = new UniTaskCompletionSource<TelemetrySendOutcome>();
+        return answer.Task;
+    }
 
-            Enter(new TelemetryCall(TelemetryCallKind.Batch, sessionId, null, batch), outcome => answer.TrySetResult(outcome));
+    public UniTask End(Guid sessionId)
+    {
+        var answer = new UniTaskCompletionSource();
 
-            return answer.Task;
-        }
+        Enter(new TelemetryCall(TelemetryCallKind.End, sessionId, null, null), _ => answer.TrySetResult());
 
-        public UniTask End(Guid sessionId)
-        {
-            var answer = new UniTaskCompletionSource();
+        return answer.Task;
+    }
 
-            Enter(new TelemetryCall(TelemetryCallKind.End, sessionId, null, null), _ => answer.TrySetResult());
+    public object Link { get; } = new object();
 
-            return answer.Task;
-        }
+    public UniTask<TelemetryStartupAnswer> SendStartup(TelemetryStartupTrace trace)
+    {
+        var id = RecordingTransport.StartupIdOf(1);
+        var answer = new UniTaskCompletionSource<TelemetryStartupAnswer>();
 
-        public object Link { get; } = new object();
+        Enter(
+            new TelemetryCall(TelemetryCallKind.Startup, Guid.Empty, null, null, trace),
+            outcome => answer.TrySetResult(new TelemetryStartupAnswer(outcome, id)));
 
-        public UniTask<TelemetryStartupAnswer> SendStartup(TelemetryStartupTrace trace)
-        {
-            var id = RecordingTransport.StartupIdOf(1);
-            var answer = new UniTaskCompletionSource<TelemetryStartupAnswer>();
+        return answer.Task;
+    }
 
-            Enter(
-                new TelemetryCall(TelemetryCallKind.Startup, Guid.Empty, null, null, trace),
-                outcome => answer.TrySetResult(new TelemetryStartupAnswer(outcome, id)));
+    public void Answer(TelemetrySendOutcome outcome = TelemetrySendOutcome.Accepted)
+    {
+        _inFlight--;
+        _waiting.Dequeue()(outcome);
+    }
 
-            return answer.Task;
-        }
-
-        public void Answer(TelemetrySendOutcome outcome = TelemetrySendOutcome.Accepted)
-        {
-            _inFlight--;
-            _waiting.Dequeue()(outcome);
-        }
-
-        private void Enter(TelemetryCall call, Action<TelemetrySendOutcome> answer)
-        {
-            Calls.Add(call);
-            _waiting.Enqueue(answer);
-            _inFlight++;
-            MaxInFlight = Math.Max(MaxInFlight, _inFlight);
-        }
+    private void Enter(TelemetryCall call, Action<TelemetrySendOutcome> answer)
+    {
+        Calls.Add(call);
+        _waiting.Enqueue(answer);
+        _inFlight++;
+        MaxInFlight = Math.Max(MaxInFlight, _inFlight);
     }
 }

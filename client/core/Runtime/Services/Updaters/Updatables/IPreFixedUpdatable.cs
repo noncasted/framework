@@ -1,7 +1,6 @@
-﻿namespace Internal
+﻿namespace Internal;
+
+public interface IPreFixedUpdatable
 {
-    public interface IPreFixedUpdatable
-    {
-        void OnPreFixedUpdate(float delta);
-    }
+    void OnPreFixedUpdate(float delta);
 }

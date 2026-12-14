@@ -1,37 +1,36 @@
 using System;
 using UnityEngine;
 
-namespace Internal
+namespace Internal;
+
+public sealed class PrefabEntry
 {
-    public sealed class PrefabEntry
+    public PrefabEntry(GameObject asset)
     {
-        public PrefabEntry(GameObject asset)
-        {
-            Asset = asset;
-        }
+        Asset = asset;
+    }
 
-        public GameObject Asset { get; }
+    public GameObject Asset { get; }
 
-        public T As<T>() where T : Component
-        {
-            EnsureAsset();
-            var component = Asset.GetComponent<T>();
+    public T As<T>() where T : Component
+    {
+        EnsureAsset();
+        var component = Asset.GetComponent<T>();
 
-            if (component == null)
-                throw new InvalidOperationException($"{Asset.name} has no {typeof(T).Name}");
+        if (component == null)
+            throw new InvalidOperationException($"{Asset.name} has no {typeof(T).Name}");
 
-            return component;
-        }
+        return component;
+    }
 
-        public static implicit operator GameObject(PrefabEntry entry)
-        {
-            return entry.Asset;
-        }
+    public static implicit operator GameObject(PrefabEntry entry)
+    {
+        return entry.Asset;
+    }
 
-        private void EnsureAsset()
-        {
-            if (Asset == null)
-                throw new InvalidOperationException("PrefabEntry asset is null");
-        }
+    private void EnsureAsset()
+    {
+        if (Asset == null)
+            throw new InvalidOperationException("PrefabEntry asset is null");
     }
 }

@@ -1,11 +1,13 @@
 using Internal;
 
-namespace Global.Lobbies
+namespace Global.Lobbies;
+
+public static class LobbiesExtensions
 {
-    public static class LobbiesExtensions
+    extension(IScopeBuilder builder)
     {
         // The requests of the local user to the meta: the scope registers its IMetaSocket (the meta backend).
-        public static IScopeBuilder AddMatchmaking(this IScopeBuilder builder)
+        public IScopeBuilder AddMatchmaking()
         {
             builder.Register<Matchmaking>()
                    .As<IMatchmaking>();
@@ -15,13 +17,13 @@ namespace Global.Lobbies
 
         // The scope of a lobby session: the lobby service, fetched from the session before the players (the session
         // callbacks run in the order of the setup).
-        public static IScopeBuilder AddLobbyNetworkService(this IScopeBuilder builder)
+        public IScopeBuilder AddLobbyNetworkService()
         {
             return builder.AddLobbyNetworkService<LobbyNetworkService>();
         }
 
         // A lobby service of the game (its own properties, CollectProperties).
-        public static IScopeBuilder AddLobbyNetworkService<TService>(this IScopeBuilder builder)
+        public IScopeBuilder AddLobbyNetworkService<TService>()
             where TService : LobbyNetworkService
         {
             builder.Register<TService>()

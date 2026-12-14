@@ -1,7 +1,6 @@
-namespace Shared
+namespace Shared;
+
+public static class StatePayloadTags
 {
-    public static class StatePayloadTags
-    {
-        public const ushort Empty = 0;
-    }
+    public const ushort Empty = 0;
 }

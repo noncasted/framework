@@ -1,19 +1,18 @@
 using Shared;
 
-namespace Internal
+namespace Internal;
+
+public class PongCommand : OneWayCommand<SharedSessionLatency.Pong>
 {
-    public class PongCommand : OneWayCommand<SharedSessionLatency.Pong>
+    public PongCommand(INetworkLatencyMonitor monitor)
     {
-        public PongCommand(INetworkLatencyMonitor monitor)
-        {
-            _monitor = monitor;
-        }
+        _monitor = monitor;
+    }
 
-        private readonly INetworkLatencyMonitor _monitor;
+    private readonly INetworkLatencyMonitor _monitor;
 
-        protected override void Execute(IReadOnlyLifetime lifetime, SharedSessionLatency.Pong context)
-        {
-            _monitor.OnPong(context.Id);
-        }
+    protected override void Execute(IReadOnlyLifetime lifetime, SharedSessionLatency.Pong context)
+    {
+        _monitor.OnPong(context.Id);
     }
 }

@@ -1,7 +1,6 @@
-namespace Internal
+namespace Internal;
+
+public interface ILocalServerConnection
 {
-    public interface ILocalServerConnection
-    {
-        void OnReceived(byte[] bytes);
-    }
+    void OnReceived(byte[] bytes);
 }

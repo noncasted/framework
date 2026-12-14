@@ -4,36 +4,35 @@ using UnityEditor;
 using UnityEngine;
 using Object = UnityEngine.Object;
 
-namespace Internal.EditorTests
+namespace Internal.EditorTests;
+
+public class SerializeReferencePickerTests
 {
-    public class SerializeReferencePickerTests
+    public interface INested
     {
-        public interface INested
+    }
+
+    [Serializable]
+    public sealed class NestedImplementation : INested
+    {
+    }
+
+    // Unity names a nested type Outer/Inner in managedReferenceFieldTypename.
+    [Test]
+    public void NestedFieldType_IsResolved()
+    {
+        var holder = ScriptableObject.CreateInstance<SerializeReferencePickerHolder>();
+
+        try
         {
+            var property = new SerializedObject(holder).FindProperty(SerializeReferencePickerHolder.ValueField);
+
+            Assert.That(SerializeReferencePickerDrawer.ResolveFieldType(property.managedReferenceFieldTypename),
+                Is.EqualTo(typeof(INested)));
         }
-
-        [Serializable]
-        public sealed class NestedImplementation : INested
+        finally
         {
-        }
-
-        // Unity names a nested type Outer/Inner in managedReferenceFieldTypename.
-        [Test]
-        public void NestedFieldType_IsResolved()
-        {
-            var holder = ScriptableObject.CreateInstance<SerializeReferencePickerHolder>();
-
-            try
-            {
-                var property = new SerializedObject(holder).FindProperty(SerializeReferencePickerHolder.ValueField);
-
-                Assert.That(SerializeReferencePickerDrawer.ResolveFieldType(property.managedReferenceFieldTypename),
-                    Is.EqualTo(typeof(INested)));
-            }
-            finally
-            {
-                Object.DestroyImmediate(holder);
-            }
+            Object.DestroyImmediate(holder);
         }
     }
 }

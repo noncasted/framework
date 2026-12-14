@@ -1,8 +1,7 @@
-namespace Internal
+namespace Internal;
+
+public enum BackendEnvironment
 {
-    public enum BackendEnvironment
-    {
-        Local,
-        Production
-    }
+    Local,
+    Production
 }

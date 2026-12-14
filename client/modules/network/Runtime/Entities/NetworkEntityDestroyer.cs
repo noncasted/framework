@@ -1,29 +1,28 @@
 ﻿using Shared;
 
-namespace Internal
+namespace Internal;
+
+public interface INetworkEntityDestroyer
 {
-    public interface INetworkEntityDestroyer
+    void Destroy(INetworkEntity entity);
+}
+
+public class NetworkEntityDestroyer : INetworkEntityDestroyer
+{
+    public NetworkEntityDestroyer(INetworkConnection connection)
     {
-        void Destroy(INetworkEntity entity);
+        _connection = connection;
     }
 
-    public class NetworkEntityDestroyer : INetworkEntityDestroyer
+    private readonly INetworkConnection _connection;
+
+    public void Destroy(INetworkEntity entity)
     {
-        public NetworkEntityDestroyer(INetworkConnection connection)
+        var context = new SharedSessionEntity.Destroy()
         {
-            _connection = connection;
-        }
+            EntityId = entity.Id
+        };
 
-        private readonly INetworkConnection _connection;
-
-        public void Destroy(INetworkEntity entity)
-        {
-            var context = new SharedSessionEntity.Destroy()
-            {
-                EntityId = entity.Id
-            };
-
-            _connection.OneWay(context);
-        }
+        _connection.OneWay(context);
     }
 }

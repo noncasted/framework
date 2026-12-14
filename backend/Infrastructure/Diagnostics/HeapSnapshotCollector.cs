@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Runtime.InteropServices;
 using Microsoft.Diagnostics.Runtime;
 using Microsoft.Extensions.Logging;
 
@@ -120,10 +121,9 @@ public class HeapSnapshotCollector : IHeapSnapshotCollector
                     continue;
                 }
 
-                if (stats.TryGetValue(typeName, out var existing))
-                    stats[typeName] = (existing.Count + 1, existing.Bytes + size);
-                else
-                    stats[typeName] = (1, size);
+                ref var entry = ref CollectionsMarshal.GetValueRefOrAddDefault(stats, typeName, out _);
+                entry.Count++;
+                entry.Bytes += size;
             }
 
             if (corruptedCount > 0)

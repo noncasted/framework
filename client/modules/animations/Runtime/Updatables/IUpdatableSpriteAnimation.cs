@@ -1,8 +1,7 @@
-﻿namespace Internal
+﻿namespace Internal;
+
+public interface IUpdatableSpriteAnimation
 {
-    public interface IUpdatableSpriteAnimation
-    {
-        bool Update(float deltaTime);
-        void Dispose();
-    }
+    bool Update(float deltaTime);
+    void Dispose();
 }

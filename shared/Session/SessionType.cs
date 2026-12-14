@@ -1,8 +1,7 @@
-namespace Shared
+namespace Shared;
+
+public enum SessionType
 {
-    public enum SessionType
-    {
-        Lobby = 1,
-        Match = 2,
-    }
+    Lobby = 1,
+    Match = 2,
 }

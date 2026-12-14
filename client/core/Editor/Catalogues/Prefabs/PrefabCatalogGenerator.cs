@@ -1,65 +1,64 @@
 using Unity.Scripting.LifecycleManagement;
 using UnityEditor;
 
-namespace Internal
+namespace Internal;
+
+[NoAutoStaticsCleanup]
+public static class PrefabCatalogGenerator
 {
-    [NoAutoStaticsCleanup]
-    public static class PrefabCatalogGenerator
+    public static string GroupsFolder => FrameworkSettings.Content("Runtime/Catalogues/Prefabs");
+
+
+    private static readonly CatalogGenerationRunner Runner = new("PrefabCatalogGenerator", GenerateInternal);
+    private static readonly ILog _log = Logs.Of(typeof(PrefabCatalogGenerator));
+
+    [InitializeOnLoadMethod]
+    private static void OnEditorReload()
     {
-        public static string GroupsFolder => FrameworkSettings.Content("Runtime/Catalogues/Prefabs");
+        Runner.RunDelayed();
+    }
 
+    [MenuItem(FrameworkMenu.Codegen + "Prefabs Catalog", priority = FrameworkMenu.TrailingPriority)]
+    public static void Generate()
+    {
+        Runner.Run();
+    }
 
-        private static readonly CatalogGenerationRunner Runner = new("PrefabCatalogGenerator", GenerateInternal);
-        private static readonly ILog _log = Logs.Of(typeof(PrefabCatalogGenerator));
+    public static void GenerateNow()
+    {
+        Runner.RunNow();
+    }
 
-        [InitializeOnLoadMethod]
-        private static void OnEditorReload()
+    public static void ScheduleGenerate()
+    {
+        Runner.Schedule();
+    }
+
+    private static void GenerateInternal()
+    {
+        PrefabRootResolver.Reset();
+
+        var groups = PrefabGroupBuilder.BuildGroups(PrefabSourceCollector.CollectSources());
+
+        AssetDatabase.StartAssetEditing();
+
+        try
         {
-            Runner.RunDelayed();
+            PrefabGroupAssetWriter.WriteGroupAssets(groups, GroupsFolder);
+        }
+        finally
+        {
+            AssetDatabase.StopAssetEditing();
         }
 
-        [MenuItem(FrameworkMenu.Codegen + "Prefabs Catalog", priority = FrameworkMenu.TrailingPriority)]
-        public static void Generate()
-        {
-            Runner.Run();
-        }
+        PrefabRootResolver.ApplyMetadataFixes();
 
-        public static void GenerateNow()
-        {
-            Runner.RunNow();
-        }
+        // The ContentRoot lists the group assets: one written, renamed or deleted changes it.
+        ContentRootGenerator.ScheduleGenerate();
+        PrefabsCatalogClassGenerator.Generate(groups);
+        PrefabGroupsRegistry.Instance.Invalidate();
+        AssetDatabase.SaveAssets();
 
-        public static void ScheduleGenerate()
-        {
-            Runner.Schedule();
-        }
-
-        private static void GenerateInternal()
-        {
-            PrefabRootResolver.Reset();
-
-            var groups = PrefabGroupBuilder.BuildGroups(PrefabSourceCollector.CollectSources());
-
-            AssetDatabase.StartAssetEditing();
-
-            try
-            {
-                PrefabGroupAssetWriter.WriteGroupAssets(groups, GroupsFolder);
-            }
-            finally
-            {
-                AssetDatabase.StopAssetEditing();
-            }
-
-            PrefabRootResolver.ApplyMetadataFixes();
-
-            // The ContentRoot lists the group assets: one written, renamed or deleted changes it.
-            ContentRootGenerator.ScheduleGenerate();
-            PrefabsCatalogClassGenerator.Generate(groups);
-            PrefabGroupsRegistry.Instance.Invalidate();
-            AssetDatabase.SaveAssets();
-
-            _log.Info("Generated {Groups} prefab group(s).", groups.Count);
-        }
+        _log.Info("Generated {Groups} prefab group(s).", groups.Count);
     }
 }

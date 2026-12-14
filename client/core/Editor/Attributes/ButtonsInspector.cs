@@ -4,101 +4,100 @@ using System.Reflection;
 using UnityEditor;
 using UnityEngine;
 
-namespace Internal
+namespace Internal;
+
+public abstract class ButtonsInspector : UnityEditor.Editor
 {
-    public abstract class ButtonsInspector : UnityEditor.Editor
+    // DeclaredOnly + manual walk up the base types: FlattenHierarchy returns only statics from the bases,
+    // and buttons often live on private methods of an abstract base.
+    private const BindingFlags MethodFlags =
+        BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly;
+
+    private static readonly ILog _log = Logs.Of<ButtonsInspector>();
+
+    private readonly List<(MethodInfo Method, string Text)> _buttons = new();
+
+    protected virtual void OnEnable()
     {
-        // DeclaredOnly + manual walk up the base types: FlattenHierarchy returns only statics from the bases,
-        // and buttons often live on private methods of an abstract base.
-        private const BindingFlags MethodFlags =
-            BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly;
+        _buttons.Clear();
 
-        private static readonly ILog _log = Logs.Of<ButtonsInspector>();
+        if (target == null)
+            return;
 
-        private readonly List<(MethodInfo Method, string Text)> _buttons = new();
-
-        protected virtual void OnEnable()
+        foreach (MethodInfo method in GetMethods(target.GetType()))
         {
-            _buttons.Clear();
+            var button = method.GetCustomAttribute<ButtonAttribute>(true);
 
-            if (target == null)
-                return;
+            if (button == null)
+                continue;
 
-            foreach (MethodInfo method in GetMethods(target.GetType()))
+            if (method.GetParameters().Length > 0)
             {
-                var button = method.GetCustomAttribute<ButtonAttribute>(true);
+                _log.Warning("{Attribute} works only with parameterless methods: {Method}", nameof(ButtonAttribute), method.Name);
+                continue;
+            }
 
-                if (button == null)
-                    continue;
+            _buttons.Add((method, button.Text ?? ObjectNames.NicifyVariableName(method.Name)));
+        }
+    }
 
-                if (method.GetParameters().Length > 0)
-                {
-                    _log.Warning("{Attribute} works only with parameterless methods: {Method}", nameof(ButtonAttribute), method.Name);
-                    continue;
-                }
+    private static IEnumerable<MethodInfo> GetMethods(Type type)
+    {
+        var visited = new HashSet<MethodInfo>();
 
-                _buttons.Add((method, button.Text ?? ObjectNames.NicifyVariableName(method.Name)));
+        for (Type current = type; current != null; current = current.BaseType)
+        {
+            if (current == typeof(MonoBehaviour) || current == typeof(ScriptableObject) ||
+                current == typeof(UnityEngine.Object) || current == typeof(object))
+                break;
+
+            foreach (MethodInfo method in current.GetMethods(MethodFlags))
+            {
+                if (visited.Add(method.GetBaseDefinition()))
+                    yield return method;
             }
         }
+    }
 
-        private static IEnumerable<MethodInfo> GetMethods(Type type)
+    public override void OnInspectorGUI()
+    {
+        DrawDefaultInspector();
+        DrawButtons();
+    }
+
+    protected void DrawButtons()
+    {
+        if (_buttons.Count == 0)
+            return;
+
+        EditorGUILayout.Space();
+
+        foreach ((MethodInfo method, string text) in _buttons)
         {
-            var visited = new HashSet<MethodInfo>();
-
-            for (Type current = type; current != null; current = current.BaseType)
-            {
-                if (current == typeof(MonoBehaviour) || current == typeof(ScriptableObject) ||
-                    current == typeof(UnityEngine.Object) || current == typeof(object))
-                    break;
-
-                foreach (MethodInfo method in current.GetMethods(MethodFlags))
-                {
-                    if (visited.Add(method.GetBaseDefinition()))
-                        yield return method;
-                }
-            }
+            if (GUILayout.Button(text))
+                Invoke(method, text);
         }
+    }
 
-        public override void OnInspectorGUI()
+    private void Invoke(MethodInfo method, string text)
+    {
+        foreach (UnityEngine.Object current in targets)
         {
-            DrawDefaultInspector();
-            DrawButtons();
-        }
+            if (current == null)
+                continue;
 
-        protected void DrawButtons()
-        {
-            if (_buttons.Count == 0)
-                return;
+            Undo.RecordObject(current, text);
 
-            EditorGUILayout.Space();
-
-            foreach ((MethodInfo method, string text) in _buttons)
+            try
             {
-                if (GUILayout.Button(text))
-                    Invoke(method, text);
+                method.Invoke(current, null);
             }
-        }
-
-        private void Invoke(MethodInfo method, string text)
-        {
-            foreach (UnityEngine.Object current in targets)
+            catch (TargetInvocationException exception)
             {
-                if (current == null)
-                    continue;
-
-                Undo.RecordObject(current, text);
-
-                try
-                {
-                    method.Invoke(current, null);
-                }
-                catch (TargetInvocationException exception)
-                {
-                    Debug.LogException(exception.InnerException ?? exception, current);
-                }
-
-                EditorUtility.SetDirty(current);
+                Debug.LogException(exception.InnerException ?? exception, current);
             }
+
+            EditorUtility.SetDirty(current);
         }
     }
 }

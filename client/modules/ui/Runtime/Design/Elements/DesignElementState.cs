@@ -1,9 +1,8 @@
-﻿namespace Global.UI
+﻿namespace Global.UI;
+
+public enum DesignElementState
 {
-    public enum DesignElementState
-    {
-        Idle,
-        Hovered,
-        Pressed
-    }
+    Idle,
+    Hovered,
+    Pressed
 }

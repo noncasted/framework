@@ -1,9 +1,8 @@
 using UnityEngine;
 
-namespace Internal
+namespace Internal;
+
+public interface IViewInjector
 {
-    public interface IViewInjector
-    {
-        void Inject<T>(T target) where T : MonoBehaviour;
-    }
+    void Inject<T>(T target) where T : MonoBehaviour;
 }

@@ -4,23 +4,26 @@ using System.Linq;
 using System.Diagnostics;
 using Shared;
 
-namespace Game.Session
+namespace Game.Session;
+
+public class PeerProbeCommand : Command<SharedSessionLatency.PeerProbe>
 {
-    public class PeerProbeCommand : Command<SharedSessionLatency.PeerProbe>
+    public PeerProbeCommand(ISessionUsers users)
     {
-        public PeerProbeCommand(ISessionUsers users)
+        _users = users;
+    }
+
+    private readonly ISessionUsers _users;
+
+    protected override void Execute(IUser user, SharedSessionLatency.PeerProbe context)
+    {
+        var stamped = new SharedSessionLatency.PeerProbe
         {
-            _users = users;
-        }
+            Id = context.Id,
+            SenderIndex = user.Index,
+            ServerTimestamp = Stopwatch.GetTimestamp()
+        };
 
-        private readonly ISessionUsers _users;
-
-        protected override void Execute(IUser user, SharedSessionLatency.PeerProbe context)
-        {
-            context.SenderIndex = user.Index;
-            context.ServerTimestamp = Stopwatch.GetTimestamp();
-
-            _users.SendAllExceptSelf(user, context);
-        }
+        _users.SendAllExceptSelf(user, stamped);
     }
 }

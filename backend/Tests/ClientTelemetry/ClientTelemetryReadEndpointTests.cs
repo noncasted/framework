@@ -324,12 +324,15 @@ public class ClientTelemetryReadEndpointTests : ClientTelemetryEndpointTest
         EnableFlag(true);
         var host = await StartHost();
         var session = Guid.NewGuid();
-        var batch = TelemetryWire.Batch(session);
-        batch.Marks =
-        [
-            new SharedClientTelemetry.Mark { Time = 6, Name = "load.end", Detail = "Audio: MusicRunAudio", DurationMs = 1200 },
-            new SharedClientTelemetry.Mark { Time = 7, Name = "stage.start" }
-        ];
+        var batch = new SharedClientTelemetry.Batch
+        {
+            SessionId = session,
+            Marks =
+            [
+                new SharedClientTelemetry.Mark { Time = 6, Name = "load.end", Detail = "Audio: MusicRunAudio", DurationMs = 1200 },
+                new SharedClientTelemetry.Mark { Time = 7, Name = "stage.start" }
+            ]
+        };
 
         await Store(Step(session, 1, false, batch, "web", null));
         await TestWait.Until(async () => await Reader.GetSession(session) != null);

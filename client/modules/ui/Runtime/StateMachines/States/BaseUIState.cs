@@ -1,40 +1,39 @@
 ﻿using Cysharp.Threading.Tasks;
 using Internal;
 
-namespace Global.UI
+namespace Global.UI;
+
+public class BaseUIState : IInternalUIStateHandle, IUIState
 {
-    public class BaseUIState : IInternalUIStateHandle, IUIState
+    public BaseUIState(IReadOnlyLifetime parent)
     {
-        public BaseUIState(IReadOnlyLifetime parent)
-        {
-            InnerLifetime = parent.Child();
-            Recovered = new ViewableDelegate();
-        }
+        InnerLifetime = parent.Child();
+        Recovered = new ViewableDelegate();
+    }
 
-        private int _childCount;
+    private int _childCount;
 
-        public IUIConstraints Constraints => new UIConstraints();
+    public IUIConstraints Constraints => new UIConstraints();
 
-        public IReadOnlyLifetime InnerLifetime { get; }
-        public IViewableProperty<bool> IsVisible { get; } = new ViewableProperty<bool>(true);
-        public int ChildCount => _childCount;
-        public IViewableDelegate Recovered { get; }
-        public IUIState State => this;
-        public UniTaskCompletionSource Completion { get; } = new();
+    public IReadOnlyLifetime InnerLifetime { get; }
+    public IViewableProperty<bool> IsVisible { get; } = new ViewableProperty<bool>(true);
+    public int ChildCount => _childCount;
+    public IViewableDelegate Recovered { get; }
+    public IUIState State => this;
+    public UniTaskCompletionSource Completion { get; } = new();
 
-        public void Exit()
-        {
-        }
+    public void Exit()
+    {
+    }
 
-        public void OnStacked(IInternalUIStateHandle stackHead)
-        {
+    public void OnStacked(IInternalUIStateHandle stackHead)
+    {
 
-        }
+    }
 
-        public void OnParent(IInternalUIStateHandle child)
-        {
-            _childCount++;
-            child.InnerLifetime.Listen(() => _childCount--);
-        }
+    public void OnParent(IInternalUIStateHandle child)
+    {
+        _childCount++;
+        child.InnerLifetime.Listen(() => _childCount--);
     }
 }

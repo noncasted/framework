@@ -1,19 +1,18 @@
 using Shared;
 
-namespace Internal
+namespace Internal;
+
+public class PeerEchoCommand : OneWayCommand<SharedSessionLatency.PeerEcho>
 {
-    public class PeerEchoCommand : OneWayCommand<SharedSessionLatency.PeerEcho>
+    public PeerEchoCommand(INetworkLatencyMonitor monitor)
     {
-        public PeerEchoCommand(INetworkLatencyMonitor monitor)
-        {
-            _monitor = monitor;
-        }
+        _monitor = monitor;
+    }
 
-        private readonly INetworkLatencyMonitor _monitor;
+    private readonly INetworkLatencyMonitor _monitor;
 
-        protected override void Execute(IReadOnlyLifetime lifetime, SharedSessionLatency.PeerEcho context)
-        {
-            _monitor.OnPeerEcho(context);
-        }
+    protected override void Execute(IReadOnlyLifetime lifetime, SharedSessionLatency.PeerEcho context)
+    {
+        _monitor.OnPeerEcho(context);
     }
 }

@@ -1,25 +1,24 @@
-﻿namespace Global.Backend
+﻿namespace Global.Backend;
+
+public interface IRequestHeader
 {
-    public interface IRequestHeader
+    string Type { get; }
+    string Value { get; }
+}
+
+public class RequestHeader : IRequestHeader
+{
+    public RequestHeader(string type, string value)
     {
-        string Type { get; }
-        string Value { get; }
+        Type = type;
+        Value = value;
     }
 
-    public class RequestHeader : IRequestHeader
+    public string Type { get; }
+    public string Value { get; }
+
+    public static IRequestHeader Json()
     {
-        public RequestHeader(string type, string value)
-        {
-            Type = type;
-            Value = value;
-        }
-
-        public string Type { get; }
-        public string Value { get; }
-
-        public static IRequestHeader Json()
-        {
-            return new RequestHeader("Content-Type", "application/json");
-        }
+        return new RequestHeader("Content-Type", "application/json");
     }
 }

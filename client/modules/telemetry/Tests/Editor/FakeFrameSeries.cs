@@ -1,30 +1,29 @@
 using System.Collections.Generic;
 
-namespace Global.Telemetry.Tests
+namespace Global.Telemetry.Tests;
+
+public class FakeFrameSeries : ITelemetryFrameSeries
 {
-    public class FakeFrameSeries : ITelemetryFrameSeries
+    private readonly List<double> _frames = new();
+
+    public void Frames(params double[] values)
     {
-        private readonly List<double> _frames = new();
+        _frames.AddRange(values);
+    }
 
-        public void Frames(params double[] values)
+    public int Take(out double sum, out double max)
+    {
+        sum = 0d;
+        max = 0d;
+
+        foreach (var value in _frames)
         {
-            _frames.AddRange(values);
+            sum += value;
+            max = value > max ? value : max;
         }
 
-        public int Take(out double sum, out double max)
-        {
-            sum = 0d;
-            max = 0d;
-
-            foreach (var value in _frames)
-            {
-                sum += value;
-                max = value > max ? value : max;
-            }
-
-            var count = _frames.Count;
-            _frames.Clear();
-            return count;
-        }
+        var count = _frames.Count;
+        _frames.Clear();
+        return count;
     }
 }

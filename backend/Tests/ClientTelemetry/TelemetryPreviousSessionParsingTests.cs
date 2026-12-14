@@ -17,7 +17,7 @@ public class TelemetryPreviousSessionParsingTests
     [Fact]
     public void AnEmptyId_DropsTheWhole_AndCountsIt()
     {
-        var parsed = TelemetryPreviousParser.Parse(new SharedClientTelemetry.PreviousSession { Tags = ["menu"] });
+        var parsed = TelemetryPreviousParser.Parse(new SharedClientTelemetry.PreviousSession { SessionId = Guid.Empty, Tags = ["menu"] });
 
         parsed.Session.Should().BeNull();
         parsed.Rejected.Should().Be(1);
@@ -90,7 +90,7 @@ public class TelemetryPreviousSessionParsingTests
             new SharedClientTelemetry.Sample { Time = 30_000, Values = [41.5, 120] },
             new SharedClientTelemetry.Sample { Time = 31_000, Values = [double.NaN, 95], Hidden = true },
             new SharedClientTelemetry.Sample { Time = 32_000, Values = [55] },
-            new SharedClientTelemetry.Sample { Time = 33_000 }));
+            new SharedClientTelemetry.Sample { Time = 33_000, Values = null }));
 
         var samples = parsed.Session!.Samples;
         samples.Select(sample => (sample.Time, sample.Hidden)).Should().Equal((30_000L, false), (31_000L, true), (32_000L, false), (33_000L, false));

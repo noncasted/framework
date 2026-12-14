@@ -1,12 +1,11 @@
 ﻿using Internal;
 
-namespace Global.UI
-{
-    public interface IDesignButton
-    {
-        IViewableDelegate Clicked { get; }
+namespace Global.UI;
 
-        void Lock();
-        void Unlock();
-    }
+public interface IDesignButton
+{
+    IViewableDelegate Clicked { get; }
+
+    void Lock();
+    void Unlock();
 }

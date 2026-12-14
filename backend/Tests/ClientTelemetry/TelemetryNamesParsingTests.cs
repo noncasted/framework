@@ -50,6 +50,7 @@ public class TelemetryNamesParsingTests
     {
         var batch = TelemetryBatchParser.Parse(new SharedClientTelemetry.Batch
         {
+            SessionId = Guid.Empty,
             Names =
             [
                 new SharedClientTelemetry.MetricName { Name = "a", Unit = "Ivan Petrov" },

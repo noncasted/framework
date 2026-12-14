@@ -1,12 +1,14 @@
 using Cysharp.Threading.Tasks;
 
-namespace Internal
+namespace Internal;
+
+public static class AssetGroupBuilderExtensions
 {
-    public static class AssetGroupBuilderExtensions
+    extension(IScopeBuilder builder)
     {
         // Groups are retained in one batch before the container is built, so each one
         // is measured by its own concurrent segment: otherwise the whole stage is one black box.
-        public static IScopeBuilder RequestAssetGroup(this IScopeBuilder builder, AssetGroup group, string label)
+        public IScopeBuilder RequestAssetGroup(AssetGroup group, string label)
         {
             // The release is registered by the retain: a Construct that fails before the build events has retained nothing.
             builder.Events.AddBeforeBuild(() =>
@@ -25,7 +27,7 @@ namespace Internal
         // The segment is concurrent: groups load in a batch via WhenAll, and a stacked
         // Scope would nest the siblings into each other instead of a flat list.
         // The release is registered before the load: a retain counts from the call, a failed one is released too.
-        public static async UniTask LoadAssetGroup(this IScopeBuilder builder, AssetGroup group, string label)
+        public async UniTask LoadAssetGroup(AssetGroup group, string label)
         {
             builder.Events.AddAfterDispose(() => Release(group));
 
@@ -33,12 +35,12 @@ namespace Internal
 
             ContainerRegistryDebug.RecordLoadedAsset(builder.Lifetime, label, group.Name);
         }
+    }
 
-        // Async: an error of one release is a failed task and the other callbacks of the pass still run.
-        private static async UniTask Release(AssetGroup group)
-        {
-            await UniTask.CompletedTask;
-            group.Release();
-        }
+    // Async: an error of one release is a failed task and the other callbacks of the pass still run.
+    private static async UniTask Release(AssetGroup group)
+    {
+        await UniTask.CompletedTask;
+        group.Release();
     }
 }

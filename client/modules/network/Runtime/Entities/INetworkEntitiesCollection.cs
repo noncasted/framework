@@ -1,11 +1,10 @@
 ﻿using System.Collections.Generic;
 
-namespace Internal
-{
-    public interface INetworkEntitiesCollection
-    {
-        IReadOnlyDictionary<int, INetworkEntity> Entries { get; }
+namespace Internal;
 
-        void Add(INetworkEntity entity);
-    }
+public interface INetworkEntitiesCollection
+{
+    IReadOnlyDictionary<int, INetworkEntity> Entries { get; }
+
+    void Add(INetworkEntity entity);
 }

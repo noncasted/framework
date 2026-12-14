@@ -1,12 +1,11 @@
 using System;
 
-namespace Internal.Tests
+namespace Internal.Tests;
+
+public sealed class ScopeLoaderThrowingSetup : IScopeSetup
 {
-    public sealed class ScopeLoaderThrowingSetup : IScopeSetup
+    public void OnSetup(IReadOnlyLifetime lifetime)
     {
-        public void OnSetup(IReadOnlyLifetime lifetime)
-        {
-            throw new InvalidOperationException("setup failed");
-        }
+        throw new InvalidOperationException("setup failed");
     }
 }

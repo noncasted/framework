@@ -88,8 +88,13 @@ public class MatchMetricsParserTests
         // Start + count wraps around an int to a negative end.
         Rejects(Batch(Guid.Empty, 1, chunks: [Chunk(0, int.MaxValue - 47, new float[100])]), _known);
 
-        var old = Chunk(0, 0, 1);
-        old.AgeMs = MatchMetricsLimits.MaxAgeMs + 1;
+        var old = new SharedMatchMetrics.MatchChunk
+        {
+            Slot = 0,
+            Start = 0,
+            AgeMs = MatchMetricsLimits.MaxAgeMs + 1,
+            Values = [1]
+        };
         Rejects(Batch(Guid.Empty, 1, chunks: [old]), _known);
     }
 

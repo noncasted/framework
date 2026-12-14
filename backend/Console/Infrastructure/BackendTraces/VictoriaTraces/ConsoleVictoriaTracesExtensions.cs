@@ -7,19 +7,22 @@ namespace Console;
 
 public static class ConsoleVictoriaTracesExtensions
 {
-    // The backend traces of the console from VictoriaTraces of the observability stack (a deployed game): the startup page of a
-    // client shows the trace of the authorization of its socket. One source per console: AddConsoleAspireDashboardTraces is the
-    // other one.
-    public static IHostApplicationBuilder AddConsoleVictoriaTraces(this IHostApplicationBuilder builder, VictoriaTracesOptions options)
+    extension(IHostApplicationBuilder builder)
     {
-        BackendTraceRegistration.Add<VictoriaTracesReader>(builder.Services, VictoriaTracesReader.HttpClientName, options.BaseUrl, options.Timeout, _ => { });
+        // The backend traces of the console from VictoriaTraces of the observability stack (a deployed game): the startup page of a
+        // client shows the trace of the authorization of its socket. One source per console: AddConsoleAspireDashboardTraces is the
+        // other one.
+        public IHostApplicationBuilder AddConsoleVictoriaTraces(VictoriaTracesOptions options)
+        {
+            BackendTraceRegistration.Add<VictoriaTracesReader>(builder.Services, VictoriaTracesReader.HttpClientName, options.BaseUrl, options.Timeout, _ => { });
 
-        return builder;
-    }
+            return builder;
+        }
 
-    // A section with Url; a missing value throws.
-    public static IHostApplicationBuilder AddConsoleVictoriaTraces(this IHostApplicationBuilder builder, IConfigurationSection section)
-    {
-        return builder.AddConsoleVictoriaTraces(VictoriaTracesOptions.From(section));
+        // A section with Url; a missing value throws.
+        public IHostApplicationBuilder AddConsoleVictoriaTraces(IConfigurationSection section)
+        {
+            return builder.AddConsoleVictoriaTraces(VictoriaTracesOptions.From(section));
+        }
     }
 }

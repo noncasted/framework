@@ -123,16 +123,16 @@ public class ClientTelemetrySwitchTests : ClientTelemetryEndpointTest
         var gateway = Create();
         var connection = new ClientTelemetryConnection(gateway, Cluster.Orleans, NullLogger<ClientTelemetryConnection>.Instance);
 
-        (await connection.Start(new SharedClientTelemetry.SessionStart())).Enabled.Should().BeFalse();
+        (await connection.Start(new SharedClientTelemetry.SessionStart { Device = new SharedClientTelemetry.Device() })).Enabled.Should().BeFalse();
 
         await gateway.OnOrleansStarted(TestLifetime);
-        (await connection.Start(new SharedClientTelemetry.SessionStart())).Enabled.Should().BeFalse();
+        (await connection.Start(new SharedClientTelemetry.SessionStart { Device = new SharedClientTelemetry.Device() })).Enabled.Should().BeFalse();
 
         var console = await Start();
         await console.Set(true);
         await TestWait.Until(() => gateway.IsEnabled);
 
-        var started = await connection.Start(new SharedClientTelemetry.SessionStart());
+        var started = await connection.Start(new SharedClientTelemetry.SessionStart { Device = new SharedClientTelemetry.Device() });
         started.Enabled.Should().BeTrue();
         await connection.OnDisconnected();
     }
@@ -147,8 +147,8 @@ public class ClientTelemetrySwitchTests : ClientTelemetryEndpointTest
         var reads = Cluster.Storage.ReadsOfTheSwitch;
         reads.Should().BeGreaterThan(0, "the start of the switch reads its row through this storage");
 
-        await connection.Start(new SharedClientTelemetry.SessionStart());
-        await connection.Start(new SharedClientTelemetry.SessionStart());
+        await connection.Start(new SharedClientTelemetry.SessionStart { Device = new SharedClientTelemetry.Device() });
+        await connection.Start(new SharedClientTelemetry.SessionStart { Device = new SharedClientTelemetry.Device() });
 
         Cluster.Storage.ReadsOfTheSwitch.Should().Be(reads);
     }

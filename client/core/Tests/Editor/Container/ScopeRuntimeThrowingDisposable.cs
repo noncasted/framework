@@ -1,10 +1,9 @@
-namespace Internal.Tests
+namespace Internal.Tests;
+
+public sealed class ScopeRuntimeThrowingDisposable : System.IDisposable
 {
-    public sealed class ScopeRuntimeThrowingDisposable : System.IDisposable
+    public void Dispose()
     {
-        public void Dispose()
-        {
-            throw new System.InvalidOperationException("dispose failed");
-        }
+        throw new System.InvalidOperationException("dispose failed");
     }
 }

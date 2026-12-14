@@ -1,6 +1,5 @@
-﻿namespace Internal
+﻿namespace Internal;
+
+public interface IViewableProperty<T> : ILifetimedValue<T>
 {
-    public interface IViewableProperty<T> : ILifetimedValue<T>
-    {
-    }
 }

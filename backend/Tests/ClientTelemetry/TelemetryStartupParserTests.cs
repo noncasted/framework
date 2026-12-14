@@ -15,7 +15,7 @@ public class TelemetryStartupParserTests
 
     private static TelemetryStartupTrace Parse(params SharedClientTelemetry.StartupSpan[] spans)
     {
-        return TelemetryStartupParser.Parse(new SharedClientTelemetry.StartupTrace { Name = "Boot", DurationMs = 100, Frames = 5, Spans = spans });
+        return TelemetryStartupParser.Parse(new SharedClientTelemetry.StartupTrace { Device = new SharedClientTelemetry.Device(), Name = "Boot", DurationMs = 100, Frames = 5, Spans = spans });
     }
 
     [Fact]
@@ -102,7 +102,7 @@ public class TelemetryStartupParserTests
     {
         Parse(null!, Span(-1)).RejectedSpans.Should().Be(1);
 
-        var empty = TelemetryStartupParser.Parse(new SharedClientTelemetry.StartupTrace());
+        var empty = TelemetryStartupParser.Parse(new SharedClientTelemetry.StartupTrace { Device = null, Name = null });
 
         empty.Spans.Should().BeEmpty();
         empty.Name.Should().BeEmpty();
@@ -157,7 +157,7 @@ public class TelemetryStartupParserTests
     [Fact]
     public void ABadNumberOfTheTrace_IsZero_AndCounted()
     {
-        var trace = TelemetryStartupParser.Parse(new SharedClientTelemetry.StartupTrace { Name = "Boot", DurationMs = double.NaN, Frames = -3 });
+        var trace = TelemetryStartupParser.Parse(new SharedClientTelemetry.StartupTrace { Device = new SharedClientTelemetry.Device(), Name = "Boot", DurationMs = double.NaN, Frames = -3 });
 
         trace.DurationMs.Should().Be(0);
         trace.Frames.Should().Be(0);
@@ -167,17 +167,24 @@ public class TelemetryStartupParserTests
     [Fact]
     public void TheNameOfTheTrace_IsCheckedLikeTheNameOfASpan()
     {
-        TelemetryStartupParser.Parse(new SharedClientTelemetry.StartupTrace { Name = "GET https://a.example.com/x?y=1" }).Name.Should().Be("GET <url>");
-        TelemetryStartupParser.Parse(new SharedClientTelemetry.StartupTrace { Name = "a\nb" }).Name.Should().BeEmpty();
+        TelemetryStartupParser.Parse(new SharedClientTelemetry.StartupTrace { Device = new SharedClientTelemetry.Device(), Name = "GET https://a.example.com/x?y=1" }).Name.Should().Be("GET <url>");
+        TelemetryStartupParser.Parse(new SharedClientTelemetry.StartupTrace { Device = new SharedClientTelemetry.Device(), Name = "a\nb" }).Name.Should().BeEmpty();
     }
 
     [Fact]
     public void AFileOfThePage_KeepsItsNameSizeAndCache()
     {
-        var file = Span(0, "File");
-        file.File = "Build.wasm.unityweb";
-        file.TransferBytes = 12_000_000;
-        file.Cached = true;
+        var file = new SharedClientTelemetry.StartupSpan
+        {
+            ParentIndex = 0,
+            Name = "File",
+            StartMs = 0,
+            DurationMs = 10,
+            Frames = 1,
+            File = "Build.wasm.unityweb",
+            TransferBytes = 12_000_000,
+            Cached = true
+        };
 
         var span = Parse(Span(-1, "Page"), file).Spans[1];
 
@@ -194,8 +201,15 @@ public class TelemetryStartupParserTests
     [InlineData("")]
     public void AFileOutOfTheFormOfAName_IsDropped_TheSpanStays(string name)
     {
-        var file = Span(-1, "File");
-        file.File = name;
+        var file = new SharedClientTelemetry.StartupSpan
+        {
+            ParentIndex = -1,
+            Name = "File",
+            StartMs = 0,
+            DurationMs = 10,
+            Frames = 1,
+            File = name
+        };
 
         var trace = Parse(file);
 
@@ -206,8 +220,15 @@ public class TelemetryStartupParserTests
     [Fact]
     public void AFileNameOverTheLimit_IsDropped()
     {
-        var file = Span(-1, "File");
-        file.File = new string('a', ClientTelemetryLimits.MaxStartupFileLength + 1) + ".js";
+        var file = new SharedClientTelemetry.StartupSpan
+        {
+            ParentIndex = -1,
+            Name = "File",
+            StartMs = 0,
+            DurationMs = 10,
+            Frames = 1,
+            File = new string('a', ClientTelemetryLimits.MaxStartupFileLength + 1) + ".js"
+        };
 
         Parse(file).Spans[0].File.Should().BeNull();
     }
@@ -215,8 +236,15 @@ public class TelemetryStartupParserTests
     [Fact]
     public void NegativeTransferBytes_DropTheSpan()
     {
-        var file = Span(-1, "File");
-        file.TransferBytes = -1;
+        var file = new SharedClientTelemetry.StartupSpan
+        {
+            ParentIndex = -1,
+            Name = "File",
+            StartMs = 0,
+            DurationMs = 10,
+            Frames = 1,
+            TransferBytes = -1
+        };
 
         Parse(file).RejectedSpans.Should().Be(1);
     }

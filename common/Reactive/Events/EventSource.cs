@@ -1,105 +1,104 @@
 using System;
 using System.Collections.Generic;
 
-namespace Internal
+namespace Internal;
+
+public class EventSource : EventSourceBase<Action>, IEventSource
 {
-    public class EventSource : EventSourceBase<Action>, IEventSource
+    public void Invoke()
     {
-        public void Invoke()
+        List<Exception> exceptions = null;
+
+        foreach (var listener in Listeners)
         {
-            List<Exception> exceptions = null;
+            if (listener.IsRemoved == true)
+                continue;
 
-            foreach (var listener in Listeners)
+            try
             {
-                if (listener.IsRemoved == true)
-                    continue;
-
-                try
-                {
-                    listener.Handler.Invoke();
-                }
-                catch (Exception exception)
-                {
-                    Keep(ref exceptions, exception);
-                }
+                listener.Handler.Invoke();
             }
-
-            Report(exceptions);
+            catch (Exception exception)
+            {
+                Keep(ref exceptions, exception);
+            }
         }
+
+        Report(exceptions);
     }
+}
 
-    public class EventSource<T> : EventSourceBase<Action<T>>, IEventSource<T>
+public class EventSource<T> : EventSourceBase<Action<T>>, IEventSource<T>
+{
+    public void Invoke(T value)
     {
-        public void Invoke(T value)
+        List<Exception> exceptions = null;
+
+        foreach (var listener in Listeners)
         {
-            List<Exception> exceptions = null;
+            if (listener.IsRemoved == true)
+                continue;
 
-            foreach (var listener in Listeners)
+            try
             {
-                if (listener.IsRemoved == true)
-                    continue;
-
-                try
-                {
-                    listener.Handler.Invoke(value);
-                }
-                catch (Exception exception)
-                {
-                    Keep(ref exceptions, exception);
-                }
+                listener.Handler.Invoke(value);
             }
-
-            Report(exceptions);
+            catch (Exception exception)
+            {
+                Keep(ref exceptions, exception);
+            }
         }
+
+        Report(exceptions);
     }
+}
 
-    public class EventSource<T1, T2> : EventSourceBase<Action<T1, T2>>, IEventSource<T1, T2>
+public class EventSource<T1, T2> : EventSourceBase<Action<T1, T2>>, IEventSource<T1, T2>
+{
+    public void Invoke(T1 value1, T2 value2)
     {
-        public void Invoke(T1 value1, T2 value2)
+        List<Exception> exceptions = null;
+
+        foreach (var listener in Listeners)
         {
-            List<Exception> exceptions = null;
+            if (listener.IsRemoved == true)
+                continue;
 
-            foreach (var listener in Listeners)
+            try
             {
-                if (listener.IsRemoved == true)
-                    continue;
-
-                try
-                {
-                    listener.Handler.Invoke(value1, value2);
-                }
-                catch (Exception exception)
-                {
-                    Keep(ref exceptions, exception);
-                }
+                listener.Handler.Invoke(value1, value2);
             }
-
-            Report(exceptions);
+            catch (Exception exception)
+            {
+                Keep(ref exceptions, exception);
+            }
         }
+
+        Report(exceptions);
     }
+}
 
-    public class EventSource<T1, T2, T3> : EventSourceBase<Action<T1, T2, T3>>, IEventSource<T1, T2, T3>
+public class EventSource<T1, T2, T3> : EventSourceBase<Action<T1, T2, T3>>, IEventSource<T1, T2, T3>
+{
+    public void Invoke(T1 value1, T2 value2, T3 value3)
     {
-        public void Invoke(T1 value1, T2 value2, T3 value3)
+        List<Exception> exceptions = null;
+
+        foreach (var listener in Listeners)
         {
-            List<Exception> exceptions = null;
+            if (listener.IsRemoved == true)
+                continue;
 
-            foreach (var listener in Listeners)
+            try
             {
-                if (listener.IsRemoved == true)
-                    continue;
-
-                try
-                {
-                    listener.Handler.Invoke(value1, value2, value3);
-                }
-                catch (Exception exception)
-                {
-                    Keep(ref exceptions, exception);
-                }
+                listener.Handler.Invoke(value1, value2, value3);
             }
-
-            Report(exceptions);
+            catch (Exception exception)
+            {
+                Keep(ref exceptions, exception);
+            }
         }
+
+        Report(exceptions);
     }
 }

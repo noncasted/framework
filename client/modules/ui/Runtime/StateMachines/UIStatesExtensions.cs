@@ -1,42 +1,32 @@
-﻿using System;
+using System;
 using Cysharp.Threading.Tasks;
 using Internal;
 
-namespace Global.UI
+namespace Global.UI;
+
+public static class UIStatesExtensions
 {
-    public static class UIStatesExtensions
+    extension(IUIStateMachine stateMachine)
     {
-        public static IUIStateHandle EnterChild(
-            this IUIStateMachine stateMachine,
-            IReadOnlyLifetime lifetime,
-            IUIState parent,
-            IUIState state)
+        public IUIStateHandle EnterChild(IReadOnlyLifetime lifetime, IUIState parent, IUIState state)
         {
             return stateMachine.CreateChild(lifetime, parent, state).TryEnter();
         }
 
         // The state is a child of Base while the lifetime lives: its constraints act until the lifetime ends.
         // For a window of a scope that is not a UI state itself (the pause menu, the shop, the chat line).
-        public static IUIStateHandle EnterWhile(
-            this IUIStateMachine stateMachine,
-            IReadOnlyLifetime lifetime,
-            IUIState state)
+        public IUIStateHandle EnterWhile(IReadOnlyLifetime lifetime, IUIState state)
         {
             return stateMachine.CreateChild(lifetime, stateMachine.Base, state);
         }
 
         // Every Process* gives the caller no handle, so the state ends with the call, also when it has no enter handler.
-        public static UniTask ProcessChild(
-            this IUIStateMachine stateMachine,
-            IReadOnlyLifetime lifetime,
-            IUIState parent,
-            IUIState state)
+        public UniTask ProcessChild(IReadOnlyLifetime lifetime, IUIState parent, IUIState state)
         {
             return ExitAfter(stateMachine.CreateChild(lifetime, parent, state), static handle => handle.TryProcess());
         }
 
-        public static UniTask ProcessChild(
-            this IUIStateMachine stateMachine,
+        public UniTask ProcessChild(
             IReadOnlyLifetime lifetime,
             IUIState parent,
             IUIState state,
@@ -45,8 +35,7 @@ namespace Global.UI
             return ExitAfter(stateMachine.CreateChild(lifetime, parent, state), action);
         }
 
-        public static UniTask<T> ProcessChild<T>(
-            this IUIStateMachine stateMachine,
+        public UniTask<T> ProcessChild<T>(
             IReadOnlyLifetime lifetime,
             IUIState parent,
             IUIState state,
@@ -55,17 +44,12 @@ namespace Global.UI
             return ExitAfter(stateMachine.CreateChild(lifetime, parent, state), action);
         }
 
-        public static UniTask ProcessStack(
-            this IUIStateMachine stateMachine,
-            IReadOnlyLifetime lifetime,
-            IUIState parent,
-            IUIState state)
+        public UniTask ProcessStack(IReadOnlyLifetime lifetime, IUIState parent, IUIState state)
         {
             return ExitAfter(stateMachine.CreateStackChild(lifetime, parent, state), static handle => handle.TryProcess());
         }
 
-        public static UniTask ProcessStack(
-            this IUIStateMachine stateMachine,
+        public UniTask ProcessStack(
             IReadOnlyLifetime lifetime,
             IUIState parent,
             IUIState state,
@@ -74,8 +58,7 @@ namespace Global.UI
             return ExitAfter(stateMachine.CreateStackChild(lifetime, parent, state), action);
         }
 
-        public static UniTask<T> ProcessStack<T>(
-            this IUIStateMachine stateMachine,
+        public UniTask<T> ProcessStack<T>(
             IReadOnlyLifetime lifetime,
             IUIState parent,
             IUIState state,
@@ -84,41 +67,40 @@ namespace Global.UI
             return ExitAfter(stateMachine.CreateStackChild(lifetime, parent, state), action);
         }
 
-        public static UniTask Process(
-            this IUIStateMachine stateMachine,
-            IReadOnlyLifetime lifetime,
-            IUIState parent,
-            IUIState state)
+        public UniTask Process(IReadOnlyLifetime lifetime, IUIState parent, IUIState state)
         {
             return stateMachine.ProcessChild(lifetime, parent, state);
         }
+    }
 
-        // In finally: a window whose action throws would keep its constraints (the game input off) forever.
-        private static async UniTask ExitAfter(IUIStateHandle handle, Func<IUIStateHandle, UniTask> action)
+    // In finally: a window whose action throws would keep its constraints (the game input off) forever.
+    private static async UniTask ExitAfter(IUIStateHandle handle, Func<IUIStateHandle, UniTask> action)
+    {
+        try
         {
-            try
-            {
-                await action.Invoke(handle);
-            }
-            finally
-            {
-                handle.Exit();
-            }
+            await action.Invoke(handle);
         }
-
-        private static async UniTask<T> ExitAfter<T>(IUIStateHandle handle, Func<IUIStateHandle, UniTask<T>> action)
+        finally
         {
-            try
-            {
-                return await action.Invoke(handle);
-            }
-            finally
-            {
-                handle.Exit();
-            }
+            handle.Exit();
         }
+    }
 
-        public static async UniTask TryProcess(this IUIStateHandle handle)
+    private static async UniTask<T> ExitAfter<T>(IUIStateHandle handle, Func<IUIStateHandle, UniTask<T>> action)
+    {
+        try
+        {
+            return await action.Invoke(handle);
+        }
+        finally
+        {
+            handle.Exit();
+        }
+    }
+
+    extension(IUIStateHandle handle)
+    {
+        public async UniTask TryProcess()
         {
             try
             {
@@ -141,7 +123,7 @@ namespace Global.UI
             }
         }
 
-        public static IUIStateHandle TryEnter(this IUIStateHandle handle)
+        public IUIStateHandle TryEnter()
         {
             switch (handle.State)
             {
@@ -165,19 +147,19 @@ namespace Global.UI
 
             return handle;
         }
+    }
 
-        // Nobody awaits the enter: the state with its constraints does not stay after an error, and the error is reported.
-        private static async UniTask RunEntered(IUIStateAsyncEnterHandler handler, IUIStateHandle handle)
+    // Nobody awaits the enter: the state with its constraints does not stay after an error, and the error is reported.
+    private static async UniTask RunEntered(IUIStateAsyncEnterHandler handler, IUIStateHandle handle)
+    {
+        try
         {
-            try
-            {
-                await handler.OnEntered(handle);
-            }
-            catch
-            {
-                handle.Exit();
-                throw;
-            }
+            await handler.OnEntered(handle);
+        }
+        catch
+        {
+            handle.Exit();
+            throw;
         }
     }
 }

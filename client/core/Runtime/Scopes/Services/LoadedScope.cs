@@ -2,88 +2,87 @@
 using System.Collections.Generic;
 using Cysharp.Threading.Tasks;
 
-namespace Internal
-{
-    public interface ILoadedScope
-    {
-        IContainer Container { get; }
-        IReadOnlyLifetime Lifetime { get; }
+namespace Internal;
 
-        UniTask Dispose();
+public interface ILoadedScope
+{
+    IContainer Container { get; }
+    IReadOnlyLifetime Lifetime { get; }
+
+    UniTask Dispose();
+}
+
+public class LoadedScope : ILoadedScope
+{
+    public LoadedScope(
+        IContainer container,
+        ILifetime lifetime,
+        IEventLoop eventLoop,
+        IReadOnlyList<ILoadedScene> scenes)
+    {
+        _scopeLifetime = lifetime;
+        _scenes = scenes;
+        Container = container;
+        Lifetime = lifetime;
+        EventLoop = eventLoop;
     }
 
-    public class LoadedScope : ILoadedScope
+    private readonly ILifetime _scopeLifetime;
+    private readonly IReadOnlyList<ILoadedScene> _scenes;
+
+    // Scopes loaded with this one as the parent: they go down before it.
+    private readonly List<LoadedScope> _children = new List<LoadedScope>();
+
+    private LoadedScope _parent;
+
+    // Kept so that a repeated Dispose waits for the same teardown instead of running it again.
+    private UniTask? _disposing;
+
+    public IContainer Container { get; }
+    public IReadOnlyLifetime Lifetime { get; }
+    public IEventLoop EventLoop { get; }
+
+    public UniTask Dispose()
     {
-        public LoadedScope(
-            IContainer container,
-            ILifetime lifetime,
-            IEventLoop eventLoop,
-            IReadOnlyList<ILoadedScene> scenes)
-        {
-            _scopeLifetime = lifetime;
-            _scenes = scenes;
-            Container = container;
-            Lifetime = lifetime;
-            EventLoop = eventLoop;
-        }
+        _disposing ??= DisposeOnce().Preserve();
+        return _disposing.Value;
+    }
 
-        private readonly ILifetime _scopeLifetime;
-        private readonly IReadOnlyList<ILoadedScene> _scenes;
+    // The child is disposed together with this scope unless it is disposed first.
+    internal void AddChild(LoadedScope child)
+    {
+        if (_disposing != null)
+            throw new InvalidOperationException("Cannot load a child of a disposed scope.");
 
-        // Scopes loaded with this one as the parent: they go down before it.
-        private readonly List<LoadedScope> _children = new List<LoadedScope>();
+        child._parent = this;
+        _children.Add(child);
+    }
 
-        private LoadedScope _parent;
+    private async UniTask DisposeOnce()
+    {
+        _parent?._children.Remove(this);
 
-        // Kept so that a repeated Dispose waits for the same teardown instead of running it again.
-        private UniTask? _disposing;
+        var teardown = new ScopeTeardown();
 
-        public IContainer Container { get; }
-        public IReadOnlyLifetime Lifetime { get; }
-        public IEventLoop EventLoop { get; }
+        // The last loaded child goes first. A child removes itself from the list, so the list is copied.
+        var children = _children.ToArray();
 
-        public UniTask Dispose()
-        {
-            _disposing ??= DisposeOnce().Preserve();
-            return _disposing.Value;
-        }
+        for (var i = children.Length - 1; i >= 0; i--)
+            await teardown.StepAwaited(children[i].Dispose);
 
-        // The child is disposed together with this scope unless it is disposed first.
-        internal void AddChild(LoadedScope child)
-        {
-            if (_disposing != null)
-                throw new InvalidOperationException("Cannot load a child of a disposed scope.");
+        teardown.Step(_scopeLifetime.Terminate);
 
-            child._parent = this;
-            _children.Add(child);
-        }
+        // On quit Unity unloads the scenes itself.
+        if (ApplicationQuit.IsQuitting == false)
+            await teardown.StepAwaited(() => _scenes.InvokeAwaited(scene => scene.Unload()));
 
-        private async UniTask DisposeOnce()
-        {
-            _parent?._children.Remove(this);
+        teardown.Step(Container.Dispose);
 
-            var teardown = new ScopeTeardown();
+        // Asset groups go last: terminating the lifetime tears down entities and views in an order that is
+        // not tied to their assets (session entities die before remote users, a weapon resets the arms of its
+        // still alive holder), and every such listener may read the catalogues of the scope.
+        await teardown.StepAwaited(EventLoop.InvokeAfterDispose);
 
-            // The last loaded child goes first. A child removes itself from the list, so the list is copied.
-            var children = _children.ToArray();
-
-            for (var i = children.Length - 1; i >= 0; i--)
-                await teardown.StepAwaited(children[i].Dispose);
-
-            teardown.Step(_scopeLifetime.Terminate);
-
-            // On quit Unity unloads the scenes itself.
-            if (ApplicationQuit.IsQuitting == false)
-                await teardown.StepAwaited(() => _scenes.InvokeAwaited(scene => scene.Unload()));
-
-            teardown.Step(Container.Dispose);
-
-            // Asset groups go last: terminating the lifetime tears down entities and views in an order that is
-            // not tied to their assets (session entities die before remote users, a weapon resets the arms of its
-            // still alive holder), and every such listener may read the catalogues of the scope.
-            await teardown.StepAwaited(EventLoop.InvokeAfterDispose);
-
-            teardown.ThrowErrors();
-        }
+        teardown.ThrowErrors();
     }
 }

@@ -1,11 +1,10 @@
 ﻿using Internal;
 
-namespace Internal
-{
-    public interface IStateHandle
-    {
-        IReadOnlyLifetime Lifetime { get; }
+namespace Internal;
 
-        void Exit();
-    }
+public interface IStateHandle
+{
+    IReadOnlyLifetime Lifetime { get; }
+
+    void Exit();
 }

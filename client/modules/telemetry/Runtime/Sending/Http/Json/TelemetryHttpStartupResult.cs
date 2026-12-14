@@ -1,12 +1,11 @@
 using System;
 
-namespace Global.Telemetry
+namespace Global.Telemetry;
+
+// The answer to /startup.
+[Serializable]
+public class TelemetryHttpStartupResult
 {
-    // The answer to /startup.
-    [Serializable]
-    public class TelemetryHttpStartupResult
-    {
-        public bool enabled;
-        public string startupId;
-    }
+    public bool enabled;
+    public string startupId;
 }

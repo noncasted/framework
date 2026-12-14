@@ -2,46 +2,45 @@ using System;
 using Cysharp.Threading.Tasks;
 using Shared;
 
-namespace Internal
+namespace Internal;
+
+public interface ISessionConnection
 {
-    public interface ISessionConnection
+    UniTask Connect(IReadOnlyLifetime lifetime, string serverUrl, string ticket);
+}
+
+public class SessionConnection : ISessionConnection
+{
+    public SessionConnection(INetworkConnection connection, ILog<SessionConnection> log)
     {
-        UniTask Connect(IReadOnlyLifetime lifetime, string serverUrl, string ticket);
+        _connection = connection;
+        _log = log;
     }
 
-    public class SessionConnection : ISessionConnection
+    private readonly INetworkConnection _connection;
+    private readonly ILog _log;
+
+    // the first frame of the socket is the ticket of the meta; a refusal throws (the caller races the start
+    // with the loss of the connection: the server closes the socket after the refusal).
+    public async UniTask Connect(IReadOnlyLifetime lifetime, string serverUrl, string ticket)
     {
-        public SessionConnection(INetworkConnection connection, ILog<SessionConnection> log)
+        if (string.IsNullOrEmpty(ticket) == true)
+            throw new ArgumentException("[Network] [Session] A session is entered without a ticket", nameof(ticket));
+
+        var auth = new SharedSessionAuth.Request
         {
-            _connection = connection;
-            _log = log;
-        }
+            Ticket = ticket
+        };
 
-        private readonly INetworkConnection _connection;
-        private readonly ILog _log;
+        _log.Info("Connecting to the session at {ServerUrl}", serverUrl);
+        await _connection.Run(lifetime, serverUrl);
+        _log.Info("Connection started, authenticating...");
 
-        // the first frame of the socket is the ticket of the meta; a refusal throws (the caller races the start
-        // with the loss of the connection: the server closes the socket after the refusal).
-        public async UniTask Connect(IReadOnlyLifetime lifetime, string serverUrl, string ticket)
-        {
-            if (string.IsNullOrEmpty(ticket) == true)
-                throw new ArgumentException("[Network] [Session] A session is entered without a ticket", nameof(ticket));
+        var response = await _connection.Request<SharedSessionAuth.Response>(auth);
 
-            var auth = new SharedSessionAuth.Request
-            {
-                Ticket = ticket
-            };
+        _log.Info("Authentication response: {Status}", response.Status);
 
-            _log.Info("Connecting to the session at {ServerUrl}", serverUrl);
-            await _connection.Run(lifetime, serverUrl);
-            _log.Info("Connection started, authenticating...");
-
-            var response = await _connection.Request<SharedSessionAuth.Response>(auth);
-
-            _log.Info("Authentication response: {Status}", response.Status);
-
-            if (response.Status != SessionAuthStatus.Ok)
-                throw new SessionEntryRefusedException(response.Status);
-        }
+        if (response.Status != SessionAuthStatus.Ok)
+            throw new SessionEntryRefusedException(response.Status);
     }
 }

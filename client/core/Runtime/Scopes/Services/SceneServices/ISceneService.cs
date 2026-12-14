@@ -1,7 +1,6 @@
-﻿namespace Internal
+﻿namespace Internal;
+
+public interface ISceneService
 {
-    public interface ISceneService
-    {
-        void Create(IScopeBuilder builder);
-    }
+    void Create(IScopeBuilder builder);
 }

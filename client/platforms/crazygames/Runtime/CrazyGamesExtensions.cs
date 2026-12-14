@@ -2,12 +2,14 @@ using Cysharp.Threading.Tasks;
 using Global.Publisher.Itch;
 using Internal;
 
-namespace Global.Publisher.CrazyGames
-{
-    public static class CrazyGamesExtensions
-    {
-        private static readonly ILog _log = Logs.Of(typeof(CrazyGamesExtensions));
+namespace Global.Publisher.CrazyGames;
 
+public static class CrazyGamesExtensions
+{
+    private static readonly ILog _log = Logs.Of(typeof(CrazyGamesExtensions));
+
+    extension(IScopeBuilder builder)
+    {
         // PlatformType.CrazyGames: the SDK is initialised while the scope is built (its Data module is read by the init,
         // the saves load after it), then its ads, the moments of the game, the invites and the leaderboard. An SDK that
         // has not initialised in PlatformOptions.SdkInitTimeout (its script blocked) leaves the session without the
@@ -17,7 +19,7 @@ namespace Global.Publisher.CrazyGames
         // the SDK, else the guest of the game (GuestPlatformAuth, NoPlatformLogin).
         // The choice stays inside this installer: the container generator builds the registrations of an installer
         // called in an arm of the game unconditionally, alternatives exist only between the arms of one method.
-        public static async UniTask AddCrazyGames(this IScopeBuilder builder, PlatformOptions platform)
+        public async UniTask AddCrazyGames(PlatformOptions platform)
         {
             var isInitialized = platform.PlatformType == PlatformType.CrazyGames
                                 && await CrazyGamesStart.Init(new CrazyGamesSdk(), platform.SdkInitTimeout) == true;
@@ -82,7 +84,7 @@ namespace Global.Publisher.CrazyGames
         // The leaderboard of CrazyGames when the SDK has initialised and the game has its key (PlatformOptions), else
         // none: the leaderboard is an invite-only feature of the portal, a game without it submits nothing. A key that is
         // not 32 bytes of base64 throws here, at the start.
-        private static void AddCrazyGamesLeaderboard(this IScopeBuilder builder, bool isInitialized, string key)
+        private void AddCrazyGamesLeaderboard(bool isInitialized, string key)
         {
             if (isInitialized == true && string.IsNullOrEmpty(key) == false)
             {

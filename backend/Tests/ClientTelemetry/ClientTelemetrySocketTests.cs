@@ -54,7 +54,7 @@ public class ClientTelemetrySocketTests : ClientTelemetryEndpointTest
         var host = await StartHost();
         await using var client = await TelemetryMetaClient.Connect(host.Address);
 
-        var started = await client.Request<SharedClientTelemetry.SessionStarted>(new SharedClientTelemetry.SessionStart());
+        var started = await client.Request<SharedClientTelemetry.SessionStarted>(new SharedClientTelemetry.SessionStart { Device = new SharedClientTelemetry.Device() });
 
         started.Enabled.Should().BeFalse();
         (await client.Request<SharedClientTelemetry.BatchResult>(TelemetryWire.Batch(Guid.NewGuid()))).Enabled.Should().BeFalse();
@@ -76,7 +76,7 @@ public class ClientTelemetrySocketTests : ClientTelemetryEndpointTest
         var final = await client.Request<SharedClientTelemetry.StartupTraceResult>(StartupTrace(snapshot.StartupId, final: true, durationMs: 200));
         final.StartupId.Should().Be(snapshot.StartupId);
 
-        var session = await client.Request<SharedClientTelemetry.SessionStarted>(new SharedClientTelemetry.SessionStart { StartupId = snapshot.StartupId, Tags = ["menu"] });
+        var session = await client.Request<SharedClientTelemetry.SessionStarted>(new SharedClientTelemetry.SessionStart { Device = new SharedClientTelemetry.Device(), StartupId = snapshot.StartupId, Tags = ["menu"] });
 
         await client.DisposeAsync();
         await TestWait.Until(async () => (await Reader.GetSession(session.SessionId))?.Status == TelemetrySessionStatus.Lost);
@@ -123,7 +123,7 @@ public class ClientTelemetrySocketTests : ClientTelemetryEndpointTest
         var host = await StartHost();
         await using var client = await TelemetryMetaClient.Connect(host.Address);
 
-        var session = await client.Request<SharedClientTelemetry.SessionStarted>(new SharedClientTelemetry.SessionStart { Tags = ["menu"] });
+        var session = await client.Request<SharedClientTelemetry.SessionStarted>(new SharedClientTelemetry.SessionStart { Device = new SharedClientTelemetry.Device(), Tags = ["menu"] });
 
         var card = await Get(host, $"/sessions/{session.SessionId}");
         card.GetProperty("startupId").ValueKind.Should().Be(JsonValueKind.Null);

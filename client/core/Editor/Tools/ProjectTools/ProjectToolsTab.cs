@@ -1,48 +1,47 @@
 using UnityEngine.UIElements;
 
-namespace Internal
+namespace Internal;
+
+public abstract class ProjectToolsTab
 {
-    public abstract class ProjectToolsTab
+    protected IProjectToolsHost Host { get; private set; }
+
+    public abstract string Title { get; }
+
+    // A tab with scroll panels of its own (a list next to details) fills the window height instead of going into
+    // the shared scroll view.
+    public virtual bool FillsWindow => false;
+
+    public VisualElement Build(IProjectToolsHost host)
     {
-        protected IProjectToolsHost Host { get; private set; }
+        Host = host;
 
-        public abstract string Title { get; }
+        var content = new VisualElement();
+        content.AddToClassList("tab-content");
+        BuildContent(content);
 
-        // A tab with scroll panels of its own (a list next to details) fills the window height instead of going into
-        // the shared scroll view.
-        public virtual bool FillsWindow => false;
+        return content;
+    }
 
-        public VisualElement Build(IProjectToolsHost host)
-        {
-            Host = host;
+    public virtual void OnEnable()
+    {
+    }
 
-            var content = new VisualElement();
-            content.AddToClassList("tab-content");
-            BuildContent(content);
+    public virtual void OnDisable()
+    {
+    }
 
-            return content;
-        }
+    protected abstract void BuildContent(VisualElement parent);
 
-        public virtual void OnEnable()
-        {
-        }
+    protected static VisualElement BuildSubSection(string title)
+    {
+        var section = new VisualElement();
+        section.AddToClassList("section");
 
-        public virtual void OnDisable()
-        {
-        }
+        var label = new Label(title);
+        label.AddToClassList("section-title");
+        section.Add(label);
 
-        protected abstract void BuildContent(VisualElement parent);
-
-        protected static VisualElement BuildSubSection(string title)
-        {
-            var section = new VisualElement();
-            section.AddToClassList("section");
-
-            var label = new Label(title);
-            label.AddToClassList("section-title");
-            section.Add(label);
-
-            return section;
-        }
+        return section;
     }
 }

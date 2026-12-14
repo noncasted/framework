@@ -1,19 +1,18 @@
 using UnityEngine;
 
-namespace Internal
+namespace Internal;
+
+public sealed class GeneratedViewInjector : IViewInjector
 {
-    public sealed class GeneratedViewInjector : IViewInjector
+    public GeneratedViewInjector(IContainer container)
     {
-        public GeneratedViewInjector(IContainer container)
-        {
-            _container = container;
-        }
+        _container = container;
+    }
 
-        private readonly IContainer _container;
+    private readonly IContainer _container;
 
-        public void Inject<T>(T target) where T : MonoBehaviour
-        {
-            _container.Inject(target);
-        }
+    public void Inject<T>(T target) where T : MonoBehaviour
+    {
+        _container.Inject(target);
     }
 }

@@ -1,15 +1,17 @@
 using Cysharp.Threading.Tasks;
 
-namespace Internal
+namespace Internal;
+
+public static class SpriteBuilderExtensions
 {
-    public static class SpriteBuilderExtensions
+    extension(IScopeBuilder builder)
     {
-        public static IScopeBuilder RequestSpriteGroup(this IScopeBuilder builder, SpriteGroup group)
+        public IScopeBuilder RequestSpriteGroup(SpriteGroup group)
         {
             return builder.RequestAssetGroup(group, "Sprites");
         }
 
-        public static UniTask LoadSpriteGroup(this IScopeBuilder builder, SpriteGroup group)
+        public UniTask LoadSpriteGroup(SpriteGroup group)
         {
             return builder.LoadAssetGroup(group, "Sprites");
         }

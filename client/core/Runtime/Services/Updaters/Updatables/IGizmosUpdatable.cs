@@ -1,7 +1,6 @@
-﻿namespace Internal
+﻿namespace Internal;
+
+public interface IGizmosUpdatable
 {
-    public interface IGizmosUpdatable
-    {
-        void OnGizmosUpdate();
-    }
+    void OnGizmosUpdate();
 }

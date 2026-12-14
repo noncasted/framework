@@ -84,15 +84,93 @@ public class SessionTicketsTests
     }
 
     [Theory]
+    [InlineData(null)]
     [InlineData("")]
+    [InlineData("   ")]
     [InlineData("v1")]
+    [InlineData("v1.")]
     [InlineData("v1..")]
+    [InlineData("v1...")]
     [InlineData("v2.AAAA.AAAA")]
+    [InlineData("V1.AAAA.AAAA")]
     [InlineData("v1.not base64.AAAA")]
+    [InlineData("v1.not-base64!.not-base64!")]
     [InlineData("v1.AAAA.AAAA")]
     [InlineData("v1.AAAA.AAAA.AAAA")]
-    public void Malformed_IsInvalid(string ticket)
+    [InlineData("v1.AAAA+BBB.CCCC/DDD")]
+    [InlineData("v1.AAAA=.BBBB=")]
+    public void Malformed_IsInvalid(string? ticket)
     {
-        TestTickets.Create().Verify(ticket).Check.Should().Be(SessionTicketCheck.Invalid);
+        TestTickets.Create().Verify(ticket!).Check.Should().Be(SessionTicketCheck.Invalid);
+    }
+
+    [Fact]
+    public void MutatedValidTicket_ExtraSeparatorsEmptyOrMissingFieldsWhitespaceOrMalformedBase64_IsInvalid()
+    {
+        var tickets = TestTickets.Create(new ManualTimeProvider());
+        var userId = Guid.NewGuid();
+        var sessionId = Guid.NewGuid();
+        var valid = tickets.Issue(userId, sessionId);
+        var parts = valid.Split('.');
+        var version = parts[0];
+        var payload = parts[1];
+        var mac = parts[2];
+
+        var tamperedMac = mac[..^1] + (mac[^1] == 'A' ? 'B' : 'A');
+
+        string[] invalidVariants =
+        [
+            // Extra '.' separators
+            valid + ".",
+            valid + ".extra",
+            "." + valid,
+            $"{version}..{payload}.{mac}",
+            $"{version}.{payload}..{mac}",
+            $"{valid}.a.b",
+
+            // Empty fields
+            $".{payload}.{mac}",
+            $"{version}..{mac}",
+            $"{version}.{payload}.",
+
+            // Missing fields
+            $"{version}.{payload}",
+            $"{payload}.{mac}",
+
+            // Whitespace
+            " " + valid,
+            valid + " ",
+            "\t" + valid,
+            valid + "\n",
+            $"{version}. {payload}.{mac}",
+            $"{version}.{payload} .{mac}",
+            $"{version}.{payload}. {mac}",
+
+            // Version mismatch / casing
+            $"V1.{payload}.{mac}",
+            $"v2.{payload}.{mac}",
+
+            // Malformed base64url / wrong length / tampered MAC
+            $"{version}.{payload[..^1]}.{mac}",
+            $"{version}.{payload}.{mac[..^1]}",
+            $"{version}.{payload}==.{mac}",
+            $"{version}.{payload}.{mac}=",
+            $"{version}.{payload.Replace(payload[0], '!')}.{mac}",
+            $"{version}.{payload}.{mac.Replace(mac[0], '+')}",
+            $"{version}.{payload}.{tamperedMac}",
+        ];
+
+        foreach (var variant in invalidVariants)
+        {
+            var result = tickets.Verify(variant);
+            result.Check.Should().Be(SessionTicketCheck.Invalid, because: $"variant '{variant}' must be rejected");
+            result.Ticket.Should().Be(default(SessionTicket));
+        }
+
+        // Rejected variants must not consume the nonce of the valid ticket.
+        var ok = tickets.Verify(valid);
+        ok.Check.Should().Be(SessionTicketCheck.Ok);
+        ok.Ticket.UserId.Should().Be(userId);
+        ok.Ticket.SessionId.Should().Be(sessionId);
     }
 }

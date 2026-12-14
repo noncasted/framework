@@ -1,11 +1,10 @@
 ﻿using UnityEngine;
 
-namespace Internal
-{
-    public interface IFrameProvider
-    {
-        int FrameCount { get; }
+namespace Internal;
 
-        Sprite GetFrame(int index);
-    }
+public interface IFrameProvider
+{
+    int FrameCount { get; }
+
+    Sprite GetFrame(int index);
 }

@@ -20,7 +20,7 @@ public class ConnectionProtocolErrorTests : LifetimeTest
         var socket = new ScriptedSocket();
         // An unknown union tag of IMessageFromClient.
         socket.Enqueue([0x07, 0x00, 0x00], endOfMessage: true);
-        socket.Enqueue(Pack(new RequestMessageFromClient { RequestId = 7, Context = new SharedSessionLatency.Ping() }), true);
+        socket.Enqueue(Pack(new RequestMessageFromClient { RequestId = 7, Context = new SharedSessionLatency.Ping { Id = 0 } }), true);
         socket.EnqueueClose();
         var reader = new ConnectionReader(socket, NullLogger.Instance);
         var lifetime = new Lifetime(TestLifetime);
@@ -39,7 +39,7 @@ public class ConnectionProtocolErrorTests : LifetimeTest
     {
         var socket = new ScriptedSocket();
         socket.Enqueue(Pack(new ResponseMessageFromClient { RequestId = 8, Context = new EmptyResponse() }), true);
-        socket.Enqueue(Pack(new RequestMessageFromClient { RequestId = 7, Context = new SharedSessionLatency.Ping() }), true);
+        socket.Enqueue(Pack(new RequestMessageFromClient { RequestId = 7, Context = new SharedSessionLatency.Ping { Id = 0 } }), true);
         socket.EnqueueClose();
         var reader = new ConnectionReader(socket, NullLogger.Instance);
         var lifetime = new Lifetime(TestLifetime);

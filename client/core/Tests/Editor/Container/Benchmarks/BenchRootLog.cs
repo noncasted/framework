@@ -1,12 +1,11 @@
-namespace Internal.Tests
-{
-    internal sealed class BenchRootLog : IBenchBaseSetup
-    {
-        public readonly BenchRootTime Time;
+namespace Internal.Tests;
 
-        public BenchRootLog(BenchRootTime time)
-        {
-            Time = time;
-        }
+internal sealed class BenchRootLog : IBenchBaseSetup
+{
+    public readonly BenchRootTime Time;
+
+    public BenchRootLog(BenchRootTime time)
+    {
+        Time = time;
     }
 }

@@ -1,24 +1,23 @@
 using System.Collections.Generic;
 
-namespace Internal
+namespace Internal;
+
+internal sealed class AsepriteBakeRequest
 {
-    internal sealed class AsepriteBakeRequest
+    public AsepriteBakeRequest(string name, AsepriteTag tag, List<string> layers)
     {
-        public AsepriteBakeRequest(string name, AsepriteTag tag, List<string> layers)
-        {
-            Name = name;
-            Tag = tag;
-            Layers = layers;
-        }
+        Name = name;
+        Tag = tag;
+        Layers = layers;
+    }
 
-        public string Name { get; }
-        public AsepriteTag Tag { get; }
-        public List<string> Layers { get; }
-        public int[] FrameIndices { get; private set; }
+    public string Name { get; }
+    public AsepriteTag Tag { get; }
+    public List<string> Layers { get; }
+    public int[] FrameIndices { get; private set; }
 
-        public void SetFrameIndices(int[] frameIndices)
-        {
-            FrameIndices = frameIndices;
-        }
+    public void SetFrameIndices(int[] frameIndices)
+    {
+        FrameIndices = frameIndices;
     }
 }

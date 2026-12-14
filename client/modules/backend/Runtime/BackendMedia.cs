@@ -3,51 +3,50 @@ using Internal;
 using UnityEngine;
 using UnityEngine.Networking;
 
-namespace Global.Backend
+namespace Global.Backend;
+
+public interface IBackendMedia
 {
-    public interface IBackendMedia
+    UniTask<AudioClip> GetAudio(IReadOnlyLifetime lifetime, IGetRequest request, AudioType audioType);
+    UniTask<Texture2D> GetImage(IReadOnlyLifetime lifetime, IGetRequest request);
+}
+
+public class BackendMedia : IBackendMedia
+{
+    public BackendMedia(BackendOptions options)
     {
-        UniTask<AudioClip> GetAudio(IReadOnlyLifetime lifetime, IGetRequest request, AudioType audioType);
-        UniTask<Texture2D> GetImage(IReadOnlyLifetime lifetime, IGetRequest request);
+        _options = options;
     }
 
-    public class BackendMedia : IBackendMedia
+    private readonly BackendOptions _options;
+
+    public async UniTask<AudioClip> GetAudio(IReadOnlyLifetime lifetime, IGetRequest request, AudioType audioType)
     {
-        public BackendMedia(BackendOptions options)
-        {
-            _options = options;
-        }
+        using var trace = GameProfiler.Concurrent($"GET audio {request.Uri}");
 
-        private readonly BackendOptions _options;
+        using var downloadHandlerAudioClip = new DownloadHandlerAudioClip(request.Uri, audioType);
+        using var webRequest = new UnityWebRequest(request.Uri, "GET", downloadHandlerAudioClip, null);
 
-        public async UniTask<AudioClip> GetAudio(IReadOnlyLifetime lifetime, IGetRequest request, AudioType audioType)
-        {
-            using var trace = GameProfiler.Concurrent($"GET audio {request.Uri}");
+        webRequest.SetHeaders(request.Headers, _options);
 
-            using var downloadHandlerAudioClip = new DownloadHandlerAudioClip(request.Uri, audioType);
-            using var webRequest = new UnityWebRequest(request.Uri, "GET", downloadHandlerAudioClip, null);
+        // A failure (a network error, an error status, the timeout) throws UnityWebRequestException.
+        await webRequest.SendWebRequest().ToUniTask(cancellationToken: lifetime.Token);
 
-            webRequest.SetHeaders(request.Headers, _options);
+        return downloadHandlerAudioClip.audioClip;
+    }
 
-            // A failure (a network error, an error status, the timeout) throws UnityWebRequestException.
-            await webRequest.SendWebRequest().ToUniTask(cancellationToken: lifetime.Token);
+    public async UniTask<Texture2D> GetImage(IReadOnlyLifetime lifetime, IGetRequest request)
+    {
+        using var trace = GameProfiler.Concurrent($"GET image {request.Uri}");
 
-            return downloadHandlerAudioClip.audioClip;
-        }
+        using var downloadHandler = new DownloadHandlerTexture(true);
+        using var webRequest = new UnityWebRequest(request.Uri, "GET", downloadHandler, null);
 
-        public async UniTask<Texture2D> GetImage(IReadOnlyLifetime lifetime, IGetRequest request)
-        {
-            using var trace = GameProfiler.Concurrent($"GET image {request.Uri}");
+        // The headers too: the image of an authorized endpoint was refused.
+        webRequest.SetHeaders(request.Headers, _options);
 
-            using var downloadHandler = new DownloadHandlerTexture(true);
-            using var webRequest = new UnityWebRequest(request.Uri, "GET", downloadHandler, null);
+        await webRequest.SendWebRequest().ToUniTask(cancellationToken: lifetime.Token);
 
-            // The headers too: the image of an authorized endpoint was refused.
-            webRequest.SetHeaders(request.Headers, _options);
-
-            await webRequest.SendWebRequest().ToUniTask(cancellationToken: lifetime.Token);
-
-            return downloadHandler.texture;
-        }
+        return downloadHandler.texture;
     }
 }

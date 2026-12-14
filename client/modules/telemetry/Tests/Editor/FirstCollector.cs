@@ -1,10 +1,9 @@
-namespace Global.Telemetry.Tests
+namespace Global.Telemetry.Tests;
+
+public class FirstCollector : ITelemetryCollector
 {
-    public class FirstCollector : ITelemetryCollector
+    public void Collect(ITelemetrySample sample)
     {
-        public void Collect(ITelemetrySample sample)
-        {
-            sample.Gauge("first", 1);
-        }
+        sample.Gauge("first", 1);
     }
 }

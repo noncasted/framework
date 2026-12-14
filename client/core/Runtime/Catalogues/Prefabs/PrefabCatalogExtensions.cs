@@ -1,15 +1,17 @@
 using Cysharp.Threading.Tasks;
 
-namespace Internal
+namespace Internal;
+
+public static class PrefabCatalogExtensions
 {
-    public static class PrefabCatalogExtensions
+    extension(IScopeBuilder builder)
     {
-        public static IScopeBuilder RequestPrefabGroup(this IScopeBuilder builder, PrefabGroup group)
+        public IScopeBuilder RequestPrefabGroup(PrefabGroup group)
         {
             return builder.RequestAssetGroup(group, "Prefabs");
         }
 
-        public static UniTask LoadPrefabGroup(this IScopeBuilder builder, PrefabGroup group)
+        public UniTask LoadPrefabGroup(PrefabGroup group)
         {
             return builder.LoadAssetGroup(group, "Prefabs");
         }

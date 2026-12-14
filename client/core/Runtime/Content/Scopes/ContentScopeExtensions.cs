@@ -2,14 +2,16 @@ using System;
 using Cysharp.Threading.Tasks;
 using Object = UnityEngine.Object;
 
-namespace Internal
+namespace Internal;
+
+public static class ContentScopeExtensions
 {
-    public static class ContentScopeExtensions
+    extension(IScopeBuilder builder)
     {
         // The root scope of the game, once: the catalog of the bundles of the build and the distribution of the platform (a
         // player), the assets of the project (Play Mode of the editor); the main bundle (options.Name) loaded whole and held
         // as long as the root, IContentLoader over its roots. The generated catalogues load from it too (CatalogContent).
-        public static async UniTask AddContent(this IScopeBuilder builder, ContentOptions options)
+        public async UniTask AddContent(ContentOptions options)
         {
             options.Validate();
 
@@ -30,7 +32,7 @@ namespace Internal
         // IContentLoadersCollection.Wait(lifetime, name) gives the loader once it is loaded. The catalogues know nothing of
         // it: its objects are loaded from the references of its roots (IContentLoader.RootAssets).
         // OnFirstWait: nothing is fetched until the first Wait of the name (a bundle needed only well after the start).
-        public static void AddContentBundle(this IScopeBuilder builder, string name, ContentRegistration registration = ContentRegistration.Background)
+        public void AddContentBundle(string name, ContentRegistration registration = ContentRegistration.Background)
         {
             if (string.IsNullOrEmpty(name))
                 throw new ArgumentException("[Content] AddContentBundle without the name of the bundle", nameof(name));
@@ -41,7 +43,7 @@ namespace Internal
         // Construct runs before the build events, so an object used while registering is loaded right away. It is
         // released when the scope goes down; the load is a concurrent span of the loader ("Content: <type>").
         [ContainerPrimitive(ContainerPrimitive.Content)]
-        public static async UniTask<T> LoadContent<T>(this IScopeBuilder builder, ContentReference<T> reference) where T : Object
+        public async UniTask<T> LoadContent<T>(ContentReference<T> reference) where T : Object
         {
             var value = await builder.Content.Loader.Load(builder.Lifetime, reference);
             ContainerRegistryDebug.RecordLoadedAsset(builder.Lifetime, "Content", value.name);
@@ -50,7 +52,7 @@ namespace Internal
 
         // Loaded in the batch before the build, in parallel with the asset groups and the scenes of the scope.
         [ContainerPrimitive(ContainerPrimitive.Content)]
-        public static IScopeBuilder RequestContent<T>(this IScopeBuilder builder, ContentReference<T> reference, out ContentSlot<T> slot)
+        public IScopeBuilder RequestContent<T>(ContentReference<T> reference, out ContentSlot<T> slot)
             where T : Object
         {
             var target = new ContentSlot<T>(reference);

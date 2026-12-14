@@ -2,35 +2,34 @@ namespace Infrastructure.State;
 
 public static class StateExtensions
 {
-    public static async Task Write<T>(this State<T> state, Action<T> action)
-        where T : class, IDirectStateValue, new()
+    extension<T>(State<T> state) where T : class, IDirectStateValue, new()
     {
-        await state.Read();
-        action(state.Value);
-        await state.Write();
-    }
+        public async Task Write(Action<T> action)
+        {
+            await state.Read();
+            action(state.Value);
+            await state.Write();
+        }
 
-    public static async Task<T> Update<T>(this State<T> state, Action<T> action)
-        where T : class, IDirectStateValue, new()
-    {
-        await state.Read();
-        action(state.Value);
-        await state.Write();
+        public async Task<T> Update(Action<T> action)
+        {
+            await state.Read();
+            action(state.Value);
+            await state.Write();
 
-        return state.Value;
-    }
+            return state.Value;
+        }
 
-    public static async Task<T> ReadValue<T>(this State<T> state)
-        where T : class, IDirectStateValue, new()
-    {
-        await state.Read();
-        return state.Value;
-    }
+        public async Task<T> ReadValue()
+        {
+            await state.Read();
+            return state.Value;
+        }
 
-    public static async Task<TResult> Read<TState, TResult>(this State<TState> state, Func<TState, TResult> func)
-        where TState : class, IDirectStateValue, new()
-    {
-        await state.Read();
-        return func(state.Value);
+        public async Task<TResult> Read<TResult>(Func<T, TResult> func)
+        {
+            await state.Read();
+            return func(state.Value);
+        }
     }
 }

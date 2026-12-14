@@ -1,12 +1,11 @@
 ﻿using System.Collections.Generic;
 
-namespace Internal
+namespace Internal;
+
+public interface INetworkObject
 {
-    public interface INetworkObject
-    {
-        int Id { get; }
-        IReadOnlyDictionary<int, INetworkProperty> Properties { get; }
-        INetworkEvents Events { get; }
-        IReadOnlyLifetime Lifetime { get; }
-    }
+    int Id { get; }
+    IReadOnlyDictionary<int, INetworkProperty> Properties { get; }
+    INetworkEvents Events { get; }
+    IReadOnlyLifetime Lifetime { get; }
 }

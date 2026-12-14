@@ -1,14 +1,13 @@
 using System.Collections.Generic;
 
-namespace Internal.Tests
-{
-    public sealed class ScopeRuntimeAssetList
-    {
-        public ScopeRuntimeAssetList(IReadOnlyList<ScopeRuntimeAsset> assets)
-        {
-            Assets = assets;
-        }
+namespace Internal.Tests;
 
-        public IReadOnlyList<ScopeRuntimeAsset> Assets { get; }
+public sealed class ScopeRuntimeAssetList
+{
+    public ScopeRuntimeAssetList(IReadOnlyList<ScopeRuntimeAsset> assets)
+    {
+        Assets = assets;
     }
+
+    public IReadOnlyList<ScopeRuntimeAsset> Assets { get; }
 }

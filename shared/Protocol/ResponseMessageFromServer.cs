@@ -1,11 +1,10 @@
 ﻿using MemoryPack;
 
-namespace Shared
+namespace Shared;
+
+[MemoryPackable]
+public partial class ResponseMessageFromServer : IMessageFromServer
 {
-    [MemoryPackable]
-    public partial class ResponseMessageFromServer : IMessageFromServer
-    {
-        [MemoryPackAllowSerialize] public INetworkContext Context { get; set; }
-        public int RequestId { get; set; }
-    }
+    [MemoryPackAllowSerialize] public required INetworkContext Context { get; init; }
+    public required int RequestId { get; init; }
 }

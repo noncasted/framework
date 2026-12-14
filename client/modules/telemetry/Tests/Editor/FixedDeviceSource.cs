@@ -1,17 +1,16 @@
-namespace Global.Telemetry.Tests
+namespace Global.Telemetry.Tests;
+
+public class FixedDeviceSource : ITelemetryDeviceSource
 {
-    public class FixedDeviceSource : ITelemetryDeviceSource
+    public FixedDeviceSource(TelemetryDevice device)
     {
-        public FixedDeviceSource(TelemetryDevice device)
-        {
-            _device = device;
-        }
+        _device = device;
+    }
 
-        private readonly TelemetryDevice _device;
+    private readonly TelemetryDevice _device;
 
-        public TelemetryDevice Read()
-        {
-            return _device;
-        }
+    public TelemetryDevice Read()
+    {
+        return _device;
     }
 }

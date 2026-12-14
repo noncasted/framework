@@ -1,7 +1,6 @@
-﻿namespace Global.UI
+﻿namespace Global.UI;
+
+public interface IUIStateEnterHandler
 {
-    public interface IUIStateEnterHandler
-    {
-        void OnEntered(IUIStateHandle handle);
-    }
+    void OnEntered(IUIStateHandle handle);
 }

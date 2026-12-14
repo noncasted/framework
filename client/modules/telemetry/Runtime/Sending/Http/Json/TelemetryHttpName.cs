@@ -1,12 +1,11 @@
 using System;
 
-namespace Global.Telemetry
+namespace Global.Telemetry;
+
+// Empty unit: none.
+[Serializable]
+public class TelemetryHttpName
 {
-    // Empty unit: none.
-    [Serializable]
-    public class TelemetryHttpName
-    {
-        public string name;
-        public string unit;
-    }
+    public string name;
+    public string unit;
 }

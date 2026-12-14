@@ -1,9 +1,8 @@
-namespace Internal.Tests
+namespace Internal.Tests;
+
+public sealed class ScopeCodegenSecondSetup : IScopeSetup
 {
-    public sealed class ScopeCodegenSecondSetup : IScopeSetup
+    public void OnSetup(IReadOnlyLifetime lifetime)
     {
-        public void OnSetup(IReadOnlyLifetime lifetime)
-        {
-        }
     }
 }

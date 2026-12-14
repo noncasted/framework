@@ -1,9 +1,8 @@
 using System;
 
-namespace Internal.Tests
+namespace Internal.Tests;
+
+internal interface IBenchmarkRegistry
 {
-    internal interface IBenchmarkRegistry
-    {
-        void Add(Type implementation, ServiceLifetime lifetime, Type[] markers);
-    }
+    void Add(Type implementation, ServiceLifetime lifetime, Type[] markers);
 }

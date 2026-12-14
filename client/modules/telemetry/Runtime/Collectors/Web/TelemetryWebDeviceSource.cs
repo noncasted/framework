@@ -2,18 +2,17 @@
 using System.Runtime.InteropServices;
 using UnityEngine;
 
-namespace Global.Telemetry
-{
-    // The user agent is parsed on the page: the full one never gets here, see TelemetryWeb.jslib.
-    public class TelemetryWebDeviceSource : ITelemetryDeviceSource
-    {
-        public TelemetryDevice Read()
-        {
-            return TelemetryWebDeviceParser.Parse(TelemetryWebReadDevice(), Application.version);
-        }
+namespace Global.Telemetry;
 
-        [DllImport("__Internal")]
-        private static extern string TelemetryWebReadDevice();
+// The user agent is parsed on the page: the full one never gets here, see TelemetryWeb.jslib.
+public class TelemetryWebDeviceSource : ITelemetryDeviceSource
+{
+    public TelemetryDevice Read()
+    {
+        return TelemetryWebDeviceParser.Parse(TelemetryWebReadDevice(), Application.version);
     }
+
+    [DllImport("__Internal")]
+    private static extern string TelemetryWebReadDevice();
 }
 #endif

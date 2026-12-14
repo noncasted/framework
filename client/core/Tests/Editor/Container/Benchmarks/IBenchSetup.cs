@@ -1,6 +1,5 @@
-namespace Internal.Tests
+namespace Internal.Tests;
+
+internal interface IBenchSetup
 {
-    internal interface IBenchSetup
-    {
-    }
 }

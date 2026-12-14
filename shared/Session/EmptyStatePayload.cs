@@ -1,9 +1,8 @@
 using MemoryPack;
 
-namespace Shared
+namespace Shared;
+
+[MemoryPackable]
+public partial class EmptyStatePayload : IStatePayload
 {
-    [MemoryPackable]
-    public partial class EmptyStatePayload : IStatePayload
-    {
-    }
 }

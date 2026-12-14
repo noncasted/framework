@@ -3,46 +3,45 @@ using System.Collections.Generic;
 using UnityEditor;
 using UnityEngine;
 
-namespace Internal
+namespace Internal;
+
+// The group assets of a catalog: written, deleted when stale.
+internal static class CatalogGroupAssets
 {
-    // The group assets of a catalog: written, deleted when stale.
-    internal static class CatalogGroupAssets
+    private static readonly ILog _log = Logs.Of(typeof(CatalogGroupAssets));
+
+    public static void WriteAll<TGroup>(
+        IReadOnlyList<TGroup> groups,
+        string groupsFolder,
+        Func<TGroup, string> getPath,
+        Action<string, TGroup> write,
+        HashSet<string> writtenPaths)
     {
-        private static readonly ILog _log = Logs.Of(typeof(CatalogGroupAssets));
+        CatalogPaths.EnsureFolder(groupsFolder);
 
-        public static void WriteAll<TGroup>(
-            IReadOnlyList<TGroup> groups,
-            string groupsFolder,
-            Func<TGroup, string> getPath,
-            Action<string, TGroup> write,
-            HashSet<string> writtenPaths)
+        foreach (var group in groups)
         {
-            CatalogPaths.EnsureFolder(groupsFolder);
-
-            foreach (var group in groups)
-            {
-                var path = getPath(group);
-                writtenPaths.Add(path);
-                write(path, group);
-            }
+            var path = getPath(group);
+            writtenPaths.Add(path);
+            write(path, group);
         }
+    }
 
-        public static void DeleteStale<TAsset>(string groupsFolder, HashSet<string> writtenPaths)
-            where TAsset : ScriptableObject
+    public static void DeleteStale<TAsset>(string groupsFolder, HashSet<string> writtenPaths)
+        where TAsset : ScriptableObject
+    {
+        if (AssetDatabase.IsValidFolder(groupsFolder) == false)
+            return;
+
+        foreach (var guid in AssetDatabase.FindAssets($"t:{typeof(TAsset).Name}", new[] { groupsFolder }))
         {
-            if (AssetDatabase.IsValidFolder(groupsFolder) == false)
-                return;
+            var path = AssetDatabase.GUIDToAssetPath(guid);
 
-            foreach (var guid in AssetDatabase.FindAssets($"t:{typeof(TAsset).Name}", new[] { groupsFolder }))
-            {
-                var path = AssetDatabase.GUIDToAssetPath(guid);
+            if (writtenPaths.Contains(path))
+                continue;
 
-                if (writtenPaths.Contains(path))
-                    continue;
-
-                AssetDatabase.DeleteAsset(path);
-                _log.Info("Deleted stale group asset: {Path}", path);
-            }
+            AssetDatabase.DeleteAsset(path);
+            _log.Info("Deleted stale group asset: {Path}", path);
         }
     }
 }

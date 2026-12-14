@@ -17,7 +17,7 @@ public class ConnectionRunContractTests : LifetimeTest
     public async Task Run_WithoutHandlers_Throws()
     {
         var socket = new ScriptedSocket();
-        socket.Enqueue(Pack(new RequestMessageFromClient { RequestId = 7, Context = new SharedSessionLatency.Ping() }), true);
+        socket.Enqueue(Pack(new RequestMessageFromClient { RequestId = 7, Context = new SharedSessionLatency.Ping { Id = 0 } }), true);
         socket.EnqueueClose();
         var lifetime = new Lifetime(TestLifetime);
         var connection = new Connection(socket, lifetime, NullLogger.Instance);

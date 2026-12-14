@@ -3,64 +3,63 @@ using System.Collections.Generic;
 using System.IO;
 using UnityEditor;
 
-namespace Internal
+namespace Internal;
+
+// Scenes that are not loaded are not opened by Regenerate All: the ones with bindings are named in the log.
+internal static class HierarchyBindingsSkippedScenes
 {
-    // Scenes that are not loaded are not opened by Regenerate All: the ones with bindings are named in the log.
-    internal static class HierarchyBindingsSkippedScenes
+    private static readonly ILog _log = Logs.Of(typeof(HierarchyBindingsSkippedScenes));
+
+    public static void Log(HashSet<string> loadedScenes)
     {
-        private static readonly ILog _log = Logs.Of(typeof(HierarchyBindingsSkippedScenes));
+        var scriptGuids = CollectBindingsScriptGuids();
+        var skipped = new List<string>();
 
-        public static void Log(HashSet<string> loadedScenes)
+        foreach (var guid in AssetDatabase.FindAssets("t:Scene", new[] { "Assets" }))
         {
-            var scriptGuids = CollectBindingsScriptGuids();
-            var skipped = new List<string>();
+            var path = AssetDatabase.GUIDToAssetPath(guid);
 
-            foreach (var guid in AssetDatabase.FindAssets("t:Scene", new[] { "Assets" }))
-            {
-                var path = AssetDatabase.GUIDToAssetPath(guid);
+            if (loadedScenes.Contains(path) || ReferencesAny(path, scriptGuids) == false)
+                continue;
 
-                if (loadedScenes.Contains(path) || ReferencesAny(path, scriptGuids) == false)
-                    continue;
-
-                skipped.Add(path);
-            }
-
-            if (skipped.Count == 0)
-                return;
-
-            _log.Info("Not loaded scenes with bindings were skipped (open each and use Project Tools > Current Scene > " +
-                      "Regenerate All Bindings): {Scenes}", string.Join(", ", skipped));
+            skipped.Add(path);
         }
 
-        private static List<string> CollectBindingsScriptGuids()
+        if (skipped.Count == 0)
+            return;
+
+        _log.Info("Not loaded scenes with bindings were skipped (open each and use Project Tools > Current Scene > " +
+                  "Regenerate All Bindings): {Scenes}", string.Join(", ", skipped));
+    }
+
+    private static List<string> CollectBindingsScriptGuids()
+    {
+        var result = new List<string>();
+
+        foreach (var type in TypeCache.GetTypesDerivedFrom<ObjectBindings>())
         {
-            var result = new List<string>();
-
-            foreach (var type in TypeCache.GetTypesDerivedFrom<ObjectBindings>())
+            foreach (var guid in AssetDatabase.FindAssets(type.Name + " t:MonoScript"))
             {
-                foreach (var guid in AssetDatabase.FindAssets(type.Name + " t:MonoScript"))
-                {
-                    var script = AssetDatabase.LoadAssetAtPath<MonoScript>(AssetDatabase.GUIDToAssetPath(guid));
+                var script = AssetDatabase.LoadAssetAtPath<MonoScript>(AssetDatabase.GUIDToAssetPath(guid));
 
-                    if (script != null && script.GetClass() == type)
-                        result.Add(guid);
-                }
+                if (script != null && script.GetClass() == type)
+                    result.Add(guid);
             }
-
-            return result;
         }
 
-        private static bool ReferencesAny(string scenePath, List<string> scriptGuids)
+        return result;
+    }
+
+    private static bool ReferencesAny(string scenePath, List<string> scriptGuids)
+    {
+        var text = File.ReadAllText(CatalogPaths.ToFullPath(scenePath));
+
+        foreach (var guid in scriptGuids)
         {
-            var text = File.ReadAllText(CatalogPaths.ToFullPath(scenePath));
-
-            foreach (var guid in scriptGuids)
-            {
-                if (text.Contains("guid: " + guid, StringComparison.Ordinal))
-                    return true;
-            }
-
-            return false;
+            if (text.Contains("guid: " + guid, StringComparison.Ordinal))
+                return true;
         }
+
+        return false;
     }
 }

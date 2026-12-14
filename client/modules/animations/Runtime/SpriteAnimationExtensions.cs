@@ -1,8 +1,10 @@
-namespace Internal
+namespace Internal;
+
+public static class SpriteAnimationExtensions
 {
-    public static class SpriteAnimationExtensions
+    extension(IEntityBuilder builder)
     {
-        public static void RegisterSpriteForwardAnimation<T>(this IEntityBuilder builder, ForwardAnimationAsset asset)
+        public void RegisterSpriteForwardAnimation<T>(ForwardAnimationAsset asset)
             where T : ForwardSpriteAnimation
         {
             var data = new SpriteAnimationData(asset.Sprites, asset.Time, asset.Color);
@@ -12,7 +14,7 @@ namespace Internal
                    .WithParameter<ISpriteAnimationData>(data);
         }
 
-        public static void RegisterSpriteForwardAnimation<T>(this IEntityBuilder builder, ForwardAnimationData data)
+        public void RegisterSpriteForwardAnimation<T>(ForwardAnimationData data)
             where T : ForwardSpriteAnimation
         {
             var animationData = new SpriteAnimationData(data.Sprites, data.Time, data.Color);

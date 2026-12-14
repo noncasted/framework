@@ -1,9 +1,8 @@
-namespace Internal
+namespace Internal;
+
+public enum SpriteCatalogKind
 {
-    public enum SpriteCatalogKind
-    {
-        Sheet,
-        Animation,
-        MultipleAnimations
-    }
+    Sheet,
+    Animation,
+    MultipleAnimations
 }

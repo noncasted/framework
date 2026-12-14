@@ -1,22 +1,21 @@
 using System;
 using System.Collections.Generic;
 
-namespace Internal
+namespace Internal;
+
+public sealed class ObjectStateDefinition : IStateDefinition
 {
-    public sealed class ObjectStateDefinition : IStateDefinition
+    public ObjectStateDefinition(Guid id, string name)
     {
-        public ObjectStateDefinition(Guid id, string name)
-        {
-            Id = id;
-            Name = name;
-        }
+        Id = id;
+        Name = name;
+    }
 
-        public Guid Id { get; }
-        public string Name { get; }
+    public Guid Id { get; }
+    public string Name { get; }
 
-        public bool IsTransitable(IStateDefinition definition)
-        {
-            return definition.Id != Id;
-        }
+    public bool IsTransitable(IStateDefinition definition)
+    {
+        return definition.Id != Id;
     }
 }

@@ -1,10 +1,9 @@
-namespace Internal.Tests
+namespace Internal.Tests;
+
+public sealed class ScopeRuntimeHiddenInstaller : IScopeRuntimeInstaller
 {
-    public sealed class ScopeRuntimeHiddenInstaller : IScopeRuntimeInstaller
+    public void Install(IBuilder builder)
     {
-        public void Install(IBuilder builder)
-        {
-            builder.Register<ScopeRuntimeHiddenService>();
-        }
+        builder.Register<ScopeRuntimeHiddenService>();
     }
 }

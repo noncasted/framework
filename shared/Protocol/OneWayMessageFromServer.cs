@@ -1,10 +1,9 @@
 ﻿using MemoryPack;
 
-namespace Shared
+namespace Shared;
+
+[MemoryPackable]
+public partial class OneWayMessageFromServer : IMessageFromServer
 {
-    [MemoryPackable]
-    public partial class OneWayMessageFromServer : IMessageFromServer
-    {
-        [MemoryPackAllowSerialize] public INetworkContext Context { get; set; }
-    }
+    [MemoryPackAllowSerialize] public required INetworkContext Context { get; init; }
 }

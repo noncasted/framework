@@ -1,8 +1,7 @@
-﻿namespace Internal
+﻿namespace Internal;
+
+public enum Direction2
 {
-    public enum Direction2
-    {
-        Forward,
-        Backward,
-    }
+    Forward,
+    Backward,
 }

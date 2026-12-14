@@ -1,77 +1,76 @@
 using System;
 using UnityEngine;
 
-namespace Internal
+namespace Internal;
+
+public sealed class PrefabGroupAsset : ScriptableObject
 {
-    public sealed class PrefabGroupAsset : ScriptableObject
+    [SerializeField] private PrefabAssetEntry[] _entries = Array.Empty<PrefabAssetEntry>();
+
+    public PrefabEntry Get(string name)
     {
-        [SerializeField] private PrefabAssetEntry[] _entries = Array.Empty<PrefabAssetEntry>();
+        var entry = FindEntry(name);
 
-        public PrefabEntry Get(string name)
+        if (entry == null || entry.Prefab == null)
+            throw new InvalidOperationException($"Prefab '{name}' is missing in {this.name}");
+
+        ValidateComponent(entry.Prefab, entry.ComponentType);
+        return new PrefabEntry(entry.Prefab);
+    }
+
+    public T Get<T>(string name) where T : Component
+    {
+        return Get(name).As<T>();
+    }
+
+    public GameObject GetGameObject(string name)
+    {
+        return Get(name).Asset;
+    }
+
+    private PrefabAssetEntry FindEntry(string name)
+    {
+        return GroupEntries.Find(_entries, name, static entry => entry.Name);
+    }
+
+    private static void ValidateComponent(GameObject prefab, string componentType)
+    {
+        if (string.IsNullOrEmpty(componentType))
+            return;
+
+        if (HasComponent(prefab, componentType))
+            return;
+
+        throw new InvalidOperationException($"{prefab.name} has no {componentType}");
+    }
+
+    private static bool HasComponent(GameObject prefab, string componentType)
+    {
+        var type = Type.GetType(componentType);
+
+        if (type != null)
+            return prefab.GetComponent(type) != null;
+
+        var components = prefab.GetComponents<Component>();
+
+        for (var i = 0; i < components.Length; i++)
         {
-            var entry = FindEntry(name);
+            var component = components[i];
 
-            if (entry == null || entry.Prefab == null)
-                throw new InvalidOperationException($"Prefab '{name}' is missing in {this.name}");
+            if (component == null)
+                continue;
 
-            ValidateComponent(entry.Prefab, entry.ComponentType);
-            return new PrefabEntry(entry.Prefab);
+            var actual = component.GetType();
+
+            if (string.Equals(actual.AssemblyQualifiedName, componentType, StringComparison.Ordinal))
+                return true;
+
+            var shortName = actual.FullName + ", " + actual.Assembly.GetName().Name;
+
+            if (string.Equals(shortName, componentType, StringComparison.Ordinal))
+                return true;
         }
 
-        public T Get<T>(string name) where T : Component
-        {
-            return Get(name).As<T>();
-        }
-
-        public GameObject GetGameObject(string name)
-        {
-            return Get(name).Asset;
-        }
-
-        private PrefabAssetEntry FindEntry(string name)
-        {
-            return GroupEntries.Find(_entries, name, static entry => entry.Name);
-        }
-
-        private static void ValidateComponent(GameObject prefab, string componentType)
-        {
-            if (string.IsNullOrEmpty(componentType))
-                return;
-
-            if (HasComponent(prefab, componentType))
-                return;
-
-            throw new InvalidOperationException($"{prefab.name} has no {componentType}");
-        }
-
-        private static bool HasComponent(GameObject prefab, string componentType)
-        {
-            var type = Type.GetType(componentType);
-
-            if (type != null)
-                return prefab.GetComponent(type) != null;
-
-            var components = prefab.GetComponents<Component>();
-
-            for (var i = 0; i < components.Length; i++)
-            {
-                var component = components[i];
-
-                if (component == null)
-                    continue;
-
-                var actual = component.GetType();
-
-                if (string.Equals(actual.AssemblyQualifiedName, componentType, StringComparison.Ordinal))
-                    return true;
-
-                var shortName = actual.FullName + ", " + actual.Assembly.GetName().Name;
-
-                if (string.Equals(shortName, componentType, StringComparison.Ordinal))
-                    return true;
-            }
-
-            return false;
-        }
+        return false;
     }
 }

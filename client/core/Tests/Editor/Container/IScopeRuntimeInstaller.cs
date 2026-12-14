@@ -1,7 +1,6 @@
-namespace Internal.Tests
+namespace Internal.Tests;
+
+public interface IScopeRuntimeInstaller
 {
-    public interface IScopeRuntimeInstaller
-    {
-        void Install(IBuilder builder);
-    }
+    void Install(IBuilder builder);
 }

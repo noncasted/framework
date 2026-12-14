@@ -1,6 +1,5 @@
-namespace Internal.Tests
+namespace Internal.Tests;
+
+public interface IScopeCodegenTier
 {
-    public interface IScopeCodegenTier
-    {
-    }
 }

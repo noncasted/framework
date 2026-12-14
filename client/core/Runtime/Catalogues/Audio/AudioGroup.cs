@@ -1,6 +1,5 @@
-namespace Internal
+namespace Internal;
+
+public abstract class AudioGroup : AssetGroup<AudioGroupAsset>
 {
-    public abstract class AudioGroup : AssetGroup<AudioGroupAsset>
-    {
-    }
 }

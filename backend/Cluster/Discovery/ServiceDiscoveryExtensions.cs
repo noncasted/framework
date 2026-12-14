@@ -7,18 +7,21 @@ namespace Cluster.Discovery;
 
 public static class ServiceDiscoveryExtensions
 {
-    public static IHostApplicationBuilder AddServiceDiscovery(this IHostApplicationBuilder builder)
+    extension(IHostApplicationBuilder builder)
     {
-        builder.Add<ServiceDiscovery>()
-               .As<IServiceDiscovery>();
+        public IHostApplicationBuilder AddServiceDiscovery()
+        {
+            builder.Add<ServiceDiscovery>()
+                   .As<IServiceDiscovery>();
 
-        return builder;
-    }
+            return builder;
+        }
 
-    // Marks the host as a game server (ServiceDiscoveryOptions.PublishGameServerUrl).
-    public static IHostApplicationBuilder PublishGameServerUrl(this IHostApplicationBuilder builder)
-    {
-        builder.Services.AddSingleton(Options.Create(new ServiceDiscoveryOptions { PublishGameServerUrl = true }));
-        return builder;
+        // Marks the host as a game server (ServiceDiscoveryOptions.PublishGameServerUrl).
+        public IHostApplicationBuilder PublishGameServerUrl()
+        {
+            builder.Services.AddSingleton(Options.Create(new ServiceDiscoveryOptions { PublishGameServerUrl = true }));
+            return builder;
+        }
     }
 }

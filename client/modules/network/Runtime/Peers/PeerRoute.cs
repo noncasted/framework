@@ -1,9 +1,8 @@
-namespace Internal
+namespace Internal;
+
+public enum PeerRoute
 {
-    public enum PeerRoute
-    {
-        None,
-        Direct,
-        Tunnel
-    }
+    None,
+    Direct,
+    Tunnel
 }

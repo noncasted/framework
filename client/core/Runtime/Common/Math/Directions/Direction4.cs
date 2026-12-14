@@ -1,10 +1,9 @@
-﻿namespace Internal
+﻿namespace Internal;
+
+public enum Direction4
 {
-    public enum Direction4
-    {
-        Up,
-        Right,
-        Down,
-        Left
-    }
+    Up,
+    Right,
+    Down,
+    Left
 }

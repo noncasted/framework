@@ -6,5 +6,5 @@ namespace Framework.Tests.Protocol;
 [MemoryPackable]
 public partial class TestEventPayload : IEventPayload
 {
-    public int Value { get; set; }
+    public int Value { get; init; }
 }

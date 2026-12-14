@@ -1,7 +1,6 @@
-﻿namespace Internal
+﻿namespace Internal;
+
+public interface ISceneReloadListener
 {
-    public interface ISceneReloadListener
-    {
-        bool OnReload();
-    }
+    bool OnReload();
 }

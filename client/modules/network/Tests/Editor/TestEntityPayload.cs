@@ -1,10 +1,9 @@
 using MemoryPack;
 using Shared;
 
-namespace Internal.Tests
+namespace Internal.Tests;
+
+[MemoryPackable]
+public partial class TestEntityPayload : IEntityPayload
 {
-    [MemoryPackable]
-    public partial class TestEntityPayload : IEntityPayload
-    {
-    }
 }

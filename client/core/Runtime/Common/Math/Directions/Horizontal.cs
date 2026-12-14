@@ -1,8 +1,7 @@
-﻿namespace Internal
+﻿namespace Internal;
+
+public enum Horizontal
 {
-    public enum Horizontal
-    {
-        Right = 1,
-        Left = -1
-    }
+    Right = 1,
+    Left = -1
 }

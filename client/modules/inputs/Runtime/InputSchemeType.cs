@@ -1,9 +1,8 @@
-namespace Global.Inputs
+namespace Global.Inputs;
+
+public enum InputSchemeType
 {
-    public enum InputSchemeType
-    {
-        KeyboardMouse,
-        Gamepad,
-        Touch
-    }
+    KeyboardMouse,
+    Gamepad,
+    Touch
 }

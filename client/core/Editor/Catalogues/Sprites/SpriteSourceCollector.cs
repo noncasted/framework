@@ -4,111 +4,110 @@ using System.IO;
 using UnityEditor;
 using UnityEngine;
 
-namespace Internal
+namespace Internal;
+
+// Finds the marked art of the game and resolves its markup.
+internal static class SpriteSourceCollector
 {
-    // Finds the marked art of the game and resolves its markup.
-    internal static class SpriteSourceCollector
+    internal static List<SpriteSource> CollectSources()
     {
-        internal static List<SpriteSource> CollectSources()
+        var sources = new List<SpriteSource>();
+        var projectRoot = Path.GetDirectoryName(Application.dataPath);
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+
+        foreach (var root in SpriteArtRoots.All)
         {
-            var sources = new List<SpriteSource>();
-            var projectRoot = Path.GetDirectoryName(Application.dataPath);
-            var seen = new HashSet<string>(StringComparer.Ordinal);
+            var rootFullPath = CatalogPaths.ToFullPath(root.Folder);
 
-            foreach (var root in SpriteArtRoots.All)
+            if (Directory.Exists(rootFullPath) == false)
+                continue;
+
+            // A failure to read throws: taken for an empty result, it would delete what the generator did not see.
+            var files = Directory.GetFiles(rootFullPath, "*.*", SearchOption.AllDirectories);
+
+            foreach (var file in files)
             {
-                var rootFullPath = CatalogPaths.ToFullPath(root.Folder);
-
-                if (Directory.Exists(rootFullPath) == false)
+                if (SpriteSourcePaths.IsSourceFile(file) == false)
                     continue;
 
-                // A failure to read throws: taken for an empty result, it would delete what the generator did not see.
-                var files = Directory.GetFiles(rootFullPath, "*.*", SearchOption.AllDirectories);
+                var path = CatalogPaths.ToAssetPath(projectRoot, file);
 
-                foreach (var file in files)
-                {
-                    if (SpriteSourcePaths.IsSourceFile(file) == false)
-                        continue;
+                if (SpriteSourcePaths.IsSourcePath(path) == false)
+                    continue;
 
-                    var path = CatalogPaths.ToAssetPath(projectRoot, file);
+                if (seen.Add(path) == false)
+                    continue;
 
-                    if (SpriteSourcePaths.IsSourcePath(path) == false)
-                        continue;
+                var importer = CatalogPaths.SourceImporter(path);
 
-                    if (seen.Add(path) == false)
-                        continue;
+                if (importer == null)
+                    continue;
 
-                    var importer = CatalogPaths.SourceImporter(path);
+                var metadata = ResolveMetadata(importer);
 
-                    if (importer == null)
-                        continue;
+                if (metadata == null)
+                    continue;
 
-                    var metadata = ResolveMetadata(importer);
+                var groupName = CatalogNaming.ToGroupPath(metadata.Group);
 
-                    if (metadata == null)
-                        continue;
+                if (string.IsNullOrEmpty(groupName))
+                    throw new InvalidOperationException($"Included sprite has empty group: {path}");
 
-                    var groupName = CatalogNaming.ToGroupPath(metadata.Group);
+                var propertyName = CatalogNaming.ToGroupName(Path.GetFileNameWithoutExtension(path));
 
-                    if (string.IsNullOrEmpty(groupName))
-                        throw new InvalidOperationException($"Included sprite has empty group: {path}");
+                if (string.IsNullOrEmpty(propertyName))
+                    throw new InvalidOperationException($"Identifier of the sprite is empty: {path}");
 
-                    var propertyName = CatalogNaming.ToGroupName(Path.GetFileNameWithoutExtension(path));
-
-                    if (string.IsNullOrEmpty(propertyName))
-                        throw new InvalidOperationException($"Identifier of the sprite is empty: {path}");
-
-                    sources.Add(new SpriteSource(
-                        path,
-                        groupName,
-                        propertyName,
-                        metadata.Kind == SpriteCatalogKind.Animation ? SpriteKind.Animation : SpriteKind.Sheet,
-                        metadata.Kind == SpriteCatalogKind.MultipleAnimations,
-                        metadata,
-                        metadata.Time,
-                        metadata.Color,
-                        GetPriority(path)));
-                }
+                sources.Add(new SpriteSource(
+                    path,
+                    groupName,
+                    propertyName,
+                    metadata.Kind == SpriteCatalogKind.Animation ? SpriteKind.Animation : SpriteKind.Sheet,
+                    metadata.Kind == SpriteCatalogKind.MultipleAnimations,
+                    metadata,
+                    metadata.Time,
+                    metadata.Color,
+                    GetPriority(path)));
             }
-
-            return sources;
         }
 
-        internal static SpriteCatalogMetadata ResolveMetadata(AssetImporter importer)
-        {
-            if (SpriteCatalogMetadata.TryRead(importer, out var metadata) == false)
-                return null;
+        return sources;
+    }
 
-            if (metadata.Included == false)
-                return null;
+    internal static SpriteCatalogMetadata ResolveMetadata(AssetImporter importer)
+    {
+        if (SpriteCatalogMetadata.TryRead(importer, out var metadata) == false)
+            return null;
 
-            if (string.IsNullOrEmpty(metadata.Group) == false)
-                return metadata;
+        if (metadata.Included == false)
+            return null;
 
-            metadata.SetGroup(SpriteCatalogMetadata.GetDefaultGroup(importer.assetPath));
-
-            if (string.IsNullOrEmpty(metadata.Group))
-                throw new InvalidOperationException($"Included sprite has no group and no folder to take it from: {importer.assetPath}");
-
-            SpriteCatalogMetadata.Write(importer, metadata);
+        if (string.IsNullOrEmpty(metadata.Group) == false)
             return metadata;
-        }
 
-        private static int GetPriority(string path)
-        {
-            var extension = Path.GetExtension(path);
+        metadata.SetGroup(SpriteCatalogMetadata.GetDefaultGroup(importer.assetPath));
 
-            if (extension.Equals(".aseprite", StringComparison.OrdinalIgnoreCase) ||
-                extension.Equals(".ase", StringComparison.OrdinalIgnoreCase))
-                return 0;
+        if (string.IsNullOrEmpty(metadata.Group))
+            throw new InvalidOperationException($"Included sprite has no group and no folder to take it from: {importer.assetPath}");
 
-            if (extension.Equals(".psd", StringComparison.OrdinalIgnoreCase))
-                return 1;
+        SpriteCatalogMetadata.Write(importer, metadata);
+        return metadata;
+    }
 
-            if (extension.Equals(".png", StringComparison.OrdinalIgnoreCase))
-                return 2;
+    private static int GetPriority(string path)
+    {
+        var extension = Path.GetExtension(path);
 
-            return 3;
-        }
+        if (extension.Equals(".aseprite", StringComparison.OrdinalIgnoreCase) ||
+            extension.Equals(".ase", StringComparison.OrdinalIgnoreCase))
+            return 0;
+
+        if (extension.Equals(".psd", StringComparison.OrdinalIgnoreCase))
+            return 1;
+
+        if (extension.Equals(".png", StringComparison.OrdinalIgnoreCase))
+            return 2;
+
+        return 3;
     }
 }

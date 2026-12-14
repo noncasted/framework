@@ -1,13 +1,14 @@
-﻿using System;
+using System;
 using Cysharp.Threading.Tasks;
 using UnityEngine;
 
-namespace Internal
+namespace Internal;
+
+public static class ProgressionExtensions
 {
-    public static class ProgressionExtensions
+    extension(IUpdater updater)
     {
-        public static IUpdateProgression CreateProgression(
-            this IUpdater updater,
+        public IUpdateProgression CreateProgression(
             IReadOnlyLifetime lifetime,
             float time,
             Action<float> callback,
@@ -21,8 +22,7 @@ namespace Internal
             };
         }
 
-        public static async UniTask Progression(
-            this IUpdater updater,
+        public async UniTask Progression(
             IReadOnlyLifetime lifetime,
             float time,
             Action<float> callback,
@@ -32,8 +32,7 @@ namespace Internal
             await handle.Process();
         }
 
-        public static UniTask CurveProgression(
-            this IUpdater updater,
+        public UniTask CurveProgression(
             IReadOnlyLifetime lifetime,
             AnimationCurve curve,
             float time,
@@ -48,11 +47,7 @@ namespace Internal
             }
         }
 
-        public static UniTask CurveProgression(
-            this IUpdater updater,
-            IReadOnlyLifetime lifetime,
-            ICurveDefinition curve,
-            Action<float> callback)
+        public UniTask CurveProgression(IReadOnlyLifetime lifetime, ICurveDefinition curve, Action<float> callback)
         {
             return updater.CurveProgression(lifetime, curve.Animation, curve.Time, callback);
         }

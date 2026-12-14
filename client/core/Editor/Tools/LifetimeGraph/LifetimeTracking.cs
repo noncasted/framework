@@ -2,112 +2,111 @@ using System.Collections.Generic;
 using Unity.Scripting.LifecycleManagement;
 using UnityEditor;
 
-namespace Internal
+namespace Internal;
+
+/// <summary>
+/// Main-thread model of alive lifetimes, fed by <see cref="LifetimeAnalytics"/>.
+/// Drains every editor update even when the graph window is closed, so the queue never grows.
+/// </summary>
+[InitializeOnLoad]
+[NoAutoStaticsCleanup]
+public static class LifetimeTracking
 {
-    /// <summary>
-    /// Main-thread model of alive lifetimes, fed by <see cref="LifetimeAnalytics"/>.
-    /// Drains every editor update even when the graph window is closed, so the queue never grows.
-    /// </summary>
-    [InitializeOnLoad]
-    [NoAutoStaticsCleanup]
-    public static class LifetimeTracking
+    private const string EnabledPrefsKey = "Internal.LifetimeGraph.TrackingEnabled";
+    private const string ToggleMenuPath = FrameworkMenu.LifetimeGraph + "Track Lifetimes";
+
+    private static readonly Dictionary<int, LifetimeRecord> _alive = new();
+    private static float _playStartedAt;
+
+    static LifetimeTracking()
     {
-        private const string EnabledPrefsKey = "Internal.LifetimeGraph.TrackingEnabled";
-        private const string ToggleMenuPath = FrameworkMenu.LifetimeGraph + "Track Lifetimes";
+        EditorApplication.update += Drain;
+        EditorApplication.playModeStateChanged += OnPlayModeChanged;
 
-        private static readonly Dictionary<int, LifetimeRecord> _alive = new();
-        private static float _playStartedAt;
-
-        static LifetimeTracking()
+        // After a domain reload on entering Play, ExitingEditMode has already passed: enable here.
+        if (EditorApplication.isPlayingOrWillChangePlaymode == true)
         {
-            EditorApplication.update += Drain;
-            EditorApplication.playModeStateChanged += OnPlayModeChanged;
+            _playStartedAt = (float)EditorApplication.timeSinceStartup;
+            LifetimeAnalytics.SetEnabled(IsTrackingEnabled);
+        }
+    }
 
-            // After a domain reload on entering Play, ExitingEditMode has already passed: enable here.
-            if (EditorApplication.isPlayingOrWillChangePlaymode == true)
-            {
+    public static IReadOnlyDictionary<int, LifetimeRecord> Alive => _alive;
+
+    // Grows on every change of the set of live lifetimes: the graph compares it with its own version.
+    public static int Version { get; private set; }
+
+    public static bool IsTrackingEnabled => EditorPrefs.GetBool(EnabledPrefsKey, true);
+
+    [MenuItem(ToggleMenuPath, priority = FrameworkMenu.GroupPriority + 1)]
+    private static void ToggleTracking()
+    {
+        var enabled = IsTrackingEnabled == false;
+
+        EditorPrefs.SetBool(EnabledPrefsKey, enabled);
+        LifetimeAnalytics.SetEnabled(enabled && EditorApplication.isPlaying);
+    }
+
+    [MenuItem(ToggleMenuPath, true)]
+    private static bool ValidateToggleTracking()
+    {
+        Menu.SetChecked(ToggleMenuPath, IsTrackingEnabled);
+        return true;
+    }
+
+    public static void Clear()
+    {
+        LifetimeAnalytics.ClearQueue();
+        _alive.Clear();
+        Version++;
+    }
+
+    private static void OnPlayModeChanged(PlayModeStateChange change)
+    {
+        switch (change)
+        {
+            case PlayModeStateChange.ExitingEditMode:
+                Clear();
                 _playStartedAt = (float)EditorApplication.timeSinceStartup;
                 LifetimeAnalytics.SetEnabled(IsTrackingEnabled);
+                break;
+
+            // Those that survived exiting Play stay in the model: these are the leak candidates.
+            case PlayModeStateChange.EnteredEditMode:
+                Drain();
+                LifetimeAnalytics.SetEnabled(false);
+                break;
+        }
+    }
+
+    private static void Drain()
+    {
+        var changed = false;
+        var now = (float)EditorApplication.timeSinceStartup - _playStartedAt;
+
+        while (LifetimeAnalytics.TryDequeue(out var lifetimeEvent))
+        {
+            switch (lifetimeEvent.Kind)
+            {
+                case LifetimeEventKind.Created:
+                    _alive[lifetimeEvent.Id] = new LifetimeRecord(
+                        lifetimeEvent.Id,
+                        lifetimeEvent.ParentId,
+                        lifetimeEvent.SecondParentId,
+                        lifetimeEvent.Owner,
+                        lifetimeEvent.Stack,
+                        now);
+                    break;
+
+                case LifetimeEventKind.Terminated:
+                    _alive.Remove(lifetimeEvent.Id);
+                    break;
             }
+
+            changed = true;
         }
 
-        public static IReadOnlyDictionary<int, LifetimeRecord> Alive => _alive;
-
-        // Grows on every change of the set of live lifetimes: the graph compares it with its own version.
-        public static int Version { get; private set; }
-
-        public static bool IsTrackingEnabled => EditorPrefs.GetBool(EnabledPrefsKey, true);
-
-        [MenuItem(ToggleMenuPath, priority = FrameworkMenu.GroupPriority + 1)]
-        private static void ToggleTracking()
-        {
-            var enabled = IsTrackingEnabled == false;
-
-            EditorPrefs.SetBool(EnabledPrefsKey, enabled);
-            LifetimeAnalytics.SetEnabled(enabled && EditorApplication.isPlaying);
-        }
-
-        [MenuItem(ToggleMenuPath, true)]
-        private static bool ValidateToggleTracking()
-        {
-            Menu.SetChecked(ToggleMenuPath, IsTrackingEnabled);
-            return true;
-        }
-
-        public static void Clear()
-        {
-            LifetimeAnalytics.ClearQueue();
-            _alive.Clear();
+        if (changed == true)
             Version++;
-        }
-
-        private static void OnPlayModeChanged(PlayModeStateChange change)
-        {
-            switch (change)
-            {
-                case PlayModeStateChange.ExitingEditMode:
-                    Clear();
-                    _playStartedAt = (float)EditorApplication.timeSinceStartup;
-                    LifetimeAnalytics.SetEnabled(IsTrackingEnabled);
-                    break;
-
-                // Those that survived exiting Play stay in the model: these are the leak candidates.
-                case PlayModeStateChange.EnteredEditMode:
-                    Drain();
-                    LifetimeAnalytics.SetEnabled(false);
-                    break;
-            }
-        }
-
-        private static void Drain()
-        {
-            var changed = false;
-            var now = (float)EditorApplication.timeSinceStartup - _playStartedAt;
-
-            while (LifetimeAnalytics.TryDequeue(out var lifetimeEvent))
-            {
-                switch (lifetimeEvent.Kind)
-                {
-                    case LifetimeEventKind.Created:
-                        _alive[lifetimeEvent.Id] = new LifetimeRecord(
-                            lifetimeEvent.Id,
-                            lifetimeEvent.ParentId,
-                            lifetimeEvent.SecondParentId,
-                            lifetimeEvent.Owner,
-                            lifetimeEvent.Stack,
-                            now);
-                        break;
-
-                    case LifetimeEventKind.Terminated:
-                        _alive.Remove(lifetimeEvent.Id);
-                        break;
-                }
-
-                changed = true;
-            }
-
-            if (changed == true)
-                Version++;
-        }
     }
 }

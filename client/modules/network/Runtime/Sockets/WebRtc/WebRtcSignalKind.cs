@@ -1,8 +1,7 @@
-namespace Internal
+namespace Internal;
+
+public enum WebRtcSignalKind
 {
-    public enum WebRtcSignalKind
-    {
-        Description = 0,
-        Candidate = 1
-    }
+    Description = 0,
+    Candidate = 1
 }

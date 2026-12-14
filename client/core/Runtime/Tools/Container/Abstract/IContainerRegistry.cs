@@ -1,12 +1,11 @@
 using System;
 
-namespace Internal
+namespace Internal;
+
+public interface IContainerRegistry
 {
-    public interface IContainerRegistry
-    {
-        ServiceRegistration Add(Type implementation, ServiceLifetime lifetime);
-        ServiceRegistration AddInstance(Type serviceType, object instance);
-        ServiceRegistration AddComponent(Type serviceType, UnityEngine.Object component, ServiceLifetime lifetime);
-        void AddInjection(object target);
-    }
+    ServiceRegistration Add(Type implementation, ServiceLifetime lifetime);
+    ServiceRegistration AddInstance(Type serviceType, object instance);
+    ServiceRegistration AddComponent(Type serviceType, UnityEngine.Object component, ServiceLifetime lifetime);
+    void AddInjection(object target);
 }

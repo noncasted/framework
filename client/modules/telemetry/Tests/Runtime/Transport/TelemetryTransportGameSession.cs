@@ -1,22 +1,21 @@
 using Internal;
 
-namespace Global.Telemetry.Tests.Transport
+namespace Global.Telemetry.Tests.Transport;
+
+// What the code of a game does when it gets to a part of the game, on the authorized socket.
+public class TelemetryTransportGameSession
 {
-    // What the code of a game does when it gets to a part of the game, on the authorized socket.
-    public class TelemetryTransportGameSession
+    public TelemetryTransportGameSession(IClientTelemetry telemetry)
     {
-        public TelemetryTransportGameSession(IClientTelemetry telemetry)
-        {
-            _telemetry = telemetry;
-        }
+        _telemetry = telemetry;
+    }
 
-        private readonly IClientTelemetry _telemetry;
+    private readonly IClientTelemetry _telemetry;
 
-        public void Enter(IReadOnlyLifetime lifetime)
-        {
-            _telemetry.SendStartupTrace();
-            _telemetry.StartSession(lifetime, TelemetryTransportRoots.Tag);
-            _telemetry.Mark("game.loaded");
-        }
+    public void Enter(IReadOnlyLifetime lifetime)
+    {
+        _telemetry.SendStartupTrace();
+        _telemetry.StartSession(lifetime, TelemetryTransportRoots.Tag);
+        _telemetry.Mark("game.loaded");
     }
 }

@@ -1,15 +1,14 @@
-namespace Global.Publisher.Telegram
+namespace Global.Publisher.Telegram;
+
+// window.telegramShell of the Telegram WebGL template (TemplateData/telegram-shell.js) through
+// TelegramProvider.jslib; TelegramDebugAPI in the editor.
+public interface ITelegramAPI
 {
-    // window.telegramShell of the Telegram WebGL template (TemplateData/telegram-shell.js) through
-    // TelegramProvider.jslib; TelegramDebugAPI in the editor.
-    public interface ITelegramAPI
-    {
-        // Telegram.WebApp.initData; empty only in a ?tgDebug=1 run outside Telegram without ?tgInitData=.
-        string GetInitData();
+    // Telegram.WebApp.initData; empty only in a ?tgDebug=1 run outside Telegram without ?tgInitData=.
+    string GetInitData();
 
-        void SetBackButtonVisible(bool isVisible);
+    void SetBackButtonVisible(bool isVisible);
 
-        // Presses of the Telegram BackButton since the page loaded.
-        int GetBackButtonPresses();
-    }
+    // Presses of the Telegram BackButton since the page loaded.
+    int GetBackButtonPresses();
 }

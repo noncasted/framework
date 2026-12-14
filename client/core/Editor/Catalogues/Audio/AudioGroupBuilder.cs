@@ -1,91 +1,90 @@
 using System;
 using System.Collections.Generic;
 
-namespace Internal
+namespace Internal;
+
+// Groups the clips with unique property names and collects Name_0, Name_1 into variation lists.
+internal static class AudioGroupBuilder
 {
-    // Groups the clips with unique property names and collects Name_0, Name_1 into variation lists.
-    internal static class AudioGroupBuilder
+    private const string LogTag = "AudioCatalogGenerator";
+
+    private static readonly ILog _log = Logs.Of(typeof(AudioGroupBuilder));
+
+    internal static List<AudioGroupDefinition> BuildGroups(List<ClipSource> sources)
     {
-        private const string LogTag = "AudioCatalogGenerator";
+        sources.Sort((left, right) => string.Compare(left.Path, right.Path, StringComparison.Ordinal));
 
-        private static readonly ILog _log = Logs.Of(typeof(AudioGroupBuilder));
+        var groups = new Dictionary<string, AudioGroupDefinition>(StringComparer.Ordinal);
+        var usedNames = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
 
-        internal static List<AudioGroupDefinition> BuildGroups(List<ClipSource> sources)
+        foreach (var source in sources)
         {
-            sources.Sort((left, right) => string.Compare(left.Path, right.Path, StringComparison.Ordinal));
-
-            var groups = new Dictionary<string, AudioGroupDefinition>(StringComparer.Ordinal);
-            var usedNames = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
-
-            foreach (var source in sources)
+            if (groups.TryGetValue(source.Group, out var group) == false)
             {
-                if (groups.TryGetValue(source.Group, out var group) == false)
-                {
-                    group = new AudioGroupDefinition(source.Group, source.Group + "Audio");
-                    groups.Add(source.Group, group);
-                    usedNames.Add(source.Group, new HashSet<string>(StringComparer.Ordinal));
-                }
-
-                // Dropping one of the two would silently take a sound out of the catalogue.
-                if (usedNames[source.Group].Add(source.PropertyName) == false)
-                    throw new InvalidOperationException(
-                        $"[{LogTag}] Duplicate identifier '{source.PropertyName}' in group '{source.Group}': " +
-                        $"{source.Path}. Rename one of the clips or move it to another group.");
-
-                group.AddProperty(new AudioPropertyDefinition(
-                    source.PropertyName,
-                    CatalogNaming.ToFieldName(source.PropertyName),
-                    source.Variation,
-                    source.Clip,
-                    source.Encoded,
-                    source.Volume));
+                group = new AudioGroupDefinition(source.Group, source.Group + "Audio");
+                groups.Add(source.Group, group);
+                usedNames.Add(source.Group, new HashSet<string>(StringComparer.Ordinal));
             }
 
-            var result = new List<AudioGroupDefinition>(groups.Values);
+            // Dropping one of the two would silently take a sound out of the catalogue.
+            if (usedNames[source.Group].Add(source.PropertyName) == false)
+                throw new InvalidOperationException(
+                    $"[{LogTag}] Duplicate identifier '{source.PropertyName}' in group '{source.Group}': " +
+                    $"{source.Path}. Rename one of the clips or move it to another group.");
 
-            foreach (var group in result)
-            {
-                group.SortProperties();
-                BuildVariations(group, usedNames[group.Name]);
-            }
-
-            result.Sort((left, right) => string.Compare(left.Name, right.Name, StringComparison.Ordinal));
-            return result;
+            group.AddProperty(new AudioPropertyDefinition(
+                source.PropertyName,
+                CatalogNaming.ToFieldName(source.PropertyName),
+                source.Variation,
+                source.Clip,
+                source.Encoded,
+                source.Volume));
         }
 
-        private static void BuildVariations(AudioGroupDefinition group, HashSet<string> usedNames)
+        var result = new List<AudioGroupDefinition>(groups.Values);
+
+        foreach (var group in result)
         {
-            var variations = new Dictionary<string, AudioVariationDefinition>(StringComparer.Ordinal);
+            group.SortProperties();
+            BuildVariations(group, usedNames[group.Name]);
+        }
 
-            foreach (var property in group.Properties)
+        result.Sort((left, right) => string.Compare(left.Name, right.Name, StringComparison.Ordinal));
+        return result;
+    }
+
+    private static void BuildVariations(AudioGroupDefinition group, HashSet<string> usedNames)
+    {
+        var variations = new Dictionary<string, AudioVariationDefinition>(StringComparer.Ordinal);
+
+        foreach (var property in group.Properties)
+        {
+            var key = property.Variation;
+
+            if (key == null)
+                continue;
+
+            if (variations.TryGetValue(key.Name, out var variation) == false)
             {
-                var key = property.Variation;
-
-                if (key == null)
+                if (usedNames.Contains(key.Name))
+                {
+                    _log.Error("Variation list '{List}' in group '{Group}' clashes with a single clip. Skipping variations.",
+                        key.Name, group.Name);
+                    variations.Add(key.Name, null);
                     continue;
-
-                if (variations.TryGetValue(key.Name, out var variation) == false)
-                {
-                    if (usedNames.Contains(key.Name))
-                    {
-                        _log.Error("Variation list '{List}' in group '{Group}' clashes with a single clip. Skipping variations.",
-                            key.Name, group.Name);
-                        variations.Add(key.Name, null);
-                        continue;
-                    }
-
-                    variation = new AudioVariationDefinition(key.Name, CatalogNaming.ToFieldName(key.Name));
-                    variations.Add(key.Name, variation);
-                    group.AddVariation(variation);
                 }
 
-                variation?.AddEntry(property);
+                variation = new AudioVariationDefinition(key.Name, CatalogNaming.ToFieldName(key.Name));
+                variations.Add(key.Name, variation);
+                group.AddVariation(variation);
             }
 
-            foreach (var variation in group.Variations)
-                variation.SortEntries();
-
-            group.SortVariations();
+            variation?.AddEntry(property);
         }
+
+        foreach (var variation in group.Variations)
+            variation.SortEntries();
+
+        group.SortVariations();
     }
 }

@@ -3,20 +3,19 @@ using System.Collections.Generic;
 using Cysharp.Threading.Tasks;
 using Internal;
 
-namespace Global.Publisher
+namespace Global.Publisher;
+
+public class NoPlatformInventory : IPlatformInventory
 {
-    public class NoPlatformInventory : IPlatformInventory
+    public bool IsSupported => false;
+
+    public UniTask<IReadOnlyList<int>> GetOwnedItems(IReadOnlyLifetime lifetime)
     {
-        public bool IsSupported => false;
+        throw new InvalidOperationException("[Publisher] The inventory is read on a platform without one");
+    }
 
-        public UniTask<IReadOnlyList<int>> GetOwnedItems(IReadOnlyLifetime lifetime)
-        {
-            throw new InvalidOperationException("[Publisher] The inventory is read on a platform without one");
-        }
-
-        public void TriggerDrops(IReadOnlyList<int> generators)
-        {
-            throw new InvalidOperationException("[Publisher] Drops are triggered on a platform without an inventory");
-        }
+    public void TriggerDrops(IReadOnlyList<int> generators)
+    {
+        throw new InvalidOperationException("[Publisher] Drops are triggered on a platform without an inventory");
     }
 }

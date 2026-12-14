@@ -1,7 +1,6 @@
-﻿namespace Internal
+﻿namespace Internal;
+
+public interface IUpdatable
 {
-    public interface IUpdatable
-    {
-        void OnUpdate(float delta);
-    }
+    void OnUpdate(float delta);
 }

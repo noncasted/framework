@@ -1,8 +1,7 @@
-namespace Global.Telemetry
+namespace Global.Telemetry;
+
+public interface ITelemetryFrameTimings
 {
-    public interface ITelemetryFrameTimings
-    {
-        // Once per frame. All zeros when the manager has nothing.
-        TelemetryFrameTiming Read();
-    }
+    // Once per frame. All zeros when the manager has nothing.
+    TelemetryFrameTiming Read();
 }

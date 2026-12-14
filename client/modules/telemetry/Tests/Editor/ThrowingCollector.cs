@@ -1,12 +1,11 @@
 using System;
 
-namespace Global.Telemetry.Tests
+namespace Global.Telemetry.Tests;
+
+public class ThrowingCollector : ITelemetryCollector
 {
-    public class ThrowingCollector : ITelemetryCollector
+    public void Collect(ITelemetrySample sample)
     {
-        public void Collect(ITelemetrySample sample)
-        {
-            throw new InvalidOperationException("collector");
-        }
+        throw new InvalidOperationException("collector");
     }
 }

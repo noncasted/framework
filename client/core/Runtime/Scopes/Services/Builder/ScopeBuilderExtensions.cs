@@ -2,17 +2,16 @@ using Cysharp.Threading.Tasks;
 using UnityEngine;
 using Object = UnityEngine.Object;
 
-namespace Internal
+namespace Internal;
+
+public static class ScopeBuilderExtensions
 {
-    public static class ScopeBuilderExtensions
+    extension(IScopeBuilder builder)
     {
         // A scene of a content bundle, loaded as a batch through WhenAll (a concurrent span), its name known after
         // the load. The generator merges in the services of its SceneServicesFactory (Scenes.X).
         [ContainerPrimitive(ContainerPrimitive.SceneServices)]
-        public static async UniTask FindOrLoadSceneWithServices(
-            this IScopeBuilder builder,
-            ContentScene scene,
-            bool isMain = false)
+        public async UniTask FindOrLoadSceneWithServices(ContentScene scene, bool isMain = false)
         {
             using var scope = GameProfiler.Concurrent("Scene");
 
@@ -20,16 +19,10 @@ namespace Internal
             CreateServices(builder, scope, services);
         }
 
-        private static void CreateServices(IScopeBuilder builder, IProfilerScope scope, SceneServicesFactory services)
-        {
-            scope.SetName($"Scene: {services.gameObject.scene.name}");
-            scope.Measure("Services", () => services.Create(builder));
-        }
-
         // A prefab is created synchronously, with all its Awake and OnEnable, right in the middle of Construct:
         // without a span of its own this time dissolves in the registrations.
         [ContainerPrimitive(ContainerPrimitive.Instantiate)]
-        public static T Instantiate<T>(this IScopeBuilder builder, T prefab) where T : MonoBehaviour
+        public T Instantiate<T>(T prefab) where T : MonoBehaviour
         {
             using var scope = GameProfiler.Scope($"Instantiate: {prefab.name}");
 
@@ -41,7 +34,7 @@ namespace Internal
         }
 
         [ContainerPrimitive(ContainerPrimitive.Instantiate)]
-        public static GameObject Instantiate(this IScopeBuilder builder, GameObject prefab)
+        public GameObject Instantiate(GameObject prefab)
         {
             using var scope = GameProfiler.Scope($"Instantiate: {prefab.name}");
 
@@ -54,7 +47,7 @@ namespace Internal
 
         // An empty object of the scope, for components added from code.
         [ContainerPrimitive(ContainerPrimitive.Instantiate)]
-        public static GameObject Instantiate(this IScopeBuilder builder, string name)
+        public GameObject Instantiate(string name)
         {
             var instance = new GameObject(name);
             builder.Binder.MoveToModules(instance);
@@ -63,7 +56,7 @@ namespace Internal
         }
 
         [ContainerPrimitive(ContainerPrimitive.Instantiate)]
-        public static T Instantiate<T>(this IScopeBuilder builder, T prefab, Vector3 position) where T : MonoBehaviour
+        public T Instantiate<T>(T prefab, Vector3 position) where T : MonoBehaviour
         {
             using var scope = GameProfiler.Scope($"Instantiate: {prefab.name}");
 
@@ -73,5 +66,11 @@ namespace Internal
 
             return instance;
         }
+    }
+
+    private static void CreateServices(IScopeBuilder builder, IProfilerScope scope, SceneServicesFactory services)
+    {
+        scope.SetName($"Scene: {services.gameObject.scene.name}");
+        scope.Measure("Services", () => services.Create(builder));
     }
 }

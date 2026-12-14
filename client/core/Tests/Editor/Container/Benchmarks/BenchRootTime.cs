@@ -1,12 +1,11 @@
-namespace Internal.Tests
-{
-    internal sealed class BenchRootTime
-    {
-        public readonly int Stamp;
+namespace Internal.Tests;
 
-        public BenchRootTime()
-        {
-            Stamp = 1;
-        }
+internal sealed class BenchRootTime
+{
+    public readonly int Stamp;
+
+    public BenchRootTime()
+    {
+        Stamp = 1;
     }
 }

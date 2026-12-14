@@ -7,21 +7,24 @@ namespace Cluster.Monitoring;
 
 public static class MonitoringExtensions
 {
-    public static IHostApplicationBuilder AddMonitoring(this IHostApplicationBuilder builder)
+    extension(IHostApplicationBuilder builder)
     {
-        builder.AddServiceSlicedState<LiveSessionsData, List<LiveSessionEntry>>();
-        builder.AddServiceSlicedState<ConnectedUsersLiveData, List<ConnectedUserEntry>>();
-        builder.AddDeploymentState<OnlineStatsLiveData>();
+        public IHostApplicationBuilder AddMonitoring()
+        {
+            builder.AddServiceSlicedState<LiveSessionsData, List<LiveSessionEntry>>();
+            builder.AddServiceSlicedState<ConnectedUsersLiveData, List<ConnectedUserEntry>>();
+            builder.AddDeploymentState<OnlineStatsLiveData>();
 
-        return builder;
-    }
+            return builder;
+        }
 
-    // The dev snapshots of BackendMeter in backend/.telemetry/metrics (MetricsSnapshotService).
-    public static IHostApplicationBuilder AddMetricsSnapshots(this IHostApplicationBuilder builder)
-    {
-        builder.Services.AddSingleton(new MetricsSnapshotRegistration());
-        builder.Services.AddHostedService<MetricsSnapshotService>();
+        // The dev snapshots of BackendMeter in backend/.telemetry/metrics (MetricsSnapshotService).
+        public IHostApplicationBuilder AddMetricsSnapshots()
+        {
+            builder.Services.AddSingleton(new MetricsSnapshotRegistration());
+            builder.Services.AddHostedService<MetricsSnapshotService>();
 
-        return builder;
+            return builder;
+        }
     }
 }

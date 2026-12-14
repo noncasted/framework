@@ -1,7 +1,6 @@
-﻿namespace Internal
+﻿namespace Internal;
+
+public interface IGameObjectLifetime
 {
-    public interface IGameObjectLifetime
-    {
-        IReadOnlyLifetime GetValidLifetime();
-    }
+    IReadOnlyLifetime GetValidLifetime();
 }

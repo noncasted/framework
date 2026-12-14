@@ -1,22 +1,21 @@
 using Unity.Profiling;
 
-namespace Global.Telemetry
+namespace Global.Telemetry;
+
+public class ProfilerTelemetryStat : ITelemetryStat
 {
-    public class ProfilerTelemetryStat : ITelemetryStat
+    public ProfilerTelemetryStat(ProfilerRecorder recorder)
     {
-        public ProfilerTelemetryStat(ProfilerRecorder recorder)
-        {
-            _recorder = recorder;
-        }
+        _recorder = recorder;
+    }
 
-        private ProfilerRecorder _recorder;
+    private ProfilerRecorder _recorder;
 
-        public bool IsValid => _recorder.Valid;
-        public long LastValue => _recorder.LastValue;
+    public bool IsValid => _recorder.Valid;
+    public long LastValue => _recorder.LastValue;
 
-        public void Close()
-        {
-            _recorder.Dispose();
-        }
+    public void Close()
+    {
+        _recorder.Dispose();
     }
 }

@@ -1,0 +1,40 @@
+root = true
+
+[*.cs]
+csharp_style_namespace_declarations = file_scoped:suggestion
+
+# Third-party Unity package forks (keep upstream style intact)
+[client/packages/**/*.cs]
+dotnet_diagnostic.IDE0161.severity = none
+
+# Measurement templates target historical Unity versions (including C# 9)
+[client/measurements/**/*.cs]
+dotnet_diagnostic.IDE0161.severity = none
+
+# Generated files and build outputs
+[*.g.cs]
+generated_code = true
+dotnet_diagnostic.IDE0161.severity = none
+
+[*.generated.cs]
+generated_code = true
+dotnet_diagnostic.IDE0161.severity = none
+
+[*.Designer.cs]
+generated_code = true
+dotnet_diagnostic.IDE0161.severity = none
+
+[**/obj/**]
+dotnet_diagnostic.IDE0161.severity = none
+
+[**/bin/**]
+dotnet_diagnostic.IDE0161.severity = none
+
+[.build/**]
+dotnet_diagnostic.IDE0161.severity = none
+
+[**/Library/**]
+dotnet_diagnostic.IDE0161.severity = none
+
+[**/Temp/**]
+dotnet_diagnostic.IDE0161.severity = none

@@ -34,33 +34,36 @@ public static class ReactiveTaskExtensions
         return completion.Task;
     }
 
-    public static Task WaitFalse(this ILifetimedValue<bool> property, IReadOnlyLifetime lifetime)
+    extension(ILifetimedValue<bool> property)
     {
-        return property.Wait(lifetime, false);
-    }
+        public Task WaitFalse(IReadOnlyLifetime lifetime)
+        {
+            return property.Wait(lifetime, false);
+        }
 
-    public static Task WaitTrue(this ILifetimedValue<bool> property, IReadOnlyLifetime lifetime)
-    {
-        return property.Wait(lifetime, true);
-    }
+        public Task WaitTrue(IReadOnlyLifetime lifetime)
+        {
+            return property.Wait(lifetime, true);
+        }
 
-    private static Task Wait(this ILifetimedValue<bool> property, IReadOnlyLifetime lifetime, bool expected)
-    {
-        if (property.Value == expected)
-            return Task.CompletedTask;
+        private Task Wait(IReadOnlyLifetime lifetime, bool expected)
+        {
+            if (property.Value == expected)
+                return Task.CompletedTask;
 
-        var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var waitLifetime = lifetime.Child();
-        waitLifetime.Listen(() => completion.TrySetCanceled());
+            var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var waitLifetime = lifetime.Child();
+            waitLifetime.Listen(() => completion.TrySetCanceled());
 
-        property.Advise(waitLifetime, (_, value) => {
-            if (value != expected)
-                return;
+            property.Advise(waitLifetime, (_, value) => {
+                if (value != expected)
+                    return;
 
-            completion.TrySetResult();
-            waitLifetime.Terminate();
-        });
+                completion.TrySetResult();
+                waitLifetime.Terminate();
+            });
 
-        return completion.Task;
+            return completion.Task;
+        }
     }
 }

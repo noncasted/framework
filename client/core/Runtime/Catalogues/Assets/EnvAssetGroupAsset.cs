@@ -2,47 +2,46 @@ using System;
 using System.Collections.Generic;
 using UnityEngine;
 
-namespace Internal
+namespace Internal;
+
+public sealed class EnvAssetGroupAsset : ScriptableObject
 {
-    public sealed class EnvAssetGroupAsset : ScriptableObject
+    [SerializeField] private EnvAssetEntry[] _entries = Array.Empty<EnvAssetEntry>();
+
+    // Every asset of the group of one type: for lookups that are built from all the assets of a kind (node styles
+    // by key) instead of the generated properties.
+    public IReadOnlyList<T> GetAll<T>() where T : EnvAsset
     {
-        [SerializeField] private EnvAssetEntry[] _entries = Array.Empty<EnvAssetEntry>();
+        var assets = new List<T>();
 
-        // Every asset of the group of one type: for lookups that are built from all the assets of a kind (node styles
-        // by key) instead of the generated properties.
-        public IReadOnlyList<T> GetAll<T>() where T : EnvAsset
+        foreach (var entry in _entries)
         {
-            var assets = new List<T>();
+            if (entry.Asset == null)
+                throw new InvalidOperationException($"{this.name} has an empty entry '{entry.Name}'");
 
-            foreach (var entry in _entries)
-            {
-                if (entry.Asset == null)
-                    throw new InvalidOperationException($"{this.name} has an empty entry '{entry.Name}'");
-
-                if (entry.Asset is T typed)
-                    assets.Add(typed);
-            }
-
-            return assets;
+            if (entry.Asset is T typed)
+                assets.Add(typed);
         }
 
-        public T Get<T>(string name) where T : EnvAsset
-        {
-            var entry = FindEntry(name);
+        return assets;
+    }
 
-            if (entry == null || entry.Asset == null)
-                throw new InvalidOperationException($"Asset '{name}' is missing in {this.name}");
+    public T Get<T>(string name) where T : EnvAsset
+    {
+        var entry = FindEntry(name);
 
-            if (entry.Asset is not T typed)
-                throw new InvalidOperationException(
-                    $"Asset '{name}' in {this.name} is {entry.Asset.GetType().Name}, expected {typeof(T).Name}");
+        if (entry == null || entry.Asset == null)
+            throw new InvalidOperationException($"Asset '{name}' is missing in {this.name}");
 
-            return typed;
-        }
+        if (entry.Asset is not T typed)
+            throw new InvalidOperationException(
+                $"Asset '{name}' in {this.name} is {entry.Asset.GetType().Name}, expected {typeof(T).Name}");
 
-        private EnvAssetEntry FindEntry(string name)
-        {
-            return GroupEntries.Find(_entries, name, static entry => entry.Name);
-        }
+        return typed;
+    }
+
+    private EnvAssetEntry FindEntry(string name)
+    {
+        return GroupEntries.Find(_entries, name, static entry => entry.Name);
     }
 }

@@ -1,32 +1,31 @@
 ﻿using UnityEngine;
 
-namespace Internal
+namespace Internal;
+
+[DisallowMultipleComponent]
+public class SpriteAnimationRenderer : MonoBehaviour, IEntityComponent, ISpriteAnimationRenderer
 {
-    [DisallowMultipleComponent]
-    public class SpriteAnimationRenderer : MonoBehaviour, IEntityComponent, ISpriteAnimationRenderer
+    [SerializeField] private SpriteRenderer _renderer;
+
+    public void Register(IEntityBuilder builder)
     {
-        [SerializeField] private SpriteRenderer _renderer;
+        builder.RegisterComponent(this)
+               .As<ISpriteAnimationRenderer>();
 
-        public void Register(IEntityBuilder builder)
-        {
-            builder.RegisterComponent(this)
-                   .As<ISpriteAnimationRenderer>();
+        OnRegister(builder);
+    }
 
-            OnRegister(builder);
-        }
+    public void SetSprite(Sprite sprite)
+    {
+        _renderer.sprite = sprite;
+    }
 
-        public void SetSprite(Sprite sprite)
-        {
-            _renderer.sprite = sprite;
-        }
+    public void SetColor(Color color)
+    {
+        _renderer.color = color;
+    }
 
-        public void SetColor(Color color)
-        {
-            _renderer.color = color;
-        }
-
-        protected virtual void OnRegister(IEntityBuilder builder)
-        {
-        }
+    protected virtual void OnRegister(IEntityBuilder builder)
+    {
     }
 }

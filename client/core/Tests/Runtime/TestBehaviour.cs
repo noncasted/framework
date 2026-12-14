@@ -1,9 +1,8 @@
 using UnityEngine;
 
-namespace Internal.Tests
+namespace Internal.Tests;
+
+// A component of a test object: the extensions of the object lifetime take a MonoBehaviour.
+public class TestBehaviour : MonoBehaviour
 {
-    // A component of a test object: the extensions of the object lifetime take a MonoBehaviour.
-    public class TestBehaviour : MonoBehaviour
-    {
-    }
 }

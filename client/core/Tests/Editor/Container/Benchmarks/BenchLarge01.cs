@@ -1,12 +1,11 @@
-namespace Internal.Tests
-{
-    internal sealed class BenchLarge01
-    {
-        public readonly BenchMatchState Parent;
+namespace Internal.Tests;
 
-        public BenchLarge01(BenchMatchState parent)
-        {
-            Parent = parent;
-        }
+internal sealed class BenchLarge01
+{
+    public readonly BenchMatchState Parent;
+
+    public BenchLarge01(BenchMatchState parent)
+    {
+        Parent = parent;
     }
 }

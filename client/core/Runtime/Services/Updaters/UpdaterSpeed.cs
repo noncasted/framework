@@ -1,46 +1,45 @@
 using System;
 
-namespace Internal
+namespace Internal;
+
+// The speed of an updater and the pauses over it.
+internal sealed class UpdaterSpeed
 {
-    // The speed of an updater and the pauses over it.
-    internal sealed class UpdaterSpeed
+    private readonly ViewableProperty<float> _value = new(1f);
+
+    // The speed set by Set: Value shows it while nobody holds a pause.
+    private float _set = 1f;
+    private int _pauses;
+
+    public IViewableProperty<float> Value => _value;
+
+    // While paused the speed is kept for Continue.
+    public void Set(float speed)
     {
-        private readonly ViewableProperty<float> _value = new(1f);
+        if (speed < 0f)
+            throw new ArgumentOutOfRangeException(nameof(speed), speed, "The speed of the updater is negative");
 
-        // The speed set by Set: Value shows it while nobody holds a pause.
-        private float _set = 1f;
-        private int _pauses;
+        _set = speed;
 
-        public IViewableProperty<float> Value => _value;
+        if (_pauses == 0)
+            _value.Set(speed);
+    }
 
-        // While paused the speed is kept for Continue.
-        public void Set(float speed)
-        {
-            if (speed < 0f)
-                throw new ArgumentOutOfRangeException(nameof(speed), speed, "The speed of the updater is negative");
+    // Pauses are counted: two owners pause independently, the time goes on after both continued.
+    public void Pause()
+    {
+        _pauses++;
+        _value.Set(0f);
+    }
 
-            _set = speed;
+    public void Continue()
+    {
+        if (_pauses == 0)
+            throw new InvalidOperationException("Continue of an updater that is not paused");
 
-            if (_pauses == 0)
-                _value.Set(speed);
-        }
+        _pauses--;
 
-        // Pauses are counted: two owners pause independently, the time goes on after both continued.
-        public void Pause()
-        {
-            _pauses++;
-            _value.Set(0f);
-        }
-
-        public void Continue()
-        {
-            if (_pauses == 0)
-                throw new InvalidOperationException("Continue of an updater that is not paused");
-
-            _pauses--;
-
-            if (_pauses == 0)
-                _value.Set(_set);
-        }
+        if (_pauses == 0)
+            _value.Set(_set);
     }
 }

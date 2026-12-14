@@ -1,12 +1,11 @@
-namespace Global.Telemetry.Tests
-{
-    public class FakeStat : ITelemetryStat
-    {
-        public long LastValue { get; private set; }
+namespace Global.Telemetry.Tests;
 
-        public void Set(long value)
-        {
-            LastValue = value;
-        }
+public class FakeStat : ITelemetryStat
+{
+    public long LastValue { get; private set; }
+
+    public void Set(long value)
+    {
+        LastValue = value;
     }
 }

@@ -1,7 +1,6 @@
-﻿namespace Internal
+﻿namespace Internal;
+
+public interface IEntityComponent
 {
-    public interface IEntityComponent
-    {
-        void Register(IEntityBuilder builder);
-    }
+    void Register(IEntityBuilder builder);
 }

@@ -1,56 +1,55 @@
 using NUnit.Framework;
 
-namespace Internal.Tests
+namespace Internal.Tests;
+
+// The guard counts what a pass allocates (the counter has read 0 in Unity Mono before: a guard on a dead counter
+// passes everything) and leaves the warm-up out.
+[Category("Tools")]
+public class FrameAllocationsTests
 {
-    // The guard counts what a pass allocates (the counter has read 0 in Unity Mono before: a guard on a dead counter
-    // passes everything) and leaves the warm-up out.
-    [Category("Tools")]
-    public class FrameAllocationsTests
+    private const int Passes = 100;
+
+    private object _sink;
+
+    [Test]
+    public void Measure_ArrayOfKnownSize_CountsItEveryPass()
     {
-        private const int Passes = 100;
+        var bytes = FrameAllocations.Measure(Passes, () => _sink = new byte[1024]);
 
-        private object _sink;
+        Assert.GreaterOrEqual(bytes, Passes * 1024L);
+        Assert.NotNull(_sink);
+    }
 
-        [Test]
-        public void Measure_ArrayOfKnownSize_CountsItEveryPass()
-        {
-            var bytes = FrameAllocations.Measure(Passes, () => _sink = new byte[1024]);
+    [Test]
+    public void Measure_AllocationOfTheWarmup_NotCounted()
+    {
+        var isWarm = 0;
 
-            Assert.GreaterOrEqual(bytes, Passes * 1024L);
-            Assert.NotNull(_sink);
-        }
+        var bytes = FrameAllocations.Measure(Passes, () => {
+            if (isWarm++ < FrameAllocations.DefaultWarmup)
+                _sink = new byte[1024];
+        });
 
-        [Test]
-        public void Measure_AllocationOfTheWarmup_NotCounted()
-        {
-            var isWarm = 0;
+        Assert.Less(bytes, Passes);
+    }
 
-            var bytes = FrameAllocations.Measure(Passes, () => {
-                if (isWarm++ < FrameAllocations.DefaultWarmup)
-                    _sink = new byte[1024];
-            });
+    [Test]
+    public void AssertNone_ObjectEveryPass_FailsWithTheBytes()
+    {
+        var exception = Assert.Throws<AssertionException>(
+            () => FrameAllocations.AssertNone("the step", Passes, () => _sink = new object()));
 
-            Assert.Less(bytes, Passes);
-        }
+        StringAssert.Contains($"the step: {Passes} passes after {FrameAllocations.DefaultWarmup} of warm-up allocated",
+            exception.Message);
+    }
 
-        [Test]
-        public void AssertNone_ObjectEveryPass_FailsWithTheBytes()
-        {
-            var exception = Assert.Throws<AssertionException>(
-                () => FrameAllocations.AssertNone("the step", Passes, () => _sink = new object()));
+    [Test]
+    public void AssertNone_PassWithoutAllocation_Passes()
+    {
+        var sum = 0;
 
-            StringAssert.Contains($"the step: {Passes} passes after {FrameAllocations.DefaultWarmup} of warm-up allocated",
-                exception.Message);
-        }
+        FrameAllocations.AssertNone("the sum", Passes, () => sum++);
 
-        [Test]
-        public void AssertNone_PassWithoutAllocation_Passes()
-        {
-            var sum = 0;
-
-            FrameAllocations.AssertNone("the sum", Passes, () => sum++);
-
-            Assert.AreEqual(FrameAllocations.DefaultWarmup + Passes, sum);
-        }
+        Assert.AreEqual(FrameAllocations.DefaultWarmup + Passes, sum);
     }
 }

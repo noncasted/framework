@@ -195,8 +195,8 @@ public class ClientTelemetryStartupTests : ClientTelemetryStorageTest
         var connection = Open();
         var startup = (await connection.AcceptStartup(Trace(), default)).StartupId;
 
-        var session = (await connection.Start(new SharedClientTelemetry.SessionStart { StartupId = startup })).SessionId;
-        var without = (await Open().Start(new SharedClientTelemetry.SessionStart())).SessionId;
+        var session = (await connection.Start(new SharedClientTelemetry.SessionStart { Device = new SharedClientTelemetry.Device(), StartupId = startup })).SessionId;
+        var without = (await Open().Start(new SharedClientTelemetry.SessionStart { Device = new SharedClientTelemetry.Device() })).SessionId;
 
         (await Session(session)).StartupId.Should().Be(startup);
         (await Session(without)).StartupId.Should().BeNull();
@@ -211,7 +211,7 @@ public class ClientTelemetryStartupTests : ClientTelemetryStorageTest
         var foreign = (await Open().AcceptStartup(Trace(), default)).StartupId;
         var connection = Open();
 
-        var id = (await connection.Start(new SharedClientTelemetry.SessionStart { StartupId = foreign })).SessionId;
+        var id = (await connection.Start(new SharedClientTelemetry.SessionStart { Device = new SharedClientTelemetry.Device(), StartupId = foreign })).SessionId;
 
         (await Session(id)).StartupId.Should().BeNull();
 

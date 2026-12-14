@@ -1,10 +1,9 @@
-namespace Internal.Tests
-{
-    public interface IScopeRuntimeDep
-    {
-    }
+namespace Internal.Tests;
 
-    public sealed class ScopeRuntimeDep : IScopeRuntimeDep
-    {
-    }
+public interface IScopeRuntimeDep
+{
+}
+
+public sealed class ScopeRuntimeDep : IScopeRuntimeDep
+{
 }

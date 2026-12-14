@@ -1,10 +1,9 @@
-﻿namespace Internal
+﻿namespace Internal;
+
+public static class SessionContextExtensions
 {
-    public static class SessionContextExtensions
+    public static int LocalIndex(this INetworkSession context)
     {
-        public static int LocalIndex(this INetworkSession context)
-        {
-            return context.Users.Local.Index;
-        }
+        return context.Users.Local.Index;
     }
 }

@@ -3,138 +3,137 @@ using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.UI;
 
-namespace Global.UI
+namespace Global.UI;
+
+public class DesignButton :
+    MonoBehaviour,
+    IDesignButton,
+    IPointerEnterHandler,
+    IPointerExitHandler,
+    IPointerDownHandler,
+    IPointerUpHandler,
+    ISelectHandler,
+    IDeselectHandler
 {
-    public class DesignButton :
-        MonoBehaviour,
-        IDesignButton,
-        IPointerEnterHandler,
-        IPointerExitHandler,
-        IPointerDownHandler,
-        IPointerUpHandler,
-        ISelectHandler,
-        IDeselectHandler
+    [SerializeField] private DesignElement _element;
+    [SerializeField] private Button _button;
+
+    private readonly ViewableDelegate _clicked = new();
+    private bool _isLocked;
+    private DesignElementState _state;
+
+    // The look is the pointer (inside, pressed) or the selection by the gamepad, which looks as the
+    // hover. A selection made by a pointer press is not counted (a click selects too).
+    private bool _isPointerInside;
+    private bool _isPointerDown;
+    private bool _isSelected;
+
+    public DesignElement Element => _element;
+    public IViewableDelegate Clicked => _clicked;
+
+    private void OnEnable()
     {
-        [SerializeField] private DesignElement _element;
-        [SerializeField] private Button _button;
+        ButtonSounds.Attach(_button);
+        _isPointerInside = false;
+        _isPointerDown = false;
+        _isSelected = false;
+        _state = DesignElementState.Idle;
+        _element.SetState(DesignElementState.Idle);
+        _button.onClick.AddListener(OnClicked);
+    }
 
-        private readonly ViewableDelegate _clicked = new();
-        private bool _isLocked;
-        private DesignElementState _state;
+    private void OnDisable()
+    {
+        _button.onClick.RemoveListener(OnClicked);
+    }
 
-        // The look is the pointer (inside, pressed) or the selection by the gamepad, which looks as the
-        // hover. A selection made by a pointer press is not counted (a click selects too).
-        private bool _isPointerInside;
-        private bool _isPointerDown;
-        private bool _isSelected;
+    public void Lock()
+    {
+        _isLocked = true;
+    }
 
-        public DesignElement Element => _element;
-        public IViewableDelegate Clicked => _clicked;
+    public void Unlock()
+    {
+        _isLocked = false;
+        _element.SetState(_state);
+    }
 
-        private void OnEnable()
-        {
-            ButtonSounds.Attach(_button);
-            _isPointerInside = false;
-            _isPointerDown = false;
-            _isSelected = false;
-            _state = DesignElementState.Idle;
-            _element.SetState(DesignElementState.Idle);
-            _button.onClick.AddListener(OnClicked);
-        }
+    public void OnClicked()
+    {
+        if (_isLocked == true)
+            return;
 
-        private void OnDisable()
-        {
-            _button.onClick.RemoveListener(OnClicked);
-        }
+        _clicked.Invoke();
+    }
 
-        public void Lock()
-        {
-            _isLocked = true;
-        }
+    public void OnPointerEnter(PointerEventData eventData)
+    {
+        _isPointerInside = true;
+        Refresh();
+    }
 
-        public void Unlock()
-        {
-            _isLocked = false;
-            _element.SetState(_state);
-        }
+    // The pointer leaving ends a press too: the look was Idle after an exit before the gamepad selection was added.
+    public void OnPointerExit(PointerEventData eventData)
+    {
+        _isPointerInside = false;
+        _isPointerDown = false;
+        Refresh();
+    }
 
-        public void OnClicked()
-        {
-            if (_isLocked == true)
-                return;
+    public void OnPointerDown(PointerEventData eventData)
+    {
+        _isPointerDown = true;
+        Refresh();
+    }
 
-            _clicked.Invoke();
-        }
+    // The input module sends the rest: a pointer released outside has exited already, a touch exits right after.
+    public void OnPointerUp(PointerEventData eventData)
+    {
+        _isPointerDown = false;
+        Refresh();
+    }
 
-        public void OnPointerEnter(PointerEventData eventData)
-        {
-            _isPointerInside = true;
-            Refresh();
-        }
+    public void OnSelect(BaseEventData eventData)
+    {
+        _isSelected = eventData is not PointerEventData;
+        Refresh();
+    }
 
-        // The pointer leaving ends a press too: the look was Idle after an exit before the gamepad selection was added.
-        public void OnPointerExit(PointerEventData eventData)
-        {
-            _isPointerInside = false;
-            _isPointerDown = false;
-            Refresh();
-        }
+    public void OnDeselect(BaseEventData eventData)
+    {
+        _isSelected = false;
+        Refresh();
+    }
 
-        public void OnPointerDown(PointerEventData eventData)
-        {
-            _isPointerDown = true;
-            Refresh();
-        }
+    private void Refresh()
+    {
+        if (_isPointerDown == true)
+            SetState(DesignElementState.Pressed);
+        else if (_isPointerInside == true || _isSelected == true)
+            SetState(DesignElementState.Hovered);
+        else
+            SetState(DesignElementState.Idle);
+    }
 
-        // The input module sends the rest: a pointer released outside has exited already, a touch exits right after.
-        public void OnPointerUp(PointerEventData eventData)
-        {
-            _isPointerDown = false;
-            Refresh();
-        }
+    private void SetState(DesignElementState state)
+    {
+        _state = state;
 
-        public void OnSelect(BaseEventData eventData)
-        {
-            _isSelected = eventData is not PointerEventData;
-            Refresh();
-        }
+        if (_isLocked == true)
+            return;
 
-        public void OnDeselect(BaseEventData eventData)
-        {
-            _isSelected = false;
-            Refresh();
-        }
+        _element.SetState(state);
+    }
 
-        private void Refresh()
-        {
-            if (_isPointerDown == true)
-                SetState(DesignElementState.Pressed);
-            else if (_isPointerInside == true || _isSelected == true)
-                SetState(DesignElementState.Hovered);
-            else
-                SetState(DesignElementState.Idle);
-        }
+    private void OnValidate()
+    {
+        if (_element == null)
+            _element = GetComponent<DesignElement>();
 
-        private void SetState(DesignElementState state)
-        {
-            _state = state;
+        if (_element == null)
+            _element = gameObject.AddComponent<DesignElement>();
 
-            if (_isLocked == true)
-                return;
-
-            _element.SetState(state);
-        }
-
-        private void OnValidate()
-        {
-            if (_element == null)
-                _element = GetComponent<DesignElement>();
-
-            if (_element == null)
-                _element = gameObject.AddComponent<DesignElement>();
-
-            if (_button == null)
-                _button = GetComponent<Button>();
-        }
+        if (_button == null)
+            _button = GetComponent<Button>();
     }
 }

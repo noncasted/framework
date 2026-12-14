@@ -1,13 +1,12 @@
-namespace Internal.Tests
-{
-    public abstract class ScopeRuntimeInjectBase
-    {
-        public ScopeRuntimeConfig Config { get; private set; }
+namespace Internal.Tests;
 
-        [Inject]
-        public void Setup(ScopeRuntimeConfig config)
-        {
-            Config = config;
-        }
+public abstract class ScopeRuntimeInjectBase
+{
+    public ScopeRuntimeConfig Config { get; private set; }
+
+    [Inject]
+    public void Setup(ScopeRuntimeConfig config)
+    {
+        Config = config;
     }
 }

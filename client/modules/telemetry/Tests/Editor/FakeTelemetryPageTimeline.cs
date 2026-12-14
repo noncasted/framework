@@ -1,18 +1,17 @@
-namespace Global.Telemetry.Tests
+namespace Global.Telemetry.Tests;
+
+// The page before the build in the hands of a test: none until a test gives one.
+public class FakeTelemetryPageTimeline : ITelemetryPageTimeline
 {
-    // The page before the build in the hands of a test: none until a test gives one.
-    public class FakeTelemetryPageTimeline : ITelemetryPageTimeline
+    private TelemetryPageTimeline _page;
+
+    public void Set(TelemetryPageTimeline page)
     {
-        private TelemetryPageTimeline _page;
+        _page = page;
+    }
 
-        public void Set(TelemetryPageTimeline page)
-        {
-            _page = page;
-        }
-
-        public TelemetryPageTimeline Read()
-        {
-            return _page;
-        }
+    public TelemetryPageTimeline Read()
+    {
+        return _page;
     }
 }

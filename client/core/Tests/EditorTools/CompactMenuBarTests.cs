@@ -2,51 +2,50 @@ using NUnit.Framework;
 using UnityEditor;
 using UnityEngine;
 
-namespace Internal.EditorTests
+namespace Internal.EditorTests;
+
+public class CompactMenuBarTests
 {
-    public class CompactMenuBarTests
+    // Batchmode has no main toolbar: a start there would fail on the missing overlay at every domain load: what the
+    // start of a domain load leaves for the next editor tick.
+    [Test]
+    public void Batchmode_StartsNothing()
     {
-        // Batchmode has no main toolbar: a start there would fail on the missing overlay at every domain load: what the
-        // start of a domain load leaves for the next editor tick.
-        [Test]
-        public void Batchmode_StartsNothing()
+        if (Application.isBatchMode == false)
+            Assert.Ignore("An editor with a window has the toolbar");
+
+        var pending = EditorApplication.delayCall;
+        EditorApplication.delayCall = null;
+
+        try
         {
-            if (Application.isBatchMode == false)
-                Assert.Ignore("An editor with a window has the toolbar");
+            CompactMenuBar.Start();
 
-            var pending = EditorApplication.delayCall;
-            EditorApplication.delayCall = null;
-
-            try
-            {
-                CompactMenuBar.Start();
-
-                Assert.IsNull(EditorApplication.delayCall);
-            }
-            finally
-            {
-                EditorApplication.delayCall = pending;
-            }
+            Assert.IsNull(EditorApplication.delayCall);
         }
-
-        // A clone of Multiplayer Play Mode has no main toolbar either: the start in its editor failed on the missing
-        // overlay at every domain load.
-        [Test]
-        public void CloneOfMultiplayerPlayMode_StartsNothing()
+        finally
         {
-            var pending = EditorApplication.delayCall;
-            EditorApplication.delayCall = null;
+            EditorApplication.delayCall = pending;
+        }
+    }
 
-            try
-            {
-                CompactMenuBar.Start(new[] { "Unity", CompactMenuBar.CloneArgument, "-vp-channel-name=vp-channel" }, false);
+    // A clone of Multiplayer Play Mode has no main toolbar either: the start in its editor failed on the missing
+    // overlay at every domain load.
+    [Test]
+    public void CloneOfMultiplayerPlayMode_StartsNothing()
+    {
+        var pending = EditorApplication.delayCall;
+        EditorApplication.delayCall = null;
 
-                Assert.IsNull(EditorApplication.delayCall);
-            }
-            finally
-            {
-                EditorApplication.delayCall = pending;
-            }
+        try
+        {
+            CompactMenuBar.Start(new[] { "Unity", CompactMenuBar.CloneArgument, "-vp-channel-name=vp-channel" }, false);
+
+            Assert.IsNull(EditorApplication.delayCall);
+        }
+        finally
+        {
+            EditorApplication.delayCall = pending;
         }
     }
 }

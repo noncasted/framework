@@ -2,19 +2,16 @@ using System;
 using Cysharp.Threading.Tasks;
 using UnityEngine;
 
-namespace Internal
+namespace Internal;
+
+// Tweens over the time of the updater. Each lives while the given lifetime lives: its termination stops the
+// tween at the current value and cancels the task. A tween nobody awaits is started with NoAwait().
+public static class TweenExtensions
 {
-    // Tweens over the time of the updater. Each lives while the given lifetime lives: its termination stops the
-    // tween at the current value and cancels the task. A tween nobody awaits is started with NoAwait().
-    public static class TweenExtensions
+    extension(IUpdater updater)
     {
         // callback gets the eased share of the way: 0 at the start, exactly 1 on the last call.
-        public static async UniTask Tween(
-            this IUpdater updater,
-            IReadOnlyLifetime lifetime,
-            float time,
-            EaseType ease,
-            Action<float> callback)
+        public async UniTask Tween(IReadOnlyLifetime lifetime, float time, EaseType ease, Action<float> callback)
         {
             if (time <= 0f)
             {
@@ -31,8 +28,7 @@ namespace Internal
             }
         }
 
-        public static async UniTask Tween(
-            this IUpdater updater,
+        public async UniTask Tween(
             IReadOnlyLifetime lifetime,
             float time,
             AnimationCurve curve,
@@ -53,8 +49,7 @@ namespace Internal
             }
         }
 
-        public static UniTask Move(
-            this IUpdater updater,
+        public UniTask Move(
             IReadOnlyLifetime lifetime,
             Transform target,
             Vector3 position,
@@ -68,8 +63,7 @@ namespace Internal
         }
 
         // A tween of one axis does not touch the others, so X and Y can run in parallel.
-        public static UniTask MoveX(
-            this IUpdater updater,
+        public UniTask MoveX(
             IReadOnlyLifetime lifetime,
             Transform target,
             float x,
@@ -88,8 +82,7 @@ namespace Internal
             }
         }
 
-        public static UniTask MoveY(
-            this IUpdater updater,
+        public UniTask MoveY(
             IReadOnlyLifetime lifetime,
             Transform target,
             float y,
@@ -108,8 +101,7 @@ namespace Internal
             }
         }
 
-        public static UniTask LocalMoveX(
-            this IUpdater updater,
+        public UniTask LocalMoveX(
             IReadOnlyLifetime lifetime,
             Transform target,
             float x,
@@ -129,8 +121,7 @@ namespace Internal
         }
 
         // The rotation takes the shortest arc.
-        public static UniTask Rotate(
-            this IUpdater updater,
+        public UniTask Rotate(
             IReadOnlyLifetime lifetime,
             Transform target,
             Quaternion rotation,
@@ -143,8 +134,7 @@ namespace Internal
                 factor => target.rotation = Quaternion.SlerpUnclamped(start, rotation, factor));
         }
 
-        public static UniTask LocalRotate(
-            this IUpdater updater,
+        public UniTask LocalRotate(
             IReadOnlyLifetime lifetime,
             Transform target,
             Quaternion rotation,
@@ -157,8 +147,7 @@ namespace Internal
                 factor => target.localRotation = Quaternion.SlerpUnclamped(start, rotation, factor));
         }
 
-        public static UniTask Scale(
-            this IUpdater updater,
+        public UniTask Scale(
             IReadOnlyLifetime lifetime,
             Transform target,
             Vector3 scale,
@@ -173,8 +162,7 @@ namespace Internal
 
         // A shake around the start position: random offsets within strength per axis fade out towards the end, on
         // the last frame the target returns to its place. vibrato is the number of offsets per second.
-        public static UniTask ShakePosition(
-            this IUpdater updater,
+        public UniTask ShakePosition(
             IReadOnlyLifetime lifetime,
             Transform target,
             float time,

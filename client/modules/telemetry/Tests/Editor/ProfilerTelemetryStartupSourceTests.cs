@@ -4,90 +4,89 @@ using System.Reflection;
 using Internal;
 using NUnit.Framework;
 
-namespace Global.Telemetry.Tests
+namespace Global.Telemetry.Tests;
+
+// Over the real GameProfiler: only the first trace of the run reaches the module.
+public class ProfilerTelemetryStartupSourceTests
 {
-    // Over the real GameProfiler: only the first trace of the run reaches the module.
-    public class ProfilerTelemetryStartupSourceTests
+    private static readonly PropertyInfo _startup = typeof(GameProfiler).GetProperty(nameof(GameProfiler.Startup));
+
+    // What the finishes of a test wrote: the folder of the traces stays as it was.
+    private string[] _traces;
+
+    [SetUp]
+    public void RememberTraces()
     {
-        private static readonly PropertyInfo _startup = typeof(GameProfiler).GetProperty(nameof(GameProfiler.Startup));
+        _traces = ProfilerTraceStorage.List().ToArray();
+    }
 
-        // What the finishes of a test wrote: the folder of the traces stays as it was.
-        private string[] _traces;
+    [TearDown]
+    public void DeleteNewTraces()
+    {
+        foreach (var path in ProfilerTraceStorage.List().Except(_traces))
+            File.Delete(path);
 
-        [SetUp]
-        public void RememberTraces()
-        {
-            _traces = ProfilerTraceStorage.List().ToArray();
-        }
+        if (Directory.Exists(ProfilerTraceStorage.Directory) && Directory.GetFileSystemEntries(ProfilerTraceStorage.Directory).Length == 0)
+            Directory.Delete(ProfilerTraceStorage.Directory);
+    }
 
-        [TearDown]
-        public void DeleteNewTraces()
-        {
-            foreach (var path in ProfilerTraceStorage.List().Except(_traces))
-                File.Delete(path);
+    [Test]
+    public void NoTrace_NothingToRead()
+    {
+        _startup.SetValue(null, null);
 
-            if (Directory.Exists(ProfilerTraceStorage.Directory) && Directory.GetFileSystemEntries(ProfilerTraceStorage.Directory).Length == 0)
-                Directory.Delete(ProfilerTraceStorage.Directory);
-        }
+        var source = new ProfilerTelemetryStartupSource();
 
-        [Test]
-        public void NoTrace_NothingToRead()
-        {
-            _startup.SetValue(null, null);
+        Assert.IsNull(source.ReadFinal());
+        Assert.IsNull(source.ReadSnapshot());
+    }
 
-            var source = new ProfilerTelemetryStartupSource();
+    [Test]
+    public void OnlyTheFirstTrace_ReachesTheModule()
+    {
+        _startup.SetValue(null, null);
 
-            Assert.IsNull(source.ReadFinal());
-            Assert.IsNull(source.ReadSnapshot());
-        }
+        var source = new ProfilerTelemetryStartupSource();
+        var lifetime = new Lifetime();
+        var finals = 0;
 
-        [Test]
-        public void OnlyTheFirstTrace_ReachesTheModule()
-        {
-            _startup.SetValue(null, null);
+        source.ListenFinal(lifetime, () => finals++);
 
-            var source = new ProfilerTelemetryStartupSource();
-            var lifetime = new Lifetime();
-            var finals = 0;
+        GameProfiler.Begin("Startup");
+        GameProfiler.Scope("Open");
 
-            source.ListenFinal(lifetime, () => finals++);
+        Assert.IsNull(source.ReadFinal());
+        Assert.IsTrue(source.ReadSnapshot().Spans[0].Unfinished);
 
-            GameProfiler.Begin("Startup");
-            GameProfiler.Scope("Open");
+        GameProfiler.Finish();
 
-            Assert.IsNull(source.ReadFinal());
-            Assert.IsTrue(source.ReadSnapshot().Spans[0].Unfinished);
+        Assert.AreEqual(1, finals);
+        Assert.AreEqual("Startup", source.ReadFinal().Name);
 
-            GameProfiler.Finish();
+        GameProfiler.Begin("GamePlay");
+        GameProfiler.Finish();
 
-            Assert.AreEqual(1, finals);
-            Assert.AreEqual("Startup", source.ReadFinal().Name);
+        Assert.AreEqual(1, finals);
+        Assert.AreEqual("Startup", source.ReadFinal().Name);
 
-            GameProfiler.Begin("GamePlay");
-            GameProfiler.Finish();
+        lifetime.Terminate();
+    }
 
-            Assert.AreEqual(1, finals);
-            Assert.AreEqual("Startup", source.ReadFinal().Name);
+    [Test]
+    public void EndOfTheLifetime_NoCall()
+    {
+        _startup.SetValue(null, null);
 
-            lifetime.Terminate();
-        }
+        var source = new ProfilerTelemetryStartupSource();
+        var lifetime = new Lifetime();
+        var finals = 0;
 
-        [Test]
-        public void EndOfTheLifetime_NoCall()
-        {
-            _startup.SetValue(null, null);
+        source.ListenFinal(lifetime, () => finals++);
+        lifetime.Terminate();
 
-            var source = new ProfilerTelemetryStartupSource();
-            var lifetime = new Lifetime();
-            var finals = 0;
+        GameProfiler.Begin("Startup");
+        GameProfiler.Finish();
 
-            source.ListenFinal(lifetime, () => finals++);
-            lifetime.Terminate();
-
-            GameProfiler.Begin("Startup");
-            GameProfiler.Finish();
-
-            Assert.AreEqual(0, finals);
-        }
+        Assert.AreEqual(0, finals);
     }
 }

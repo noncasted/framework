@@ -173,7 +173,7 @@ public class ClientTelemetryConnectionTests : ClientTelemetryStorageTest
         var big = TelemetryWire.Batch(Guid.Empty, samples: Enumerable.Range(0, 100).Select(index => ((long)index, Enumerable.Repeat<double?>(1, 100).ToArray(), false)).ToArray());
         TelemetryBatchParser.Parse(big).Rejection.Should().Be(ClientTelemetryRejection.BatchTooLarge);
 
-        var infinity = new SharedClientTelemetry.Batch { Samples = [new SharedClientTelemetry.Sample { Values = [double.PositiveInfinity] }] };
+        var infinity = new SharedClientTelemetry.Batch { SessionId = Guid.Empty, Samples = [new SharedClientTelemetry.Sample { Time = 0, Values = [double.PositiveInfinity] }] };
         TelemetryBatchParser.Parse(infinity).Rejection.Should().Be(ClientTelemetryRejection.Malformed);
 
         TelemetryBatchParser.Parse(TelemetryWire.Batch(Guid.Empty, samples: [(1, [null], true)])).Samples.Single().Should().BeEquivalentTo(new { Values = new double?[] { null }, Hidden = true });

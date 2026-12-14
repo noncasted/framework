@@ -3,16 +3,15 @@ using Global.Publisher;
 using Internal;
 using UnityEngine;
 
-namespace Global.Settings.Tests
+namespace Global.Settings.Tests;
+
+public static class SettingsContainerRoots
 {
-    public static class SettingsContainerRoots
+    [ContainerGraphRoot]
+    public static async UniTask ListenerFirst(IScopeBuilder builder)
     {
-        [ContainerGraphRoot]
-        public static async UniTask ListenerFirst(IScopeBuilder builder)
-        {
-            builder.Register<VolumeListener>().As<IScopeSetup>();
-            await builder.AddSaves(SettingsContainerProbe.Saves);
-            builder.AddSettings(SettingsContainerProbe.Options);
-        }
+        builder.Register<VolumeListener>().As<IScopeSetup>();
+        await builder.AddSaves(SettingsContainerProbe.Saves);
+        builder.AddSettings(SettingsContainerProbe.Options);
     }
 }

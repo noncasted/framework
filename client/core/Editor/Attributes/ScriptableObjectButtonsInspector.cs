@@ -1,11 +1,10 @@
 ﻿using UnityEditor;
 using UnityEngine;
 
-namespace Internal
+namespace Internal;
+
+[CanEditMultipleObjects]
+[CustomEditor(typeof(ScriptableObject), true)]
+public sealed class ScriptableObjectButtonsInspector : ButtonsInspector
 {
-    [CanEditMultipleObjects]
-    [CustomEditor(typeof(ScriptableObject), true)]
-    public sealed class ScriptableObjectButtonsInspector : ButtonsInspector
-    {
-    }
 }

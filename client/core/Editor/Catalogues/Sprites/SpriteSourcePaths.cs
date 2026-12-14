@@ -2,34 +2,33 @@ using System;
 using System.IO;
 using Unity.Scripting.LifecycleManagement;
 
-namespace Internal
+namespace Internal;
+
+[NoAutoStaticsCleanup]
+internal static class SpriteSourcePaths
 {
-    [NoAutoStaticsCleanup]
-    internal static class SpriteSourcePaths
+    private static readonly string[] SourceExtensions =
     {
-        private static readonly string[] SourceExtensions =
-        {
-            ".aseprite",
-            ".ase",
-            ".psd",
-            ".png"
-        };
-        internal static bool IsSourceFile(string path)
-        {
-            var extension = Path.GetExtension(path);
+        ".aseprite",
+        ".ase",
+        ".psd",
+        ".png"
+    };
+    internal static bool IsSourceFile(string path)
+    {
+        var extension = Path.GetExtension(path);
 
-            foreach (var sourceExtension in SourceExtensions)
-            {
-                if (extension.Equals(sourceExtension, StringComparison.OrdinalIgnoreCase))
-                    return true;
-            }
-
-            return false;
+        foreach (var sourceExtension in SourceExtensions)
+        {
+            if (extension.Equals(sourceExtension, StringComparison.OrdinalIgnoreCase))
+                return true;
         }
 
-        internal static bool IsSourcePath(string path)
-        {
-            return IsSourceFile(path) && SpriteArtRoots.Contains(path);
-        }
+        return false;
+    }
+
+    internal static bool IsSourcePath(string path)
+    {
+        return IsSourceFile(path) && SpriteArtRoots.Contains(path);
     }
 }

@@ -1,24 +1,22 @@
 using System;
 using Object = UnityEngine.Object;
 
-namespace Internal
+namespace Internal;
+
+// The container generator recognizes these methods by [ContainerPrimitive]; the kind, not the name, tells it
+// what the call registers.
+public static class BuilderExtensions
 {
-    // The container generator recognizes these methods by [ContainerPrimitive]; the kind, not the name, tells it
-    // what the call registers.
-    public static class BuilderExtensions
+    extension(IBuilder builder)
     {
         [ContainerPrimitive(ContainerPrimitive.Register)]
-        public static ServiceRegistration Register<T>(
-            this IBuilder builder,
-            ServiceLifetime lifetime = ServiceLifetime.Singleton)
+        public ServiceRegistration Register<T>(ServiceLifetime lifetime = ServiceLifetime.Singleton)
         {
             return builder.Registry.Add(typeof(T), lifetime).AsSelf();
         }
 
         [ContainerPrimitive(ContainerPrimitive.RegisterInstance)]
-        public static ServiceRegistration RegisterInstance<T>(
-            this IBuilder builder,
-            T instance)
+        public ServiceRegistration RegisterInstance<T>(T instance)
         {
             if (instance == null)
                 throw new NullReferenceException();
@@ -27,8 +25,7 @@ namespace Internal
         }
 
         [ContainerPrimitive(ContainerPrimitive.RegisterComponent)]
-        public static ServiceRegistration RegisterComponent<T>(
-            this IBuilder builder,
+        public ServiceRegistration RegisterComponent<T>(
             T component,
             ServiceLifetime lifetime = ServiceLifetime.Singleton) where T : Object
         {
@@ -38,39 +35,8 @@ namespace Internal
             return builder.Registry.AddComponent(typeof(T), component, lifetime).AsSelf();
         }
 
-        [ContainerPrimitive(ContainerPrimitive.As)]
-        public static ServiceRegistration As<T>(this ServiceRegistration registration)
-        {
-            return registration.AddServiceType(typeof(T));
-        }
-
-        [ContainerPrimitive(ContainerPrimitive.As)]
-        public static ServiceRegistration As(this ServiceRegistration registration, Type type)
-        {
-            return registration.AddServiceType(type);
-        }
-
-        [ContainerPrimitive(ContainerPrimitive.WithParameter)]
-        public static ServiceRegistration WithParameter<T>(this ServiceRegistration registration, T parameter)
-        {
-            return registration.SetParameter(typeof(T), parameter);
-        }
-
-        [ContainerPrimitive(ContainerPrimitive.AsSelf)]
-        public static ServiceRegistration AsSelf(this ServiceRegistration registration)
-        {
-            return registration.AddServiceType(registration.ImplementationType);
-        }
-
-        // Creation without dependents is handled by the generated scope class; there is nothing to mark at runtime.
-        [ContainerPrimitive(ContainerPrimitive.AsSelfResolvable)]
-        public static ServiceRegistration AsSelfResolvable(this ServiceRegistration registration)
-        {
-            return registration;
-        }
-
         [ContainerPrimitive(ContainerPrimitive.Inject)]
-        public static void Inject<T>(this IBuilder builder, T component)
+        public void Inject<T>(T component)
         {
             if (component == null)
                 throw new NullReferenceException("No component provided");
@@ -80,12 +46,46 @@ namespace Internal
 
         // The scope supports Inject(T) for runtime instances. The Inject branch is written by the generated scope class.
         [ContainerPrimitive(ContainerPrimitive.Injectable)]
-        public static void Injectable<T>(this IBuilder builder) where T : class
+        public void Injectable<T>() where T : class
         {
+        }
+    }
+
+    extension(ServiceRegistration registration)
+    {
+        [ContainerPrimitive(ContainerPrimitive.As)]
+        public ServiceRegistration As<T>()
+        {
+            return registration.AddServiceType(typeof(T));
+        }
+
+        [ContainerPrimitive(ContainerPrimitive.As)]
+        public ServiceRegistration As(Type type)
+        {
+            return registration.AddServiceType(type);
+        }
+
+        [ContainerPrimitive(ContainerPrimitive.WithParameter)]
+        public ServiceRegistration WithParameter<T>(T parameter)
+        {
+            return registration.SetParameter(typeof(T), parameter);
+        }
+
+        [ContainerPrimitive(ContainerPrimitive.AsSelf)]
+        public ServiceRegistration AsSelf()
+        {
+            return registration.AddServiceType(registration.ImplementationType);
+        }
+
+        // Creation without dependents is handled by the generated scope class; there is nothing to mark at runtime.
+        [ContainerPrimitive(ContainerPrimitive.AsSelfResolvable)]
+        public ServiceRegistration AsSelfResolvable()
+        {
+            return registration;
         }
 
         [ContainerPrimitive(ContainerPrimitive.WithScopeLifetime)]
-        public static ServiceRegistration WithScopeLifetime(this ServiceRegistration registration)
+        public ServiceRegistration WithScopeLifetime()
         {
             return registration.SetParameter(typeof(IReadOnlyLifetime), registration.Builder.Lifetime);
         }

@@ -1,15 +1,17 @@
 using Shared;
 
-namespace Game.Session
+namespace Game.Session;
+
+public static class UserExtensions
 {
-    public static class UserExtensions
+    extension(IUser user)
     {
-        public static void Send(this IUser user, INetworkContext context)
+        public void Send(INetworkContext context)
         {
             user.Connection.Send(context);
         }
 
-        public static void Send(this IUser user, INetworkContext context, int requestId)
+        public void Send(INetworkContext context, int requestId)
         {
             user.Connection.Respond(context, requestId);
         }

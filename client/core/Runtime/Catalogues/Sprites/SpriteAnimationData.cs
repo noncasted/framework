@@ -1,26 +1,25 @@
 using System.Collections.Generic;
 using UnityEngine;
 
-namespace Internal
+namespace Internal;
+
+public interface ISpriteAnimationData
 {
-    public interface ISpriteAnimationData
+    IReadOnlyList<Sprite> Sprites { get; }
+    float Time { get; }
+    Color Color { get; }
+}
+
+public class SpriteAnimationData : ISpriteAnimationData
+{
+    public SpriteAnimationData(IReadOnlyList<Sprite> sprites, float time, Color? color = null)
     {
-        IReadOnlyList<Sprite> Sprites { get; }
-        float Time { get; }
-        Color Color { get; }
+        Sprites = sprites;
+        Time = time;
+        Color = color ?? Color.white;
     }
 
-    public class SpriteAnimationData : ISpriteAnimationData
-    {
-        public SpriteAnimationData(IReadOnlyList<Sprite> sprites, float time, Color? color = null)
-        {
-            Sprites = sprites;
-            Time = time;
-            Color = color ?? Color.white;
-        }
-
-        public IReadOnlyList<Sprite> Sprites { get; }
-        public float Time { get; }
-        public Color Color { get; }
-    }
+    public IReadOnlyList<Sprite> Sprites { get; }
+    public float Time { get; }
+    public Color Color { get; }
 }

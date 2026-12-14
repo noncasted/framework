@@ -158,7 +158,14 @@ public class LobbyService : Service
     {
         _logger.LogInformation("[Lobby] Match {SessionID} is over: the late players go back", _info.RunningMatchId);
 
-        _properties.Lobby.Update(state => state.IsRunOver = true);
+        var current = _properties.Lobby.Value;
+        _properties.Lobby.Set(new LobbyState
+        {
+            Code = current.Code,
+            OwnerIndex = current.OwnerIndex,
+            IsRunning = current.IsRunning,
+            IsRunOver = true
+        });
         ClearGame();
     }
 
@@ -179,7 +186,14 @@ public class LobbyService : Service
             return;
 
         _logger.LogInformation("[Lobby] Lobby leader: user {Index}", owner.Index);
-        _properties.Lobby.Update(state => state.OwnerIndex = owner.Index);
+        var current = _properties.Lobby.Value;
+        _properties.Lobby.Set(new LobbyState
+        {
+            Code = current.Code,
+            OwnerIndex = owner.Index,
+            IsRunning = current.IsRunning,
+            IsRunOver = current.IsRunOver
+        });
         _listing.Report();
     }
 }

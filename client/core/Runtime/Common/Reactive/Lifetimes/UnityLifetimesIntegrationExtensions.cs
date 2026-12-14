@@ -1,14 +1,13 @@
 using System;
 using UnityEngine.Events;
 
-namespace Internal
+namespace Internal;
+
+public static class UnityLifetimesIntegrationExtensions
 {
-    public static class UnityLifetimesIntegrationExtensions
+    extension<T>(UnityEvent<T> source)
     {
-        public static ILifetimedValue<T> ToLifetimedValue<T>(
-            this UnityEvent<T> source,
-            T baseValue,
-            IReadOnlyLifetime lifetime)
+        public ILifetimedValue<T> ToLifetimedValue(T baseValue, IReadOnlyLifetime lifetime)
         {
             var lifetimedValue = new LifetimedValue<T>(baseValue);
 
@@ -23,9 +22,7 @@ namespace Internal
             }
         }
 
-        public static IViewableDelegate<T> ToViewableDelegate<T>(
-            this UnityEvent<T> source,
-            IReadOnlyLifetime lifetime)
+        public IViewableDelegate<T> ToViewableDelegate(IReadOnlyLifetime lifetime)
         {
             var viewableDelegate = new ViewableDelegate<T>();
 
@@ -40,22 +37,19 @@ namespace Internal
             }
         }
 
-        public static void Advise<T>(
-            this UnityEvent<T> source,
-            IReadOnlyLifetime lifetime,
-            Action<T> action)
+        public void Advise(IReadOnlyLifetime lifetime, Action<T> action)
         {
             source.ToViewableDelegate(lifetime).Advise(lifetime, action);
         }
 
-        public static void Listen<T>(this UnityEvent<T> source, IReadOnlyLifetime lifetime, UnityAction<T> listener)
+        public void Listen(IReadOnlyLifetime lifetime, UnityAction<T> listener)
         {
             source.AddListener(listener);
 
             lifetime.Listen(() => source.RemoveListener(listener));
         }
 
-        public static void Listen<T>(this UnityEvent<T> source, IReadOnlyLifetime lifetime, UnityAction listener)
+        public void Listen(IReadOnlyLifetime lifetime, UnityAction listener)
         {
             source.AddListener(Listener);
 

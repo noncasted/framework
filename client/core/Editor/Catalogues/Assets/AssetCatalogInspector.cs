@@ -3,121 +3,120 @@ using System.Collections.Generic;
 using System.IO;
 using UnityEditor;
 
-namespace Internal
+namespace Internal;
+
+[InitializeOnLoad]
+public static class AssetCatalogInspector
 {
-    [InitializeOnLoad]
-    public static class AssetCatalogInspector
+    static AssetCatalogInspector()
     {
-        static AssetCatalogInspector()
-        {
-            Editor.finishedDefaultHeaderGUI += Draw;
-        }
+        Editor.finishedDefaultHeaderGUI += Draw;
+    }
 
-        private static void Draw(Editor editor)
+    private static void Draw(Editor editor)
+    {
+        if (CatalogInspectorGUI.TryCollectImporters(editor, IsCatalogTarget, out var importers) == false)
+            return;
+
+        using (CatalogInspectorGUI.BeginSection())
         {
-            if (CatalogInspectorGUI.TryCollectImporters(editor, IsCatalogTarget, out var importers) == false)
+            var states = ResolveStates(importers);
+            DrawIncluded(importers, states);
+
+            if (states.Included == false || states.IncludedMixed)
                 return;
 
-            using (CatalogInspectorGUI.BeginSection())
-            {
-                var states = ResolveStates(importers);
-                DrawIncluded(importers, states);
+            CatalogGroupField.Draw(
+                AssetGroupsRegistry.Instance,
+                states.Group,
+                states.GroupMixed,
+                group => Apply(importers, metadata => metadata.SetGroup(group)));
 
-                if (states.Included == false || states.IncludedMixed)
-                    return;
+            if (states.GroupMixed == false && string.IsNullOrEmpty(states.Group) == false)
+                DrawPreloaded(states.Group);
+        }
+    }
 
-                CatalogGroupField.Draw(
-                    AssetGroupsRegistry.Instance,
-                    states.Group,
-                    states.GroupMixed,
-                    group => Apply(importers, metadata => metadata.SetGroup(group)));
+    // The catalog only collects EnvAsset, so regular ScriptableObject assets do not show the block.
+    private static bool IsCatalogTarget(AssetImporter importer)
+    {
+        if (string.IsNullOrEmpty(importer.assetPath))
+            return false;
 
-                if (states.GroupMixed == false && string.IsNullOrEmpty(states.Group) == false)
-                    DrawPreloaded(states.Group);
-            }
+        if (Path.GetExtension(importer.assetPath).Equals(".asset", StringComparison.OrdinalIgnoreCase) == false)
+            return false;
+
+        return AssetDatabase.LoadAssetAtPath<EnvAsset>(importer.assetPath) != null;
+    }
+
+    private static CatalogStates ResolveStates(IReadOnlyList<AssetImporter> importers)
+    {
+        var first = AssetCatalogMetadata.ReadOrDefault(importers[0]);
+        var includedMixed = false;
+        var groupMixed = false;
+
+        for (var i = 1; i < importers.Count; i++)
+        {
+            var metadata = AssetCatalogMetadata.ReadOrDefault(importers[i]);
+
+            if (metadata.Included != first.Included)
+                includedMixed = true;
+
+            if (string.Equals(metadata.Group, first.Group, StringComparison.Ordinal) == false)
+                groupMixed = true;
         }
 
-        // The catalog only collects EnvAsset, so regular ScriptableObject assets do not show the block.
-        private static bool IsCatalogTarget(AssetImporter importer)
-        {
-            if (string.IsNullOrEmpty(importer.assetPath))
-                return false;
+        return new CatalogStates(first.Included, first.Group, includedMixed, groupMixed);
+    }
 
-            if (Path.GetExtension(importer.assetPath).Equals(".asset", StringComparison.OrdinalIgnoreCase) == false)
-                return false;
+    private static void DrawIncluded(IReadOnlyList<AssetImporter> importers, CatalogStates states)
+    {
+        if (CatalogInspectorGUI.TryDrawToggle("Asset Catalog", states.Included, states.IncludedMixed,
+            out var included))
+            Apply(importers, metadata => metadata.SetIncluded(included));
+    }
 
-            return AssetDatabase.LoadAssetAtPath<EnvAsset>(importer.assetPath) != null;
-        }
+    // The setting is shared by the whole group: a preloaded group is fetched by AddContent and
+    // read synchronously, for all of its assets at once.
+    private static void DrawPreloaded(string group)
+    {
+        var registry = AssetGroupsRegistry.Instance;
+        var isPreloaded = registry.IsPreloaded(group);
 
-        private static CatalogStates ResolveStates(IReadOnlyList<AssetImporter> importers)
-        {
-            var first = AssetCatalogMetadata.ReadOrDefault(importers[0]);
-            var includedMixed = false;
-            var groupMixed = false;
+        if (CatalogInspectorGUI.TryDraw(false, () => EditorGUILayout.ToggleLeft("Preloaded Group", isPreloaded),
+                out var next) == false)
+            return;
 
-            for (var i = 1; i < importers.Count; i++)
-            {
-                var metadata = AssetCatalogMetadata.ReadOrDefault(importers[i]);
-
-                if (metadata.Included != first.Included)
-                    includedMixed = true;
-
-                if (string.Equals(metadata.Group, first.Group, StringComparison.Ordinal) == false)
-                    groupMixed = true;
-            }
-
-            return new CatalogStates(first.Included, first.Group, includedMixed, groupMixed);
-        }
-
-        private static void DrawIncluded(IReadOnlyList<AssetImporter> importers, CatalogStates states)
-        {
-            if (CatalogInspectorGUI.TryDrawToggle("Asset Catalog", states.Included, states.IncludedMixed,
-                out var included))
-                Apply(importers, metadata => metadata.SetIncluded(included));
-        }
-
-        // The setting is shared by the whole group: a preloaded group is fetched by AddContent and
-        // read synchronously, for all of its assets at once.
-        private static void DrawPreloaded(string group)
-        {
-            var registry = AssetGroupsRegistry.Instance;
-            var isPreloaded = registry.IsPreloaded(group);
-
-            if (CatalogInspectorGUI.TryDraw(false, () => EditorGUILayout.ToggleLeft("Preloaded Group", isPreloaded),
-                    out var next) == false)
-                return;
-
-            if (registry.SetPreloaded(group, next))
-                AssetCatalogGenerator.ScheduleGenerate();
-        }
-
-        private static void Apply(IReadOnlyList<AssetImporter> importers, Action<AssetCatalogMetadata> mutate)
-        {
-            foreach (var importer in importers)
-            {
-                Undo.RecordObject(importer, "Asset Catalog");
-                var metadata = AssetCatalogMetadata.ReadOrDefault(importer);
-                mutate(metadata);
-                AssetCatalogMetadata.Write(importer, metadata);
-            }
-
+        if (registry.SetPreloaded(group, next))
             AssetCatalogGenerator.ScheduleGenerate();
-        }
+    }
 
-        private readonly struct CatalogStates
+    private static void Apply(IReadOnlyList<AssetImporter> importers, Action<AssetCatalogMetadata> mutate)
+    {
+        foreach (var importer in importers)
         {
-            public CatalogStates(bool included, string group, bool includedMixed, bool groupMixed)
-            {
-                Included = included;
-                Group = group;
-                IncludedMixed = includedMixed;
-                GroupMixed = groupMixed;
-            }
-
-            public bool Included { get; }
-            public string Group { get; }
-            public bool IncludedMixed { get; }
-            public bool GroupMixed { get; }
+            Undo.RecordObject(importer, "Asset Catalog");
+            var metadata = AssetCatalogMetadata.ReadOrDefault(importer);
+            mutate(metadata);
+            AssetCatalogMetadata.Write(importer, metadata);
         }
+
+        AssetCatalogGenerator.ScheduleGenerate();
+    }
+
+    private readonly struct CatalogStates
+    {
+        public CatalogStates(bool included, string group, bool includedMixed, bool groupMixed)
+        {
+            Included = included;
+            Group = group;
+            IncludedMixed = includedMixed;
+            GroupMixed = groupMixed;
+        }
+
+        public bool Included { get; }
+        public string Group { get; }
+        public bool IncludedMixed { get; }
+        public bool GroupMixed { get; }
     }
 }

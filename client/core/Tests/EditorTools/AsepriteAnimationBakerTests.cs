@@ -9,147 +9,146 @@ using UnityEditor;
 using UnityEngine;
 using UnityEngine.TestTools;
 
-namespace Internal.EditorTests
+namespace Internal.EditorTests;
+
+// The baked texture of a Multiple Animations file: an equal frame is one sprite, a speed comes from the source tag.
+public class AsepriteAnimationBakerTests
 {
-    // The baked texture of a Multiple Animations file: an equal frame is one sprite, a speed comes from the source tag.
-    public class AsepriteAnimationBakerTests
+    private static readonly Color32 Red = new(255, 0, 0, 255);
+
+    private const string Content = "Assets/AsepriteBakerTestsContent";
+
+    private static string SettingsFile =>
+        Path.Combine(Path.GetDirectoryName(Application.dataPath), FrameworkSettings.SettingsPath);
+
+    private string _path;
+    private string _settings;
+
+    [SetUp]
+    public void SetUp()
     {
-        private static readonly Color32 Red = new(255, 0, 0, 255);
+        _path = Path.Combine(Path.GetTempPath(), "BakerTests_" + Guid.NewGuid().ToString("N") + ".aseprite");
+        _settings = File.ReadAllText(SettingsFile);
 
-        private const string Content = "Assets/AsepriteBakerTestsContent";
+        // The content of the test project stays untouched.
+        var json = JObject.Parse(_settings);
+        json["ContentFolder"] = Content;
+        File.WriteAllText(SettingsFile, json.ToString());
 
-        private static string SettingsFile =>
-            Path.Combine(Path.GetDirectoryName(Application.dataPath), FrameworkSettings.SettingsPath);
+        new AsepriteFileFixture(2, 1, 2)
+            .Layer("A")
+            .Layer("B")
+            .Cell(0, 0, 0, 0, 1, 1, new[] { Red })
+            .Cell(1, 1, 1, 0, 1, 1, new[] { Red })
+            .Tag("Idle", 0, 1)
+            .Tag("One", 1, 1)
+            .Write(_path);
+    }
 
-        private string _path;
-        private string _settings;
+    [TearDown]
+    public void TearDown()
+    {
+        File.Delete(_path);
+        File.WriteAllText(SettingsFile, _settings);
 
-        [SetUp]
-        public void SetUp()
-        {
-            _path = Path.Combine(Path.GetTempPath(), "BakerTests_" + Guid.NewGuid().ToString("N") + ".aseprite");
-            _settings = File.ReadAllText(SettingsFile);
+        // The folders stay for the next test: the first bake of a run creates them.
+        EditorTestAssets.DeleteFiles(Content);
+    }
 
-            // The content of the test project stays untouched.
-            var json = JObject.Parse(_settings);
-            json["ContentFolder"] = Content;
-            File.WriteAllText(SettingsFile, json.ToString());
+    [OneTimeTearDown]
+    public void OneTimeTearDown()
+    {
+        EditorTestAssets.DeleteFolder(Content);
+    }
 
-            new AsepriteFileFixture(2, 1, 2)
-                .Layer("A")
-                .Layer("B")
-                .Cell(0, 0, 0, 0, 1, 1, new[] { Red })
-                .Cell(1, 1, 1, 0, 1, 1, new[] { Red })
-                .Tag("Idle", 0, 1)
-                .Tag("One", 1, 1)
-                .Write(_path);
-        }
+    [Test]
+    public void Bake_AnimationsOfTheFile_TagsThenCustom()
+    {
+        var metadata = new SpriteCatalogMetadata();
+        metadata.SetFramesPerSecond("One", 5f);
+        metadata.AddCustomAnimation(new SpriteCatalogCustomAnimation("OnlyB", "Idle", new List<string> { "B" }));
 
-        [TearDown]
-        public void TearDown()
-        {
-            File.Delete(_path);
-            File.WriteAllText(SettingsFile, _settings);
+        var written = new HashSet<string>();
+        var animations = AsepriteAnimationBaker.Bake(_path, "Game", "Hero", metadata, written);
 
-            // The folders stay for the next test: the first bake of a run creates them.
-            EditorTestAssets.DeleteFiles(Content);
-        }
+        Assert.That(animations.Select(animation => animation.Name), Is.EqualTo(new[] { "Idle", "One", "OnlyB" }));
+        Assert.That(animations[0].Sprites.Length, Is.EqualTo(2));
+        Assert.That(animations[0].Time, Is.EqualTo(2f / 12f).Within(0.0001f));
+        Assert.That(animations[1].Time, Is.EqualTo(1f / 5f).Within(0.0001f));
+        Assert.That(animations[2].Time, Is.EqualTo(2f / 12f).Within(0.0001f));
+        Assert.That(written, Is.EqualTo(new[] { AsepriteAnimationBaker.BakedFolder + "/Game_Hero.asset" }));
+    }
 
-        [OneTimeTearDown]
-        public void OneTimeTearDown()
-        {
-            EditorTestAssets.DeleteFolder(Content);
-        }
+    [Test]
+    public void Bake_EqualFrameAndLayers_AreOneSprite()
+    {
+        var animations = AsepriteAnimationBaker.Bake(
+            _path, "Game", "Hero", new SpriteCatalogMetadata(), new HashSet<string>());
 
-        [Test]
-        public void Bake_AnimationsOfTheFile_TagsThenCustom()
-        {
-            var metadata = new SpriteCatalogMetadata();
-            metadata.SetFramesPerSecond("One", 5f);
-            metadata.AddCustomAnimation(new SpriteCatalogCustomAnimation("OnlyB", "Idle", new List<string> { "B" }));
+        Assert.That(animations[1].Sprites[0], Is.SameAs(animations[0].Sprites[1]));
+    }
 
-            var written = new HashSet<string>();
-            var animations = AsepriteAnimationBaker.Bake(_path, "Game", "Hero", metadata, written);
+    // One empty pixel of padding in the texture and one of border in the sprite, the first frame in the top-left.
+    [Test]
+    public void Bake_SpritesHaveTheBorderAndThePivotOfTheCanvas()
+    {
+        var sprite = AsepriteAnimationBaker.Bake(
+            _path, "Game", "Hero", new SpriteCatalogMetadata(), new HashSet<string>())[0].Sprites[0];
 
-            Assert.That(animations.Select(animation => animation.Name), Is.EqualTo(new[] { "Idle", "One", "OnlyB" }));
-            Assert.That(animations[0].Sprites.Length, Is.EqualTo(2));
-            Assert.That(animations[0].Time, Is.EqualTo(2f / 12f).Within(0.0001f));
-            Assert.That(animations[1].Time, Is.EqualTo(1f / 5f).Within(0.0001f));
-            Assert.That(animations[2].Time, Is.EqualTo(2f / 12f).Within(0.0001f));
-            Assert.That(written, Is.EqualTo(new[] { AsepriteAnimationBaker.BakedFolder + "/Game_Hero.asset" }));
-        }
+        Assert.That(sprite.rect.width, Is.EqualTo(4f));
+        Assert.That(sprite.rect.height, Is.EqualTo(3f));
+        Assert.That(sprite.pivot, Is.EqualTo(new Vector2(2f, 1f)));
+        Assert.That(sprite.texture.GetPixel((int)sprite.rect.x + 1, (int)sprite.rect.y + 1), Is.EqualTo((Color)Red));
+        Assert.That(sprite.texture.GetPixel((int)sprite.rect.x, (int)sprite.rect.y).a, Is.EqualTo(0f));
+    }
 
-        [Test]
-        public void Bake_EqualFrameAndLayers_AreOneSprite()
-        {
-            var animations = AsepriteAnimationBaker.Bake(
-                _path, "Game", "Hero", new SpriteCatalogMetadata(), new HashSet<string>());
+    [Test]
+    public void Bake_SameInputTwice_LoadsTheBakedSprites()
+    {
+        var first = AsepriteAnimationBaker.Bake(
+            _path, "Game", "Hero", new SpriteCatalogMetadata(), new HashSet<string>());
+        AssetDatabase.SaveAssets();
 
-            Assert.That(animations[1].Sprites[0], Is.SameAs(animations[0].Sprites[1]));
-        }
+        var second = AsepriteAnimationBaker.Bake(
+            _path, "Game", "Hero", new SpriteCatalogMetadata(), new HashSet<string>());
 
-        // One empty pixel of padding in the texture and one of border in the sprite, the first frame in the top-left.
-        [Test]
-        public void Bake_SpritesHaveTheBorderAndThePivotOfTheCanvas()
-        {
-            var sprite = AsepriteAnimationBaker.Bake(
-                _path, "Game", "Hero", new SpriteCatalogMetadata(), new HashSet<string>())[0].Sprites[0];
+        Assert.That(second[0].Sprites[0], Is.EqualTo(first[0].Sprites[0]));
+    }
 
-            Assert.That(sprite.rect.width, Is.EqualTo(4f));
-            Assert.That(sprite.rect.height, Is.EqualTo(3f));
-            Assert.That(sprite.pivot, Is.EqualTo(new Vector2(2f, 1f)));
-            Assert.That(sprite.texture.GetPixel((int)sprite.rect.x + 1, (int)sprite.rect.y + 1), Is.EqualTo((Color)Red));
-            Assert.That(sprite.texture.GetPixel((int)sprite.rect.x, (int)sprite.rect.y).a, Is.EqualTo(0f));
-        }
+    [Test]
+    public void Bake_CustomOfAMissingTag_LogsAndSkips()
+    {
+        var metadata = new SpriteCatalogMetadata();
+        metadata.AddCustomAnimation(new SpriteCatalogCustomAnimation("Lost", "Nope", new List<string> { "A" }));
+        LogAssert.Expect(LogType.Error, new Regex("Custom animation 'Lost' .* refers to missing tag 'Nope'"));
 
-        [Test]
-        public void Bake_SameInputTwice_LoadsTheBakedSprites()
-        {
-            var first = AsepriteAnimationBaker.Bake(
-                _path, "Game", "Hero", new SpriteCatalogMetadata(), new HashSet<string>());
-            AssetDatabase.SaveAssets();
+        var animations = AsepriteAnimationBaker.Bake(_path, "Game", "Hero", metadata, new HashSet<string>());
 
-            var second = AsepriteAnimationBaker.Bake(
-                _path, "Game", "Hero", new SpriteCatalogMetadata(), new HashSet<string>());
+        Assert.That(animations.Count, Is.EqualTo(2));
+    }
 
-            Assert.That(second[0].Sprites[0], Is.EqualTo(first[0].Sprites[0]));
-        }
+    // An empty result would be taken for a file without animations and delete its textures.
+    [Test]
+    public void Bake_NoAnimations_Throws()
+    {
+        new AsepriteFileFixture(1, 1, 1).Layer("A").Write(_path);
 
-        [Test]
-        public void Bake_CustomOfAMissingTag_LogsAndSkips()
-        {
-            var metadata = new SpriteCatalogMetadata();
-            metadata.AddCustomAnimation(new SpriteCatalogCustomAnimation("Lost", "Nope", new List<string> { "A" }));
-            LogAssert.Expect(LogType.Error, new Regex("Custom animation 'Lost' .* refers to missing tag 'Nope'"));
+        Assert.Throws<InvalidOperationException>(() => AsepriteAnimationBaker.Bake(
+            _path, "Game", "Hero", new SpriteCatalogMetadata(), new HashSet<string>()));
+    }
 
-            var animations = AsepriteAnimationBaker.Bake(_path, "Game", "Hero", metadata, new HashSet<string>());
+    [Test]
+    public void DeleteStale_RemovesOnlyTheNotWritten()
+    {
+        var written = new HashSet<string>();
+        AsepriteAnimationBaker.Bake(_path, "Game", "Hero", new SpriteCatalogMetadata(), written);
+        AsepriteAnimationBaker.Bake(_path, "Game", "Stale", new SpriteCatalogMetadata(), new HashSet<string>());
+        AssetDatabase.SaveAssets();
 
-            Assert.That(animations.Count, Is.EqualTo(2));
-        }
+        AsepriteAnimationBaker.DeleteStale(written);
 
-        // An empty result would be taken for a file without animations and delete its textures.
-        [Test]
-        public void Bake_NoAnimations_Throws()
-        {
-            new AsepriteFileFixture(1, 1, 1).Layer("A").Write(_path);
-
-            Assert.Throws<InvalidOperationException>(() => AsepriteAnimationBaker.Bake(
-                _path, "Game", "Hero", new SpriteCatalogMetadata(), new HashSet<string>()));
-        }
-
-        [Test]
-        public void DeleteStale_RemovesOnlyTheNotWritten()
-        {
-            var written = new HashSet<string>();
-            AsepriteAnimationBaker.Bake(_path, "Game", "Hero", new SpriteCatalogMetadata(), written);
-            AsepriteAnimationBaker.Bake(_path, "Game", "Stale", new SpriteCatalogMetadata(), new HashSet<string>());
-            AssetDatabase.SaveAssets();
-
-            AsepriteAnimationBaker.DeleteStale(written);
-
-            var left = AssetDatabase.FindAssets("t:Texture2D", new[] { AsepriteAnimationBaker.BakedFolder })
-                .Select(AssetDatabase.GUIDToAssetPath);
-            Assert.That(left, Is.EqualTo(written));
-        }
+        var left = AssetDatabase.FindAssets("t:Texture2D", new[] { AsepriteAnimationBaker.BakedFolder })
+            .Select(AssetDatabase.GUIDToAssetPath);
+        Assert.That(left, Is.EqualTo(written));
     }
 }

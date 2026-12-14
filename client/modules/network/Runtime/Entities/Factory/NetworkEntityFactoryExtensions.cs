@@ -1,21 +1,23 @@
-﻿using System;
+using System;
 using Cysharp.Threading.Tasks;
 using Shared;
 
-namespace Internal
-{
-    public static class NetworkEntityFactoryExtensions
-    {
-        public static UniTask Send<T>(
-            this INetworkEntityFactory factory,
-            IReadOnlyLifetime lifetime,
-            INetworkEntity entity)
-            where T : IEntityPayload, new()
-        {
-            return factory.Send(lifetime, entity, new T());
-        }
+namespace Internal;
 
-        public static IEntityBuilder AddLocalEntity(this IEntityBuilder builder, INetworkEntityFactory factory)
+public static class NetworkEntityFactoryExtensions
+{
+    public static UniTask Send<T>(
+        this INetworkEntityFactory factory,
+        IReadOnlyLifetime lifetime,
+        INetworkEntity entity)
+        where T : IEntityPayload, new()
+    {
+        return factory.Send(lifetime, entity, new T());
+    }
+
+    extension(IEntityBuilder builder)
+    {
+        public IEntityBuilder AddLocalEntity(INetworkEntityFactory factory)
         {
             builder.Register<NetworkEntity>()
                    .WithParameter(factory.LocalUser)
@@ -27,7 +29,7 @@ namespace Internal
 
         // the same local entity over an id given before: a new one (Ids.GetEntityId) or the id of an entity of
         // the returned seat (ListenRestored, then RestoreProperties instead of Send).
-        public static IEntityBuilder AddLocalEntity(this IEntityBuilder builder, INetworkEntityFactory factory, int entityId)
+        public IEntityBuilder AddLocalEntity(INetworkEntityFactory factory, int entityId)
         {
             builder.Register<NetworkEntity>()
                    .WithParameter(factory.LocalUser)
@@ -39,7 +41,7 @@ namespace Internal
 
         // A session entity created by this client: owned by the session like its received copies on the other clients
         // (the backend keeps it until the session ends), so the creator leaving doesn't change it.
-        public static IEntityBuilder AddSessionEntity(this IEntityBuilder builder, INetworkEntityFactory factory)
+        public IEntityBuilder AddSessionEntity(INetworkEntityFactory factory)
         {
             builder.Register<NetworkEntity>()
                    .WithParameter(factory.SessionUser)
@@ -49,7 +51,7 @@ namespace Internal
             return builder;
         }
 
-        public static IEntityBuilder AddRemoteEntity(this IEntityBuilder builder, RemoteEntityData data)
+        public IEntityBuilder AddRemoteEntity(RemoteEntityData data)
         {
             builder.Register<NetworkEntity>()
                    .WithParameter(data.Owner)
@@ -58,10 +60,13 @@ namespace Internal
 
             return builder;
         }
+    }
 
+    extension(IEntityScopeResult result)
+    {
         // the values of the session replace whatever the local components have set on their setup, and are
         // not sent back (the session has them already): the properties are not dirty after it.
-        public static IEntityScopeResult RestoreProperties(this IEntityScopeResult result, RemoteEntityData data)
+        public IEntityScopeResult RestoreProperties(RemoteEntityData data)
         {
             if (data.Owner.IsLocal == false)
                 throw new InvalidOperationException($"[Network] Entity {data.Id} of user {data.Owner.Index} is restored as a local one");
@@ -77,7 +82,7 @@ namespace Internal
             return result;
         }
 
-        public static IEntityScopeResult FillProperties(this IEntityScopeResult result, RemoteEntityData data)
+        public IEntityScopeResult FillProperties(RemoteEntityData data)
         {
             var properties = result.Get<INetworkEntity>().Properties;
 

@@ -1,27 +1,29 @@
 using Cysharp.Threading.Tasks;
 using Shared;
 
-namespace Internal
+namespace Internal;
+
+public static class NetworkConnectionExtensions
 {
-    public static class NetworkConnectionExtensions
+    public static IScopeBuilder AddNetworkConnection(this IScopeBuilder builder)
     {
-        public static IScopeBuilder AddNetworkConnection(this IScopeBuilder builder)
-        {
-            builder.Register<NetworkConnection>()
-                   .As<INetworkConnection>()
-                   .AsSelf();
+        builder.Register<NetworkConnection>()
+               .As<INetworkConnection>()
+               .AsSelf();
 
-            builder.Register<WebSocketFactory>()
-                   .As<IWebSocketFactory>();
+        builder.Register<WebSocketFactory>()
+               .As<IWebSocketFactory>();
 
-            builder.Register<NetworkCommandsCollection>()
-                   .AsSelfResolvable()
-                   .As<INetworkCommandsCollection>();
+        builder.Register<NetworkCommandsCollection>()
+               .AsSelfResolvable()
+               .As<INetworkCommandsCollection>();
 
-            return builder;
-        }
+        return builder;
+    }
 
-        public static void OneWay(this INetworkConnection connection, INetworkContext value)
+    extension(INetworkConnection connection)
+    {
+        public void OneWay(INetworkContext value)
         {
             connection.Writer.WriteOneWay(value);
         }
@@ -29,17 +31,17 @@ namespace Internal
         // A request of the session layer; failures as in IConnectionWriter.WriteRequest. A closed connection is a
         // cancelled operation: whatever was being done over the session (entering it, creating an entity) stops
         // there, and the loss itself is handled by the listener of Closed.
-        public static UniTask<T> Request<T>(this INetworkConnection connection, INetworkContext commandContext)
+        public UniTask<T> Request<T>(INetworkContext commandContext)
         {
             return connection.Writer.WriteRequest<T>(commandContext);
         }
 
-        public static UniTask<EmptyResponse> Request(this INetworkConnection connection, INetworkContext commandContext)
+        public UniTask<EmptyResponse> Request(INetworkContext commandContext)
         {
             return connection.Request<EmptyResponse>(commandContext);
         }
 
-        public static UniTask ForceSendAll(this INetworkConnection connection)
+        public UniTask ForceSendAll()
         {
             return connection.Writer.ForceSendAll();
         }

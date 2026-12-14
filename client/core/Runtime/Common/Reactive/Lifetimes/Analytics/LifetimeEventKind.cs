@@ -1,10 +1,9 @@
 #if UNITY_EDITOR
-namespace Internal
+namespace Internal;
+
+public enum LifetimeEventKind
 {
-    public enum LifetimeEventKind
-    {
-        Created,
-        Terminated
-    }
+    Created,
+    Terminated
 }
 #endif

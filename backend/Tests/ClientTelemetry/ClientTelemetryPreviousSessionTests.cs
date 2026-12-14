@@ -56,8 +56,8 @@ public class ClientTelemetryPreviousSessionTests : ClientTelemetryStorageTest
     public async Task ThePreviousSession_IsKeptWithTheNewOne_AndFindsIt()
     {
         var connection = Open();
-        var lost = (await connection.Start(new SharedClientTelemetry.SessionStart())).SessionId;
-        var next = (await Open().Start(new SharedClientTelemetry.SessionStart { Previous = Previous(lost) })).SessionId;
+        var lost = (await connection.Start(new SharedClientTelemetry.SessionStart { Device = new SharedClientTelemetry.Device() })).SessionId;
+        var next = (await Open().Start(new SharedClientTelemetry.SessionStart { Device = new SharedClientTelemetry.Device(), Previous = Previous(lost) })).SessionId;
 
         var previous = (await Session(next)).Previous!;
 

@@ -1,8 +1,7 @@
-namespace Internal
+namespace Internal;
+
+public enum SpriteKind
 {
-    public enum SpriteKind
-    {
-        Sheet,
-        Animation
-    }
+    Sheet,
+    Animation
 }

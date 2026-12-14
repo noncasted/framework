@@ -24,7 +24,7 @@ public class ConnectionWriterTests
         var writer = new ConnectionWriter(socket, NullLogger.Instance);
         var run = writer.Run(lifetime, lifetime);
 
-        writer.WriteOneWay(new SharedSessionLatency.Pong());
+        writer.WriteOneWay(new SharedSessionLatency.Pong { Id = 0 });
         await socket.ReadSent(Wait);
 
         lifetime.Terminate();
@@ -32,8 +32,8 @@ public class ConnectionWriterTests
 
         // Before the fix the loop left the queue open: producers on a full queue waited forever. A write to a closed
         // connection is dropped without an error (the loss is handled by the owner).
-        writer.Invoking(w => w.WriteOneWay(new SharedSessionLatency.Pong())).Should().NotThrow();
-        writer.Invoking(w => w.WriteResponse(new SharedSessionLatency.Pong(), 1)).Should().NotThrow();
+        writer.Invoking(w => w.WriteOneWay(new SharedSessionLatency.Pong { Id = 0 })).Should().NotThrow();
+        writer.Invoking(w => w.WriteResponse(new SharedSessionLatency.Pong { Id = 0 }, 1)).Should().NotThrow();
     }
 
     [Fact]
@@ -66,7 +66,7 @@ public class ConnectionWriterTests
         socket.State.Should().Be(WebSocketState.Aborted);
         await run.WaitAsync(Wait, TestContext.Current.CancellationToken);
 
-        writer.Invoking(w => w.WriteOneWay(new SharedSessionLatency.Pong())).Should().NotThrow();
+        writer.Invoking(w => w.WriteOneWay(new SharedSessionLatency.Pong { Id = 0 })).Should().NotThrow();
 
         lifetime.Terminate();
     }

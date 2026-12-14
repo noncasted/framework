@@ -1,81 +1,80 @@
 using Cysharp.Threading.Tasks;
 using Internal.EditorTests.Content;
 
-namespace Internal.Tests
+namespace Internal.Tests;
+
+// The scopes of ContentScopeTests: a root with the content loader, a child that loads its content and its scene.
+public static class ContentScopeRoots
 {
-    // The scopes of ContentScopeTests: a root with the content loader, a child that loads its content and its scene.
-    public static class ContentScopeRoots
+    public static ContentTestTarget Loaded { get; private set; }
+    public static ContentSlot<ContentTestTarget> Requested { get; private set; }
+
+    public static void Reset()
     {
-        public static ContentTestTarget Loaded { get; private set; }
-        public static ContentSlot<ContentTestTarget> Requested { get; private set; }
+        Loaded = null;
+        Requested = null;
+    }
 
-        public static void Reset()
+    public static class Root
+    {
+        public static UniTask Construct(IScopeBuilder builder, ContentLoader loader)
         {
-            Loaded = null;
-            Requested = null;
+            builder.RegisterInstance(loader).As<IContentLoader>();
+            return UniTask.CompletedTask;
         }
+    }
 
-        public static class Root
+    public static class AddedRoot
+    {
+        public static UniTask Construct(IScopeBuilder builder, ContentOptions options)
         {
-            public static UniTask Construct(IScopeBuilder builder, ContentLoader loader)
-            {
-                builder.RegisterInstance(loader).As<IContentLoader>();
-                return UniTask.CompletedTask;
-            }
+            return builder.AddContent(options);
         }
+    }
 
-        public static class AddedRoot
+    // AddContent, then AddContentBundle: the bundles of the options in their order.
+    public static class TwoBundles
+    {
+        public static async UniTask Construct(IScopeBuilder builder, ContentOptions[] options)
         {
-            public static UniTask Construct(IScopeBuilder builder, ContentOptions options)
-            {
-                return builder.AddContent(options);
-            }
+            await builder.AddContent(options[0]);
+            builder.AddContentBundle(options[1].Name);
         }
+    }
 
-        // AddContent, then AddContentBundle: the bundles of the options in their order.
-        public static class TwoBundles
+    public static class Deferred
+    {
+        public static async UniTask Construct(IScopeBuilder builder, ContentOptions[] options)
         {
-            public static async UniTask Construct(IScopeBuilder builder, ContentOptions[] options)
-            {
-                await builder.AddContent(options[0]);
-                builder.AddContentBundle(options[1].Name);
-            }
+            await builder.AddContent(options[0]);
+            builder.AddContentBundle(options[1].Name, ContentRegistration.OnFirstWait);
         }
+    }
 
-        public static class Deferred
+    public static class ExtraOnly
+    {
+        public static UniTask Construct(IScopeBuilder builder, ContentOptions options)
         {
-            public static async UniTask Construct(IScopeBuilder builder, ContentOptions[] options)
-            {
-                await builder.AddContent(options[0]);
-                builder.AddContentBundle(options[1].Name, ContentRegistration.OnFirstWait);
-            }
+            builder.AddContentBundle(options.Name);
+            return UniTask.CompletedTask;
         }
+    }
 
-        public static class ExtraOnly
+    public static class Empty
+    {
+        public static UniTask Construct(IScopeBuilder builder)
         {
-            public static UniTask Construct(IScopeBuilder builder, ContentOptions options)
-            {
-                builder.AddContentBundle(options.Name);
-                return UniTask.CompletedTask;
-            }
+            return UniTask.CompletedTask;
         }
+    }
 
-        public static class Empty
+    public static class Child
+    {
+        public static async UniTask Construct(IScopeBuilder builder, ContentTestReferences references)
         {
-            public static UniTask Construct(IScopeBuilder builder)
-            {
-                return UniTask.CompletedTask;
-            }
-        }
-
-        public static class Child
-        {
-            public static async UniTask Construct(IScopeBuilder builder, ContentTestReferences references)
-            {
-                Loaded = await builder.LoadContent(references.Target);
-                builder.RequestContent(references.Target, out var requested);
-                Requested = requested;
-            }
+            Loaded = await builder.LoadContent(references.Target);
+            builder.RequestContent(references.Target, out var requested);
+            Requested = requested;
         }
     }
 }

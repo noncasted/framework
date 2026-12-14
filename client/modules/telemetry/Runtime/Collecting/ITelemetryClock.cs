@@ -1,9 +1,8 @@
-namespace Global.Telemetry
-{
-    public interface ITelemetryClock
-    {
-        long ElapsedMilliseconds { get; }
+namespace Global.Telemetry;
 
-        void Restart();
-    }
+public interface ITelemetryClock
+{
+    long ElapsedMilliseconds { get; }
+
+    void Restart();
 }

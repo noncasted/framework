@@ -1,12 +1,14 @@
-﻿using System;
+using System;
 using UnityEngine;
 
-namespace Internal
+namespace Internal;
+
+public static class SideExtensions
 {
-    public static class SideExtensions
+    extension(Vector2 vector)
     {
         // The dominant axis gives the direction; an exact diagonal is horizontal.
-        public static Direction4 ToDirection4(this Vector2 vector)
+        public Direction4 ToDirection4()
         {
             ThrowIfZero(vector);
 
@@ -17,7 +19,7 @@ namespace Internal
         }
 
         // The nearest of the eight directions: sectors of 45 degrees around each one.
-        public static Direction8 ToDirection8(this Vector2 vector)
+        public Direction8 ToDirection8()
         {
             ThrowIfZero(vector);
 
@@ -27,11 +29,11 @@ namespace Internal
 
             return (Direction8)sector;
         }
+    }
 
-        private static void ThrowIfZero(Vector2 vector)
-        {
-            if (vector == Vector2.zero)
-                throw new ArgumentException("A zero vector has no direction", nameof(vector));
-        }
+    private static void ThrowIfZero(Vector2 vector)
+    {
+        if (vector == Vector2.zero)
+            throw new ArgumentException("A zero vector has no direction", nameof(vector));
     }
 }

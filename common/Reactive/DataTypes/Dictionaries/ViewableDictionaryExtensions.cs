@@ -1,13 +1,12 @@
-﻿using System;
+using System;
 
-namespace Internal
+namespace Internal;
+
+public static class ViewableDictionaryExtensions
 {
-    public static class ViewableDictionaryExtensions
+    extension<TKey, TValue>(IViewableDictionary<TKey, TValue> dictionary)
     {
-        public static void Advise<TKey, TValue>(
-            this IViewableDictionary<TKey, TValue> dictionary,
-            IReadOnlyLifetime lifetime,
-            Action<TKey, TValue> listener)
+        public void Advise(IReadOnlyLifetime lifetime, Action<TKey, TValue> listener)
         {
             dictionary.Advise(lifetime, (_, key, value) => listener.Invoke(key, value));
 
@@ -15,10 +14,7 @@ namespace Internal
                 listener.Invoke(key, value);
         }
 
-        public static void View<TKey, TValue>(
-            this IViewableDictionary<TKey, TValue> dictionary,
-            IReadOnlyLifetime lifetime,
-            Action<IReadOnlyLifetime, TKey, TValue> listener)
+        public void View(IReadOnlyLifetime lifetime, Action<IReadOnlyLifetime, TKey, TValue> listener)
         {
             // The entry lifetime given to the listener is bounded by the subscriber lifetime too.
             dictionary.Advise(
@@ -29,10 +25,7 @@ namespace Internal
                 listener.Invoke(dictionary.GetLifetime(key).Intersect(lifetime), key, value);
         }
 
-        public static void View<TKey, TValue>(
-            this IViewableDictionary<TKey, TValue> dictionary,
-            IReadOnlyLifetime lifetime,
-            Action<IReadOnlyLifetime, TValue> listener)
+        public void View(IReadOnlyLifetime lifetime, Action<IReadOnlyLifetime, TValue> listener)
         {
             dictionary.Advise(
                 lifetime,
@@ -42,26 +35,22 @@ namespace Internal
                 listener.Invoke(dictionary.GetLifetime(key).Intersect(lifetime), value);
         }
 
-        public static void View<TKey, TValue>(
-            this IViewableDictionary<TKey, TValue> dictionary,
-            IReadOnlyLifetime lifetime,
-            Action<TValue> listener)
+        public void View(IReadOnlyLifetime lifetime, Action<TValue> listener)
         {
             dictionary.Advise(lifetime, (_, _, value) => listener.Invoke(value));
 
             foreach (var (_, value) in dictionary)
                 listener.Invoke(value);
         }
+    }
 
-
-        public static void AddLifetimed<TKey, TSource, TView>(
-            this ViewableDictionary<TKey, TSource, TView> dictionary,
-            IReadOnlyLifetime lifetime,
-            TKey key,
-            TSource value) where TSource : TView
-        {
-            dictionary.Add(key, value);
-            lifetime.Listen(() => dictionary.Remove(key));
-        }
+    public static void AddLifetimed<TKey, TSource, TView>(
+        this ViewableDictionary<TKey, TSource, TView> dictionary,
+        IReadOnlyLifetime lifetime,
+        TKey key,
+        TSource value) where TSource : TView
+    {
+        dictionary.Add(key, value);
+        lifetime.Listen(() => dictionary.Remove(key));
     }
 }

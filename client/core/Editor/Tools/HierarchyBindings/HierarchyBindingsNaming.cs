@@ -1,127 +1,126 @@
 using System.Text;
 
-namespace Internal
+namespace Internal;
+
+// Property names come from object names in the hierarchy and component types, so they have
+// to be turned into C# identifiers. Collisions with inherited and generated members are checked by the scanner
+// (IdentifierScope): the generated class itself inherits ObjectBindings and the user class inherits it,
+// so a name collision gives CS0108 in someone else's file and is unpleasant to track down.
+public static class HierarchyBindingsNaming
 {
-    // Property names come from object names in the hierarchy and component types, so they have
-    // to be turned into C# identifiers. Collisions with inherited and generated members are checked by the scanner
-    // (IdentifierScope): the generated class itself inherits ObjectBindings and the user class inherits it,
-    // so a name collision gives CS0108 in someone else's file and is unpleasant to track down.
-    public static class HierarchyBindingsNaming
+    private const string DigitPrefix = "N";
+
+    public static string ToIdentifier(string raw)
     {
-        private const string DigitPrefix = "N";
+        if (string.IsNullOrWhiteSpace(raw))
+            return string.Empty;
 
-        public static string ToIdentifier(string raw)
+        var builder = new StringBuilder(raw.Length);
+        var startOfWord = true;
+
+        foreach (var character in raw)
         {
-            if (string.IsNullOrWhiteSpace(raw))
-                return string.Empty;
-
-            var builder = new StringBuilder(raw.Length);
-            var startOfWord = true;
-
-            foreach (var character in raw)
+            if (char.IsLetterOrDigit(character) == false)
             {
-                if (char.IsLetterOrDigit(character) == false)
-                {
-                    startOfWord = true;
-                    continue;
-                }
-
-                // Uppercase the first letter of each word, keep the rest as is: "Text (TMP)" gives
-                // "TextTMP", not "TextTmp".
-                builder.Append(startOfWord ? char.ToUpperInvariant(character) : character);
-                startOfWord = false;
+                startOfWord = true;
+                continue;
             }
 
-            if (builder.Length == 0)
-                return string.Empty;
-
-            if (char.IsDigit(builder[0]))
-                builder.Insert(0, DigitPrefix);
-
-            return builder.ToString();
+            // Uppercase the first letter of each word, keep the rest as is: "Text (TMP)" gives
+            // "TextTMP", not "TextTmp".
+            builder.Append(startOfWord ? char.ToUpperInvariant(character) : character);
+            startOfWord = false;
         }
 
-        // Leading abbreviations are lowercased entirely: UIElementPointerHandler gives
-        // _uiElementPointerHandler, not _uIElementPointerHandler.
-        public static string ToFieldName(string propertyName)
-        {
-            if (string.IsNullOrEmpty(propertyName))
-                return string.Empty;
+        if (builder.Length == 0)
+            return string.Empty;
 
-            var run = 0;
+        if (char.IsDigit(builder[0]))
+            builder.Insert(0, DigitPrefix);
 
-            while (run < propertyName.Length && char.IsUpper(propertyName[run]))
-                run++;
+        return builder.ToString();
+    }
 
-            // The last capital of a run starts the next word if a lowercase letter follows it.
-            if (run > 1 && run < propertyName.Length)
-                run--;
+    // Leading abbreviations are lowercased entirely: UIElementPointerHandler gives
+    // _uiElementPointerHandler, not _uIElementPointerHandler.
+    public static string ToFieldName(string propertyName)
+    {
+        if (string.IsNullOrEmpty(propertyName))
+            return string.Empty;
 
-            if (run == 0)
-                run = 1;
+        var run = 0;
 
-            var builder = new StringBuilder(propertyName.Length + 1);
-            builder.Append('_');
+        while (run < propertyName.Length && char.IsUpper(propertyName[run]))
+            run++;
 
-            for (var index = 0; index < propertyName.Length; index++)
-                builder.Append(index < run ? char.ToLowerInvariant(propertyName[index]) : propertyName[index]);
+        // The last capital of a run starts the next word if a lowercase letter follows it.
+        if (run > 1 && run < propertyName.Length)
+            run--;
 
-            return builder.ToString();
-        }
+        if (run == 0)
+            run = 1;
 
-        // Unity numbers siblings with a suffix: "Entry", "Entry_1", "Entry (2)". A group needs
-        // a common name, so the number is cut off together with the separator and brackets. A name without a number
-        // stays as is, so the first sibling and the rest give the same base.
-        public static string StripIndexSuffix(string raw)
-        {
-            if (string.IsNullOrEmpty(raw))
-                return raw;
+        var builder = new StringBuilder(propertyName.Length + 1);
+        builder.Append('_');
 
-            var end = raw.Length;
+        for (var index = 0; index < propertyName.Length; index++)
+            builder.Append(index < run ? char.ToLowerInvariant(propertyName[index]) : propertyName[index]);
 
-            while (end > 0 && (raw[end - 1] == ')' || char.IsWhiteSpace(raw[end - 1])))
-                end--;
+        return builder.ToString();
+    }
 
-            var digitsEnd = end;
+    // Unity numbers siblings with a suffix: "Entry", "Entry_1", "Entry (2)". A group needs
+    // a common name, so the number is cut off together with the separator and brackets. A name without a number
+    // stays as is, so the first sibling and the rest give the same base.
+    public static string StripIndexSuffix(string raw)
+    {
+        if (string.IsNullOrEmpty(raw))
+            return raw;
 
-            while (end > 0 && char.IsDigit(raw[end - 1]))
-                end--;
+        var end = raw.Length;
 
-            // There were no digits - this is not a number but a plain name.
-            if (end == digitsEnd)
-                return raw;
+        while (end > 0 && (raw[end - 1] == ')' || char.IsWhiteSpace(raw[end - 1])))
+            end--;
 
-            while (end > 0 && (raw[end - 1] == '(' || raw[end - 1] == '_' || raw[end - 1] == '-' ||
-                               char.IsWhiteSpace(raw[end - 1])))
-                end--;
+        var digitsEnd = end;
 
-            // The whole name was a number - nothing to cut.
-            return end == 0 ? raw : raw.Substring(0, end);
-        }
+        while (end > 0 && char.IsDigit(raw[end - 1]))
+            end--;
 
-        // The array name is plural, otherwise Entries and Entry in one class could not be told apart.
-        public static string ToPlural(string name)
-        {
-            if (string.IsNullOrEmpty(name))
-                return name;
+        // There were no digits - this is not a number but a plain name.
+        if (end == digitsEnd)
+            return raw;
 
-            var last = char.ToLowerInvariant(name[name.Length - 1]);
-            var previous = name.Length > 1 ? char.ToLowerInvariant(name[name.Length - 2]) : '\0';
+        while (end > 0 && (raw[end - 1] == '(' || raw[end - 1] == '_' || raw[end - 1] == '-' ||
+                           char.IsWhiteSpace(raw[end - 1])))
+            end--;
 
-            if (last == 'y' && IsVowel(previous) == false)
-                return name.Substring(0, name.Length - 1) + "ies";
+        // The whole name was a number - nothing to cut.
+        return end == 0 ? raw : raw.Substring(0, end);
+    }
 
-            if (last == 's' || last == 'x' || last == 'z' ||
-                (previous == 'c' && last == 'h') || (previous == 's' && last == 'h'))
-                return name + "es";
+    // The array name is plural, otherwise Entries and Entry in one class could not be told apart.
+    public static string ToPlural(string name)
+    {
+        if (string.IsNullOrEmpty(name))
+            return name;
 
-            return name + "s";
-        }
+        var last = char.ToLowerInvariant(name[name.Length - 1]);
+        var previous = name.Length > 1 ? char.ToLowerInvariant(name[name.Length - 2]) : '\0';
 
-        private static bool IsVowel(char character)
-        {
-            return character == 'a' || character == 'e' || character == 'i' ||
-                   character == 'o' || character == 'u';
-        }
+        if (last == 'y' && IsVowel(previous) == false)
+            return name.Substring(0, name.Length - 1) + "ies";
+
+        if (last == 's' || last == 'x' || last == 'z' ||
+            (previous == 'c' && last == 'h') || (previous == 's' && last == 'h'))
+            return name + "es";
+
+        return name + "s";
+    }
+
+    private static bool IsVowel(char character)
+    {
+        return character == 'a' || character == 'e' || character == 'i' ||
+               character == 'o' || character == 'u';
     }
 }

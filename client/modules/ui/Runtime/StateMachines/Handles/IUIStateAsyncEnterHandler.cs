@@ -1,9 +1,8 @@
 ﻿using Cysharp.Threading.Tasks;
 
-namespace Global.UI
+namespace Global.UI;
+
+public interface IUIStateAsyncEnterHandler
 {
-    public interface IUIStateAsyncEnterHandler
-    {
-        UniTask OnEntered(IUIStateHandle handle);
-    }
+    UniTask OnEntered(IUIStateHandle handle);
 }

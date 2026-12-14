@@ -4,144 +4,143 @@ using System.Linq;
 using UnityEditor;
 using UnityEngine.SceneManagement;
 
-namespace Internal
+namespace Internal;
+
+public static class HierarchyBindingsMenu
 {
-    public static class HierarchyBindingsMenu
+    private const string HierarchyPath = "GameObject/Create Object Bindings";
+    private const string ToolsPath = FrameworkMenu.Root + "Create Object Bindings";
+    private const string ValidateScenesPath = FrameworkMenu.ObjectBindings + "Validate Open Scenes";
+    private const string CancelBatchPath = FrameworkMenu.ObjectBindings + "Cancel Prefab Batch";
+    private const string RegeneratePrefabsPath = "Assets/Object Bindings/Regenerate Prefabs";
+    private const string ValidatePrefabsPath = "Assets/Object Bindings/Validate Prefabs";
+
+    private static readonly ILog _log = Logs.Of(typeof(HierarchyBindingsMenu));
+
+    // The validator must be parameterless, otherwise Unity does not register the item at all.
+    // We work from Selection, not MenuCommand: this way the item is invoked once,
+    // not once per selected object.
+    [MenuItem(HierarchyPath, false, 30)]
+    private static void OpenFromHierarchy()
     {
-        private const string HierarchyPath = "GameObject/Create Object Bindings";
-        private const string ToolsPath = FrameworkMenu.Root + "Create Object Bindings";
-        private const string ValidateScenesPath = FrameworkMenu.ObjectBindings + "Validate Open Scenes";
-        private const string CancelBatchPath = FrameworkMenu.ObjectBindings + "Cancel Prefab Batch";
-        private const string RegeneratePrefabsPath = "Assets/Object Bindings/Regenerate Prefabs";
-        private const string ValidatePrefabsPath = "Assets/Object Bindings/Validate Prefabs";
+        Open();
+    }
 
-        private static readonly ILog _log = Logs.Of(typeof(HierarchyBindingsMenu));
+    [MenuItem(HierarchyPath, true)]
+    private static bool ValidateHierarchy()
+    {
+        return Selection.activeGameObject != null;
+    }
 
-        // The validator must be parameterless, otherwise Unity does not register the item at all.
-        // We work from Selection, not MenuCommand: this way the item is invoked once,
-        // not once per selected object.
-        [MenuItem(HierarchyPath, false, 30)]
-        private static void OpenFromHierarchy()
+    [MenuItem(ToolsPath, false, FrameworkMenu.Priority)]
+    private static void OpenFromTools()
+    {
+        Open();
+    }
+
+    [MenuItem(ToolsPath, true)]
+    private static bool ValidateTools()
+    {
+        return Selection.activeGameObject != null;
+    }
+
+    // The selected prefabs and every prefab in the selected folders.
+    [MenuItem(RegeneratePrefabsPath, false, 1000)]
+    private static void RegeneratePrefabs()
+    {
+        _log.Info("Regenerate prefabs: {Status}", HierarchyBindingsBatch.RegeneratePrefabs(SelectedPrefabs()));
+    }
+
+    [MenuItem(RegeneratePrefabsPath, true)]
+    private static bool ValidateRegeneratePrefabs()
+    {
+        return HierarchyBindingsBatch.IsRunning == false && Selection.assetGUIDs.Length > 0;
+    }
+
+    [MenuItem(ValidatePrefabsPath, false, 1001)]
+    private static void ValidatePrefabs()
+    {
+        var paths = SelectedPrefabs();
+        var errors = HierarchyBindingsValidator.ValidatePrefabs(paths);
+        Report(errors, $"{paths.Count} prefabs");
+    }
+
+    [MenuItem(ValidatePrefabsPath, true)]
+    private static bool ValidateValidatePrefabs()
+    {
+        return Selection.assetGUIDs.Length > 0;
+    }
+
+    [MenuItem(ValidateScenesPath, false, FrameworkMenu.GroupPriority)]
+    private static void ValidateOpenScenes()
+    {
+        var errors = 0;
+
+        for (var index = 0; index < SceneManager.sceneCount; index++)
         {
-            Open();
+            var scene = SceneManager.GetSceneAt(index);
+
+            if (scene.isLoaded)
+                errors += HierarchyBindingsValidator.ValidateScene(scene);
         }
 
-        [MenuItem(HierarchyPath, true)]
-        private static bool ValidateHierarchy()
-        {
-            return Selection.activeGameObject != null;
-        }
+        Report(errors, $"{SceneManager.sceneCount} open scenes");
+    }
 
-        [MenuItem(ToolsPath, false, FrameworkMenu.Priority)]
-        private static void OpenFromTools()
-        {
-            Open();
-        }
+    [MenuItem(CancelBatchPath, false, FrameworkMenu.GroupPriority + 1)]
+    private static void CancelBatch()
+    {
+        HierarchyBindingsBatch.Cancel();
+    }
 
-        [MenuItem(ToolsPath, true)]
-        private static bool ValidateTools()
-        {
-            return Selection.activeGameObject != null;
-        }
+    // Requests left by a single Generate or by Regenerate All (a failed compile never reloads) are reset here too.
+    [MenuItem(CancelBatchPath, true)]
+    internal static bool ValidateCancelBatch()
+    {
+        return HierarchyBindingsBatch.IsRunning || HierarchyBindingsGenerator.HasPending();
+    }
 
-        // The selected prefabs and every prefab in the selected folders.
-        [MenuItem(RegeneratePrefabsPath, false, 1000)]
-        private static void RegeneratePrefabs()
-        {
-            _log.Info("Regenerate prefabs: {Status}", HierarchyBindingsBatch.RegeneratePrefabs(SelectedPrefabs()));
-        }
+    private static void Report(int errors, string scope)
+    {
+        if (errors > 0)
+            _log.Error("Validated {Scope}: {Errors} errors.", scope, errors);
+        else
+            _log.Info("Validated {Scope}: {Errors} errors.", scope, errors);
+    }
 
-        [MenuItem(RegeneratePrefabsPath, true)]
-        private static bool ValidateRegeneratePrefabs()
-        {
-            return HierarchyBindingsBatch.IsRunning == false && Selection.assetGUIDs.Length > 0;
-        }
+    private static List<string> SelectedPrefabs()
+    {
+        var result = new SortedSet<string>(StringComparer.Ordinal);
 
-        [MenuItem(ValidatePrefabsPath, false, 1001)]
-        private static void ValidatePrefabs()
+        foreach (var guid in Selection.assetGUIDs)
         {
-            var paths = SelectedPrefabs();
-            var errors = HierarchyBindingsValidator.ValidatePrefabs(paths);
-            Report(errors, $"{paths.Count} prefabs");
-        }
+            var path = AssetDatabase.GUIDToAssetPath(guid);
 
-        [MenuItem(ValidatePrefabsPath, true)]
-        private static bool ValidateValidatePrefabs()
-        {
-            return Selection.assetGUIDs.Length > 0;
-        }
-
-        [MenuItem(ValidateScenesPath, false, FrameworkMenu.GroupPriority)]
-        private static void ValidateOpenScenes()
-        {
-            var errors = 0;
-
-            for (var index = 0; index < SceneManager.sceneCount; index++)
+            if (AssetDatabase.IsValidFolder(path))
             {
-                var scene = SceneManager.GetSceneAt(index);
+                foreach (var prefabGuid in AssetDatabase.FindAssets("t:Prefab", new[] { path }))
+                    result.Add(AssetDatabase.GUIDToAssetPath(prefabGuid));
 
-                if (scene.isLoaded)
-                    errors += HierarchyBindingsValidator.ValidateScene(scene);
+                continue;
             }
 
-            Report(errors, $"{SceneManager.sceneCount} open scenes");
+            if (path.EndsWith(".prefab", StringComparison.OrdinalIgnoreCase))
+                result.Add(path);
         }
 
-        [MenuItem(CancelBatchPath, false, FrameworkMenu.GroupPriority + 1)]
-        private static void CancelBatch()
+        return result.ToList();
+    }
+
+    private static void Open()
+    {
+        var target = Selection.activeGameObject;
+
+        if (target == null)
         {
-            HierarchyBindingsBatch.Cancel();
+            _log.Warning("Select a GameObject first.");
+            return;
         }
 
-        // Requests left by a single Generate or by Regenerate All (a failed compile never reloads) are reset here too.
-        [MenuItem(CancelBatchPath, true)]
-        internal static bool ValidateCancelBatch()
-        {
-            return HierarchyBindingsBatch.IsRunning || HierarchyBindingsGenerator.HasPending();
-        }
-
-        private static void Report(int errors, string scope)
-        {
-            if (errors > 0)
-                _log.Error("Validated {Scope}: {Errors} errors.", scope, errors);
-            else
-                _log.Info("Validated {Scope}: {Errors} errors.", scope, errors);
-        }
-
-        private static List<string> SelectedPrefabs()
-        {
-            var result = new SortedSet<string>(StringComparer.Ordinal);
-
-            foreach (var guid in Selection.assetGUIDs)
-            {
-                var path = AssetDatabase.GUIDToAssetPath(guid);
-
-                if (AssetDatabase.IsValidFolder(path))
-                {
-                    foreach (var prefabGuid in AssetDatabase.FindAssets("t:Prefab", new[] { path }))
-                        result.Add(AssetDatabase.GUIDToAssetPath(prefabGuid));
-
-                    continue;
-                }
-
-                if (path.EndsWith(".prefab", StringComparison.OrdinalIgnoreCase))
-                    result.Add(path);
-            }
-
-            return result.ToList();
-        }
-
-        private static void Open()
-        {
-            var target = Selection.activeGameObject;
-
-            if (target == null)
-            {
-                _log.Warning("Select a GameObject first.");
-                return;
-            }
-
-            HierarchyBindingsWindow.Open(target);
-        }
+        HierarchyBindingsWindow.Open(target);
     }
 }

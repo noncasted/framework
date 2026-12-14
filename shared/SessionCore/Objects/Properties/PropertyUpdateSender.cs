@@ -3,33 +3,32 @@ using System.Collections.Generic;
 using System.Linq;
 using Shared;
 
-namespace Game.Session
+namespace Game.Session;
+
+public interface IPropertyUpdateSender
 {
-    public interface IPropertyUpdateSender
+    void Send(int objectId, IObjectProperty property);
+}
+
+public class PropertyUpdateSender : IPropertyUpdateSender
+{
+    public PropertyUpdateSender(ISessionUsers users)
     {
-        void Send(int objectId, IObjectProperty property);
+        _users = users;
     }
 
-    public class PropertyUpdateSender : IPropertyUpdateSender
+    private readonly ISessionUsers _users;
+
+    public void Send(int objectId, IObjectProperty property)
     {
-        public PropertyUpdateSender(ISessionUsers users)
+        var context = new SharedSessionObject.PropertyUpdate()
         {
-            _users = users;
-        }
+            ObjectId = objectId,
+            PropertyId = property.Id,
+            Value = property.RawValue,
+            Version = property.Version
+        };
 
-        private readonly ISessionUsers _users;
-
-        public void Send(int objectId, IObjectProperty property)
-        {
-            var context = new SharedSessionObject.PropertyUpdate()
-            {
-                ObjectId = objectId,
-                PropertyId = property.Id,
-                Value = property.RawValue,
-                Version = property.Version
-            };
-
-            _users.SendAll(context);
-        }
+        _users.SendAll(context);
     }
 }

@@ -1,8 +1,7 @@
-﻿namespace Internal
+﻿namespace Internal;
+
+public enum Vertical
 {
-    public enum Vertical
-    {
-        Up,
-        Down
-    }
+    Up,
+    Down
 }

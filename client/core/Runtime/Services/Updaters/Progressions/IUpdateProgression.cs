@@ -1,9 +1,8 @@
 ﻿using Cysharp.Threading.Tasks;
 
-namespace Internal
+namespace Internal;
+
+public interface IUpdateProgression
 {
-    public interface IUpdateProgression
-    {
-        UniTask Process();
-    }
+    UniTask Process();
 }

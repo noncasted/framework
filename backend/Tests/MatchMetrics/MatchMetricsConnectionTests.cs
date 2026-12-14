@@ -143,8 +143,12 @@ public class MatchMetricsConnectionTests : IClassFixture<MatchMetricsDatabase>
 
         (await _database.Connect(_user).Accept(Batch(stream, 1, [_damage], [Chunk(0, 0, 1)]))).Status.Should().Be(Status.Rejected);
 
-        var server = Open(_match, _writer);
-        server.Kind = SharedMatchMetrics.MatchStreamKind.Server;
+        var server = new SharedMatchMetrics.Open
+        {
+            MatchId = _match,
+            WriterId = _writer,
+            Kind = SharedMatchMetrics.MatchStreamKind.Server
+        };
         (await _database.Connect(_user).Open(server)).Status.Should().Be(Status.Rejected);
     }
 

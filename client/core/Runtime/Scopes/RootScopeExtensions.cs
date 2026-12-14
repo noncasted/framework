@@ -2,64 +2,63 @@ using System;
 using Cysharp.Threading.Tasks;
 using UnityEngine;
 
-namespace Internal
+namespace Internal;
+
+public static class RootScopeExtensions
 {
-    public static class RootScopeExtensions
+    private static readonly ILog _log = Logs.Of(typeof(RootScopeExtensions));
+
+    // Loads the root of the whole scope chain: the project's Construct (registers the scope loaders, options and
+    // whatever the game puts at the root). The scope lives until the application quits.
+    public static async UniTask<ILoadedScope> LoadRoot(this IServiceScopeLoader loader, Func<IScopeBuilder, UniTask> construct)
     {
-        private static readonly ILog _log = Logs.Of(typeof(RootScopeExtensions));
+        var options = new ScopeLoadOptions(null, construct);
 
-        // Loads the root of the whole scope chain: the project's Construct (registers the scope loaders, options and
-        // whatever the game puts at the root). The scope lives until the application quits.
-        public static async UniTask<ILoadedScope> LoadRoot(this IServiceScopeLoader loader, Func<IScopeBuilder, UniTask> construct)
-        {
-            var options = new ScopeLoadOptions(null, construct);
+        using var stage = GameProfiler.Stage("Startup");
 
-            using var stage = GameProfiler.Stage("Startup");
+        var scope = await loader.Load(options);
 
-            var scope = await loader.Load(options);
+        DisposeOnQuit(scope);
 
-            DisposeOnQuit(scope);
+        return scope;
+    }
 
-            return scope;
-        }
+    // In the editor quitting arrives when scene objects are already destroyed, and the Updater manages
+    // to run a frame with dead UI. ExitingPlayMode arrives before the scenes are destroyed, so
+    // the scope closes on it; quitting remains for the build.
+    private static void DisposeOnQuit(ILoadedScope scope)
+    {
+        var isDisposed = false;
 
-        // In the editor quitting arrives when scene objects are already destroyed, and the Updater manages
-        // to run a frame with dead UI. ExitingPlayMode arrives before the scenes are destroyed, so
-        // the scope closes on it; quitting remains for the build.
-        private static void DisposeOnQuit(ILoadedScope scope)
-        {
-            var isDisposed = false;
-
-            Application.quitting += Dispose;
+        Application.quitting += Dispose;
 
 #if UNITY_EDITOR
-            UnityEditor.EditorApplication.playModeStateChanged += OnPlayModeStateChanged;
+        UnityEditor.EditorApplication.playModeStateChanged += OnPlayModeStateChanged;
 
-            void OnPlayModeStateChanged(UnityEditor.PlayModeStateChange state)
-            {
-                if (state != UnityEditor.PlayModeStateChange.ExitingPlayMode)
-                    return;
+        void OnPlayModeStateChanged(UnityEditor.PlayModeStateChange state)
+        {
+            if (state != UnityEditor.PlayModeStateChange.ExitingPlayMode)
+                return;
 
-                UnityEditor.EditorApplication.playModeStateChanged -= OnPlayModeStateChanged;
-                Dispose();
-            }
+            UnityEditor.EditorApplication.playModeStateChanged -= OnPlayModeStateChanged;
+            Dispose();
+        }
 #endif
 
-            void Dispose()
-            {
-                Application.quitting -= Dispose;
+        void Dispose()
+        {
+            Application.quitting -= Dispose;
 
-                if (isDisposed == true)
-                    return;
+            if (isDisposed == true)
+                return;
 
-                isDisposed = true;
+            isDisposed = true;
 
-                // Before the lifetimes terminate: the scopes they dispose must not unload their scenes.
-                ApplicationQuit.Mark();
+            // Before the lifetimes terminate: the scopes they dispose must not unload their scenes.
+            ApplicationQuit.Mark();
 
-                _log.Info("Root scope lifetime terminated, disposing loaded scope.");
-                scope.Dispose().NoAwait();
-            }
+            _log.Info("Root scope lifetime terminated, disposing loaded scope.");
+            scope.Dispose().NoAwait();
         }
     }
 }

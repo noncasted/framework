@@ -3,41 +3,40 @@ using Cysharp.Threading.Tasks;
 using Internal;
 using UnityEngine.Networking;
 
-namespace Global.Backend
+namespace Global.Backend;
+
+public interface IBackendPost
 {
-    public interface IBackendPost
+    // The body of the response.
+    UniTask<string> Post(IReadOnlyLifetime lifetime, IPostRequest request);
+}
+
+public class BackendPost : IBackendPost
+{
+    public BackendPost(BackendOptions options)
     {
-        // The body of the response.
-        UniTask<string> Post(IReadOnlyLifetime lifetime, IPostRequest request);
+        _options = options;
     }
 
-    public class BackendPost : IBackendPost
+    private readonly BackendOptions _options;
+
+    public async UniTask<string> Post(IReadOnlyLifetime lifetime, IPostRequest request)
     {
-        public BackendPost(BackendOptions options)
-        {
-            _options = options;
-        }
+        using var trace = GameProfiler.Concurrent($"POST {request.Uri}");
 
-        private readonly BackendOptions _options;
+        using var downloadHandlerBuffer = new DownloadHandlerBuffer();
+        UploadHandlerRaw uploadHandler = null;
 
-        public async UniTask<string> Post(IReadOnlyLifetime lifetime, IPostRequest request)
-        {
-            using var trace = GameProfiler.Concurrent($"POST {request.Uri}");
+        if (request.Body != null)
+            uploadHandler = new UploadHandlerRaw(Encoding.UTF8.GetBytes(request.Body));
 
-            using var downloadHandlerBuffer = new DownloadHandlerBuffer();
-            UploadHandlerRaw uploadHandler = null;
+        using var webRequest = new UnityWebRequest(request.Uri, "POST", downloadHandlerBuffer, uploadHandler);
 
-            if (request.Body != null)
-                uploadHandler = new UploadHandlerRaw(Encoding.UTF8.GetBytes(request.Body));
+        webRequest.SetHeaders(request.Headers, _options);
 
-            using var webRequest = new UnityWebRequest(request.Uri, "POST", downloadHandlerBuffer, uploadHandler);
+        // A failure (a network error, an error status, the timeout) throws UnityWebRequestException.
+        await webRequest.SendWebRequest().ToUniTask(cancellationToken: lifetime.Token);
 
-            webRequest.SetHeaders(request.Headers, _options);
-
-            // A failure (a network error, an error status, the timeout) throws UnityWebRequestException.
-            await webRequest.SendWebRequest().ToUniTask(cancellationToken: lifetime.Token);
-
-            return downloadHandlerBuffer.text;
-        }
+        return downloadHandlerBuffer.text;
     }
 }

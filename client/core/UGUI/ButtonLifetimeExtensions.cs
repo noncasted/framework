@@ -1,13 +1,15 @@
 using UnityEngine.Events;
 using UnityEngine.UI;
 
-namespace Internal
+namespace Internal;
+
+// The click of a uGUI button on a lifetime: the common entry point of the buttons, it attaches the emitter of
+// ButtonSounds.
+public static class ButtonLifetimeExtensions
 {
-    // The click of a uGUI button on a lifetime: the common entry point of the buttons, it attaches the emitter of
-    // ButtonSounds.
-    public static class ButtonLifetimeExtensions
+    extension(Button button)
     {
-        public static void ListenClick(this Button button, UnityAction listener)
+        public void ListenClick(UnityAction listener)
         {
             var lifetime = button.GetObjectLifetime();
             ButtonSounds.Attach(button);
@@ -15,7 +17,7 @@ namespace Internal
             lifetime.Listen(() => button.onClick.RemoveListener(listener));
         }
 
-        public static void ListenClick(this Button button, IReadOnlyLifetime lifetime, UnityAction listener)
+        public void ListenClick(IReadOnlyLifetime lifetime, UnityAction listener)
         {
             ButtonSounds.Attach(button);
             button.onClick.AddListener(listener);

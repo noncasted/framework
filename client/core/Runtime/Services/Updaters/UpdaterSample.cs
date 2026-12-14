@@ -1,20 +1,19 @@
-namespace Internal
+namespace Internal;
+
+public class UpdaterSample
 {
-    public class UpdaterSample
+    public long Ticks { get; private set; }
+    public int Calls { get; private set; }
+
+    internal void Add(long ticks)
     {
-        public long Ticks { get; private set; }
-        public int Calls { get; private set; }
+        Ticks += ticks;
+        Calls++;
+    }
 
-        internal void Add(long ticks)
-        {
-            Ticks += ticks;
-            Calls++;
-        }
-
-        internal void Reset()
-        {
-            Ticks = 0;
-            Calls = 0;
-        }
+    internal void Reset()
+    {
+        Ticks = 0;
+        Calls = 0;
     }
 }

@@ -1,12 +1,14 @@
 using Global.Audio;
 using Internal;
 
-namespace Global.Settings
+namespace Global.Settings;
+
+public static class SettingsExtensions
 {
-    public static class SettingsExtensions
+    extension(IScopeBuilder builder)
     {
         // A game without settings of its own: the volumes and the language, consumed as ISettings.
-        public static IScopeBuilder AddSettings(this IScopeBuilder builder, SettingsOptions options)
+        public IScopeBuilder AddSettings(SettingsOptions options)
         {
             builder.RegisterInstance<SettingsOptions<SettingsSave>>(options);
 
@@ -20,9 +22,7 @@ namespace Global.Settings
 
         // A game with settings of its own (see Settings<TSave>): TService is the interface of the game over
         // ISettings<TSave>, what its views and services inject.
-        public static IScopeBuilder AddSettings<TSettings, TSave, TService>(
-            this IScopeBuilder builder,
-            SettingsOptions<TSave> options)
+        public IScopeBuilder AddSettings<TSettings, TSave, TService>(SettingsOptions<TSave> options)
             where TSettings : Settings<TSave>, TService
             where TSave : SettingsSave, new()
             where TService : class

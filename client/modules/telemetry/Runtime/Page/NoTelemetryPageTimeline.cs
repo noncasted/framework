@@ -1,11 +1,10 @@
-namespace Global.Telemetry
+namespace Global.Telemetry;
+
+// Outside the web the build is the first code of the start.
+public class NoTelemetryPageTimeline : ITelemetryPageTimeline
 {
-    // Outside the web the build is the first code of the start.
-    public class NoTelemetryPageTimeline : ITelemetryPageTimeline
+    public TelemetryPageTimeline Read()
     {
-        public TelemetryPageTimeline Read()
-        {
-            return null;
-        }
+        return null;
     }
 }

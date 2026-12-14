@@ -1,15 +1,14 @@
 using System.Collections.Generic;
 
-namespace Internal
+namespace Internal;
+
+public interface IContainerDiagnostics
 {
-    public interface IContainerDiagnostics
-    {
-        string Name { get; }
-        IContainerDiagnostics Parent { get; }
-        IReadOnlyList<IContainerDiagnostics> Children { get; }
-        IReadOnlyList<RegistrationInfo> Registrations { get; }
-        IReadOnlyList<int> BuildOrder { get; }
-        IReadOnlyList<LoadedAssetInfo> LoadedAssets { get; }
-        IReadOnlyList<AllocationRecord> Allocations { get; }
-    }
+    string Name { get; }
+    IContainerDiagnostics Parent { get; }
+    IReadOnlyList<IContainerDiagnostics> Children { get; }
+    IReadOnlyList<RegistrationInfo> Registrations { get; }
+    IReadOnlyList<int> BuildOrder { get; }
+    IReadOnlyList<LoadedAssetInfo> LoadedAssets { get; }
+    IReadOnlyList<AllocationRecord> Allocations { get; }
 }

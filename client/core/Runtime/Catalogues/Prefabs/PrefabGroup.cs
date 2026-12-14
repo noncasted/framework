@@ -1,6 +1,5 @@
-namespace Internal
+namespace Internal;
+
+public abstract class PrefabGroup : AssetGroup<PrefabGroupAsset>
 {
-    public abstract class PrefabGroup : AssetGroup<PrefabGroupAsset>
-    {
-    }
 }
