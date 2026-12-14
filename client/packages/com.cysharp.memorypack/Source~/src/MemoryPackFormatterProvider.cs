@@ -25,9 +25,10 @@ public static partial class MemoryPackFormatterProvider
     static readonly ConcurrentDictionary<Type, Type> genericCollectionFormatterFactory = new ConcurrentDictionary<Type, Type>();
 
     // generics known types
-    static readonly Dictionary<Type, Type> KnownGenericTypeFormatters = new Dictionary<Type, Type>(2)
+    static readonly Dictionary<Type, Type> KnownGenericTypeFormatters = new Dictionary<Type, Type>(3)
     {
         { typeof(KeyValuePair<,>), typeof(KeyValuePairFormatter<,>) },
+        { typeof(Lazy<>), typeof(LazyFormatter<>) },
         { typeof(Nullable<>), typeof(NullableFormatter<>) },
     };
 
@@ -259,7 +260,21 @@ public static partial class MemoryPackFormatterProvider
             }
             else
             {
-                return null; // multi-dimensional arrays are not supported in this build
+                var rank = type.GetArrayRank();
+                switch (rank)
+                {
+                    case 2:
+                        formatterType = typeof(TwoDimensionalArrayFormatter<>).MakeGenericType(type.GetElementType()!);
+                        goto CREATE;
+                    case 3:
+                        formatterType = typeof(ThreeDimensionalArrayFormatter<>).MakeGenericType(type.GetElementType()!);
+                        goto CREATE;
+                    case 4:
+                        formatterType = typeof(FourDimensionalArrayFormatter<>).MakeGenericType(type.GetElementType()!);
+                        goto CREATE;
+                    default:
+                        return null; // not supported
+                }
             }
         }
 
@@ -269,11 +284,27 @@ public static partial class MemoryPackFormatterProvider
             goto CREATE;
         }
 
+        formatterType = TryCreateGenericFormatterType(type, TupleFormatterTypes.TupleFormatters);
+        if (formatterType != null) goto CREATE;
+
         formatterType = TryCreateGenericFormatterType(type, KnownGenericTypeFormatters);
+        if (formatterType != null) goto CREATE;
+
+        formatterType = TryCreateGenericFormatterType(type, ArrayLikeFormatters);
         if (formatterType != null) goto CREATE;
 
         formatterType = TryCreateGenericFormatterType(type, CollectionFormatters);
         if (formatterType != null) goto CREATE;
+
+#if !UNITY_2021_2_OR_NEWER
+        formatterType = TryCreateGenericFormatterType(type, ImmutableCollectionFormatters);
+        if (formatterType != null) goto CREATE;
+#endif
+
+#if NET8_0_OR_GREATER
+        formatterType = TryCreateGenericFormatterType(type, FrozenCollectionFormatters);
+        if (formatterType != null) goto CREATE;
+#endif
 
         formatterType = TryCreateGenericFormatterType(type, InterfaceCollectionFormatters);
         if (formatterType != null) goto CREATE;

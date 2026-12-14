@@ -1,4 +1,8 @@
 ﻿using MemoryPack.Formatters;
+using System.Collections;
+using System.Globalization;
+using System.Text;
+using System.Numerics;
 
 namespace MemoryPack;
 
@@ -39,6 +43,9 @@ public static partial class MemoryPackFormatterProvider
         Register(new UnmanagedFormatter<Double>());
         Register(new UnmanagedArrayFormatter<Double>());
         Register(new NullableFormatter<Double>());
+        Register(new UnmanagedFormatter<Decimal>());
+        Register(new UnmanagedArrayFormatter<Decimal>());
+        Register(new NullableFormatter<Decimal>());
         Register(new UnmanagedFormatter<Boolean>());
         Register(new UnmanagedArrayFormatter<Boolean>());
         Register(new NullableFormatter<Boolean>());
@@ -51,12 +58,45 @@ public static partial class MemoryPackFormatterProvider
         Register(new UnmanagedFormatter<DateTime>());
         Register(new UnmanagedArrayFormatter<DateTime>());
         Register(new NullableFormatter<DateTime>());
+        Register(new UnmanagedFormatter<DateTimeOffset>());
+        Register(new UnmanagedArrayFormatter<DateTimeOffset>());
+        Register(new NullableFormatter<DateTimeOffset>());
         Register(new UnmanagedFormatter<TimeSpan>());
         Register(new UnmanagedArrayFormatter<TimeSpan>());
         Register(new NullableFormatter<TimeSpan>());
         Register(new UnmanagedFormatter<Guid>());
         Register(new UnmanagedArrayFormatter<Guid>());
         Register(new NullableFormatter<Guid>());
+        Register(new UnmanagedFormatter<Complex>());
+        Register(new UnmanagedArrayFormatter<Complex>());
+        Register(new NullableFormatter<Complex>());
+        Register(new UnmanagedFormatter<Plane>());
+        Register(new UnmanagedArrayFormatter<Plane>());
+        Register(new NullableFormatter<Plane>());
+        Register(new UnmanagedFormatter<Quaternion>());
+        Register(new UnmanagedArrayFormatter<Quaternion>());
+        Register(new NullableFormatter<Quaternion>());
+        Register(new UnmanagedFormatter<Matrix3x2>());
+        Register(new UnmanagedArrayFormatter<Matrix3x2>());
+        Register(new NullableFormatter<Matrix3x2>());
+        Register(new UnmanagedFormatter<Matrix4x4>());
+        Register(new UnmanagedArrayFormatter<Matrix4x4>());
+        Register(new NullableFormatter<Matrix4x4>());
+        Register(new UnmanagedFormatter<Vector2>());
+        Register(new UnmanagedArrayFormatter<Vector2>());
+        Register(new NullableFormatter<Vector2>());
+        Register(new UnmanagedFormatter<Vector3>());
+        Register(new UnmanagedArrayFormatter<Vector3>());
+        Register(new NullableFormatter<Vector3>());
+        Register(new UnmanagedFormatter<Vector4>());
+        Register(new UnmanagedArrayFormatter<Vector4>());
+        Register(new NullableFormatter<Vector4>());
+        Register(new UnmanagedFormatter<Net10DateTimeOffset>());
+        Register(new UnmanagedArrayFormatter<Net10DateTimeOffset>());
+        Register(new NullableFormatter<Net10DateTimeOffset>());
+        Register(new UnmanagedFormatter<UnityDateTimeOffset>());
+        Register(new UnmanagedArrayFormatter<UnityDateTimeOffset>());
+        Register(new NullableFormatter<UnityDateTimeOffset>());
 #if NET7_0_OR_GREATER
         Register(new UnmanagedFormatter<Rune>());
         Register(new UnmanagedArrayFormatter<Rune>());
@@ -79,5 +119,21 @@ public static partial class MemoryPackFormatterProvider
 #endif
         Register(new StringFormatter());
         Register(new ArrayFormatter<String>());
+        Register(new VersionFormatter());
+        Register(new ArrayFormatter<Version>());
+        Register(new UriFormatter());
+        Register(new ArrayFormatter<Uri>());
+        Register(new TimeZoneInfoFormatter());
+        Register(new ArrayFormatter<TimeZoneInfo>());
+        Register(new BigIntegerFormatter());
+        Register(new ArrayFormatter<BigInteger>());
+        Register(new BitArrayFormatter());
+        Register(new ArrayFormatter<BitArray>());
+        Register(new StringBuilderFormatter());
+        Register(new ArrayFormatter<StringBuilder>());
+        Register(new TypeFormatter());
+        Register(new ArrayFormatter<Type>());
+        Register(new CultureInfoFormatter());
+        Register(new ArrayFormatter<CultureInfo>());
     }
 }
