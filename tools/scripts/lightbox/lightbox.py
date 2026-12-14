@@ -1,20 +1,23 @@
 #!/usr/bin/env python3
-"""Lightbox (Лайтбокс): the image viewer and visual picker of a Claude Code session, one small GTK4 + WebKit window per
+"""Lightbox (Лайтбокс): the media viewer and visual picker of a Claude Code session, one small GTK4 + WebKit window per
 terminal.
 
-  lightbox.py show --from TEXT <path>...          add images to the viewer, each captioned with its origin
+  lightbox.py show --from TEXT <path>...          add media to the viewer, each captioned with its origin
   lightbox.py show --hook                         read a PostToolUse(Read) JSON from stdin
   lightbox.py pick --title T --from TEXT [--delay MS] "A=<path>:<caption>" ...
                                                   show a grid of variants, block until the user answers, print JSON
   lightbox.py app ...                             the window itself (started by the commands above)
   lightbox.py debug eval <js> | snapshot <png>    drive the window from a script (checks)
 
-A shown image or a variant is a PNG / JPEG / GIF / WebP / SVG, a video (MP4 / WebM / MOV / MKV), a sound (MP3 / WAV /
+A shown image or a variant is a PNG / JPEG / GIF / WebP / SVG, a video (MP4 / WebM / MOV / MKV),
+a 3D model (BLEND / GLB / glTF / FBX / OBJ / STL / PLY, requires Blender), a sound (MP3 / WAV /
 OGG / Opus / FLAC / M4A, shown as its waveform over a spectrogram) or, for a variant only, a folder of frame PNGs (played
-at --delay ms). GIFs, videos (muted) and folders of frames play on one timeline with a slider as long as the longest of
-them: a shorter one stops on its last frame until the timeline starts over. A sound has a player of its own under its
-picture (play / pause, a position slider, the volume shared by all of them), repeats, and does not start by itself; one
-sound plays at a time, starting another pauses it, and the large view of a variant goes on from the same moment.
+at --delay ms). GIFs, videos and folders of frames play on one timeline with a slider as long as the longest of them:
+a shorter one stops on its last frame until the timeline starts over. Videos play with sound in the viewer and the
+large view. In a grid, the first video with sound is audible; use the speaker buttons to switch tracks or mute the
+current one. A sound has a player of its own under its picture (play / pause, a position slider and shared volume),
+repeats and starts on demand. The large view of a variant goes on from the same moment.
+Drag a model to orbit, middle-drag to pan, wheel to zoom, 0 to reset. Grid cameras are linked by default.
 The pick prints {"selected": ["B", "D"], "note": "..."} and exits 0 (an empty "selected" with a note: none of them fits,
 the note says why); a cancelled pick prints
 {"cancelled": "<reason>"} and exits 3.
@@ -33,6 +36,7 @@ import sys
 from pathlib import Path
 
 from media import AUDIO_SUFFIXES, VIDEO_SUFFIXES
+from models import MODEL_SUFFIXES
 from session import request
 
 IMAGE_SUFFIXES = {".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp", ".svg", ".tif", ".tiff"}
@@ -48,8 +52,8 @@ def image_path(text):
         frames = sorted(p for p in path.iterdir() if p.suffix.lower() == ".png")
         if not frames:
             raise SystemExit(f"lightbox: no png frames in {text}")
-    elif path.suffix.lower() not in IMAGE_SUFFIXES | VIDEO_SUFFIXES | AUDIO_SUFFIXES:
-        raise SystemExit(f"lightbox: not an image, a video or a sound: {text}")
+    elif path.suffix.lower() not in IMAGE_SUFFIXES | VIDEO_SUFFIXES | AUDIO_SUFFIXES | MODEL_SUFFIXES:
+        raise SystemExit(f"lightbox: unsupported media file: {text}")
     return str(path)
 
 
@@ -65,9 +69,9 @@ def command_show(args):
         items = [{"path": str(Path(path).resolve()), "from": "Read tool (Claude looked at the file)"}]
     else:
         if not args.paths:
-            raise SystemExit("usage: lightbox-show --from '<where the image came from>' <path>...")
+            raise SystemExit("usage: lightbox-show --from '<where the media came from>' <path>...")
         if not args.source:
-            raise SystemExit("lightbox-show: --from is required: say where the image came from "
+            raise SystemExit("lightbox-show: --from is required: say where the media came from "
                              "(the tool, scene, script or URL that produced it), e.g. "
                              "--from 'Unity Play, scene Arena, camera Main'")
         items = [{"path": image_path(p), "from": args.source} for p in args.paths]
@@ -123,7 +127,7 @@ def main():
     commands = parser.add_subparsers(dest="command", required=True)
 
     show = commands.add_parser("show")
-    show.add_argument("--from", dest="source", help="where the images came from")
+    show.add_argument("--from", dest="source", help="where the media came from")
     show.add_argument("--hook", action="store_true", help="read a PostToolUse(Read) JSON from stdin")
     show.add_argument("paths", nargs="*")
     show.set_defaults(handler=command_show)

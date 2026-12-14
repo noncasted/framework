@@ -5,10 +5,13 @@ import select
 import shutil
 import socket
 import subprocess
+import tempfile
 import threading
 import time
 from pathlib import Path
 
+from media_server import MediaServer
+from models import prepare_models
 from session import hypr_dispatch, hyprctl_json
 from store import MIME, Store
 
@@ -27,9 +30,8 @@ class App:
         import gi
         gi.require_version("Gtk", "4.0")
         gi.require_version("WebKit", "6.0")
-        gi.require_version("Soup", "3.0")
-        from gi.repository import Gio, GLib, Gtk, Soup, WebKit
-        self.Gio, self.GLib, self.Gtk, self.Soup, self.WebKit = Gio, GLib, Gtk, Soup, WebKit
+        from gi.repository import Gio, GLib, Gtk, WebKit
+        self.Gio, self.GLib, self.Gtk, self.WebKit = Gio, GLib, Gtk, WebKit
         self.args = args
         self.store = Store(Path(args.cache))
         self.ready = False
@@ -41,7 +43,12 @@ class App:
         self.application.connect("activate", self.on_activate)
 
     def run(self):
-        self.application.run([])
+        with MediaServer(self.store.images) as self.media_server:
+            threading.Thread(target=self.media_server.serve_forever, daemon=True).start()
+            try:
+                self.application.run([])
+            finally:
+                self.media_server.shutdown()
         self.cancel_all("window closed")
         Path(self.args.socket).unlink(missing_ok=True)
 
@@ -82,7 +89,9 @@ class App:
         uri = scheme_request.get_uri()
         kind, _, name = uri.removeprefix("cv://").partition("/")
         try:
-            if kind == "ui":
+            if kind == "ui" and name.startswith("models/"):
+                data, mime = self.store.read(name.removeprefix("models/"))
+            elif kind == "ui":
                 path = HERE / "ui" / name
                 if path.resolve().parent != (HERE / "ui").resolve():
                     raise PermissionError(name)
@@ -97,10 +106,6 @@ class App:
         stream = Gio.MemoryInputStream.new_from_bytes(GLib.Bytes.new(data))
         response = self.WebKit.URISchemeResponse.new(stream, len(data))
         response.set_content_type(mime)
-        # The page (cv://ui) fetches a video (cv://img) to hand it to the player as a blob: another origin.
-        headers = self.Soup.MessageHeaders.new(self.Soup.MessageHeadersType.RESPONSE)
-        headers.append("Access-Control-Allow-Origin", "*")
-        response.set_http_headers(headers)
         scheme_request.finish_with_response(response)
 
     def on_script_message(self, _content, value):
@@ -108,7 +113,7 @@ class App:
         kind = message["type"]
         if kind == "ready":
             self.ready = True
-            self.push({"type": "history", "items": self.store.history})
+            self.push({"type": "history", "items": self.store.history, "mediaBase": self.media_server.base_url})
             for pick in self.picks.values():
                 self.push({"type": "pick", "pick": pick["view"]})
             for queued in self.outbox:
@@ -153,7 +158,23 @@ class App:
                 box["answer"] = answer
                 done.set()
 
-            self.GLib.idle_add(self.dispatch, message, reply)
+            # Keep the temporary exports alive until GTK has moved them into the snapshot store.
+            with tempfile.TemporaryDirectory(dir=self.store.folder) as folder:
+                try:
+                    prepare_models(message.get("items", []), folder)
+                except (OSError, RuntimeError) as error:
+                    reply({"error": str(error)})
+                else:
+                    dispatched = threading.Event()
+
+                    def dispatch():
+                        try:
+                            self.dispatch(message, reply)
+                        finally:
+                            dispatched.set()
+
+                    self.GLib.idle_add(dispatch)
+                    dispatched.wait()
             while not done.wait(0.3):
                 # A pick whose caller went away (its shell was killed) is withdrawn from the window.
                 readable, _, _ = select.select([connection], [], [], 0)
@@ -199,7 +220,7 @@ class App:
         pick_id = self.pick_counter
         message["_pick_id"] = pick_id
         items = [{"label": item["label"], "caption": item["caption"], "path": item["path"],
-                  "media": self.store.media(item["path"], message["delay"] / 1000)} for item in message["items"]]
+                  "media": self.store.media(item, message["delay"] / 1000)} for item in message["items"]]
         view = {"id": pick_id, "title": message["title"], "from": message["from"],
                 "time": time.strftime("%H:%M:%S"), "items": items}
         self.picks[pick_id] = {"reply": reply, "view": view}

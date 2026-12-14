@@ -13,3 +13,8 @@ Anthropic subscription. In that profile every subagent runs on the model and eff
 drops the `model` / `effort` of an Agent call, so the per-step models of `orchestrate` apply only in the Anthropic profile. The subagents of the skill `audit-swarm` (`audit-scout`, `audit-verifier`, on the model of the session)
 live in `.claude/skills/audit-swarm/agents`; its `install.sh`, run once per machine, links them into the user agents of that profile
 (`~/.claude-opencode/agents`), so no project keeps an agents folder for them and the profile of the subscription never sees them.
+
+For 3D comparisons, `visualize` passes individual model paths to `lightbox-pick` with the same labels and JSON answer
+as image picks. Blender is a local dependency only for model files. The offline WebGL viewer ships in
+`tools/scripts/lightbox/ui/renderer.min.js`. Rebuild it after changing `tools/scripts/lightbox/Source~/renderer.js`
+with `npm ci && npm run build` in that directory.

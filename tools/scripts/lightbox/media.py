@@ -2,7 +2,7 @@
 
 A GIF is decoded by ffmpeg into PNG frames and the durations of its frames, so the page shows any moment of it (the
 timeline); a browser plays an <img> GIF on its own clock. A video stays a file played by a <video>; ffprobe gives its
-duration and a poster frame for the strip of thumbnails (it plays muted). A sound is shown as its picture (a waveform
+duration, audio stream information and a poster frame for the strip of thumbnails. A sound is shown as its picture (a waveform
 over a spectrogram, drawn by ffmpeg) and played by a <video> of its own player.
 """
 import json
@@ -48,12 +48,12 @@ def streams(path):
 
 
 def video_info(path, poster):
-    """The duration of a video in seconds; its first frame is written to poster (a PNG)."""
+    """The duration of a video and whether it has sound; its first frame is written to poster (a PNG)."""
     kinds, duration = streams(path)
     if "video" not in kinds:
         raise RuntimeError(f"{path}: no video stream")
     run("ffmpeg", "-v", "error", "-i", str(path), "-frames:v", "1", str(poster))
-    return duration
+    return duration, "audio" in kinds
 
 
 def audio_info(path, picture):

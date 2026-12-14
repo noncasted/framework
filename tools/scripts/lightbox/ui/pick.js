@@ -7,15 +7,15 @@
 let pick = null;   // {id, title, from, items, closed}
 let tiles = [];    // {item, element, viewport, check}
 let columns = 3;
-let shared = { k: 1, cx: 0.5, cy: 0.5 };
+let shared = initialView();
 // One timeline for the tiles and the large view: the same moment of every variant.
 const pickTimeline = new Timeline([$("pick-timeline"), $("detail-timeline")]);
 
 function startPick(next) {
-  for (const tile of tiles) tile.viewport.stop();
   closeDetail();
+  for (const tile of tiles) tile.viewport.stop();
   pick = { ...next, closed: false };
-  shared = { k: 1, cx: 0.5, cy: 0.5 };
+  shared = initialView();
   $("pick").classList.remove("closed");
   $("sent").hidden = true;
   $("note").value = "";
@@ -30,10 +30,18 @@ function startPick(next) {
   tiles = pick.items.map((item) => buildTile(item));
   for (const tile of tiles) grid.append(tile.element);
   for (const tile of tiles) tile.viewport.show(tile.item.media);
+  const modelsOnly = tiles.every((t) => t.viewport.model);
+  grid.classList.toggle("models", modelsOnly);
+  $("zoom-pixel").hidden = modelsOnly;
   pickTimeline.start(tiles.map((t) => t.viewport));
   applyColumns();
   renderMarked();
-  showPane("pick");
+  if (activePane === "pick") enablePickVideoAudio();
+  else showPane("pick");
+}
+
+function enablePickVideoAudio() {
+  if (pick && !pick.closed) tiles.find((t) => t.viewport.hasVideoAudio)?.viewport.enableVideoAudio();
 }
 
 function defaultColumns(count) {
@@ -64,7 +72,8 @@ function buildTile(item) {
   text.title = item.caption;
   const choose = document.createElement("button");
   choose.textContent = "Выбрать";
-  head.append(check, label, text, choose);
+  const videoAudio = videoAudioButton();
+  head.append(check, label, text, videoAudio, choose);
   const port = viewportElement();
   const sound = soundBarElement();
   const foot = document.createElement("div");
@@ -81,7 +90,7 @@ function buildTile(item) {
     onClick: () => toggleMark(tile),
     onDoubleClick: () => openDetail(tiles.indexOf(tile)),
     onDuration: () => pickTimeline.measure(),
-  }, sound);
+  }, sound, videoAudio);
   tile.viewport.view = $("sync").checked ? shared : { ...shared };
   check.addEventListener("change", () => renderMarked());
   label.addEventListener("click", () => toggleMark(tile));
@@ -103,10 +112,8 @@ $("sync").addEventListener("change", () => {
 function applyColumns() {
   const count = tiles.length;
   columns = clamp(columns, 1, Math.max(1, count));
-  const rows = Math.ceil(count / columns);
-  const grid = $("grid");
-  grid.style.gridTemplateColumns = `repeat(${columns}, minmax(0, 1fr))`;
-  grid.style.gridAutoRows = `minmax(160px, calc((100% - ${(rows - 1) * 6}px) / ${rows}))`;
+  $("grid").style.gridTemplateColumns = `repeat(${columns}, minmax(0, 1fr))`;
+  $("grid").style.setProperty("--rows", Math.ceil(count / columns));
   $("cols-value").textContent = columns;
 }
 $("cols-less").addEventListener("click", () => { columns--; applyColumns(); });
@@ -121,7 +128,10 @@ $("grid").addEventListener("wheel", (e) => {
 }, { capture: true, passive: false });
 
 function eachZoomTarget(action) {
-  if ($("sync").checked) { action(tiles[0].viewport); return; }
+  if ($("sync").checked) {
+    action((tiles.find((t) => !t.viewport.model) ?? tiles[0]).viewport);
+    return;
+  }
   for (const tile of tiles) action(tile.viewport);
 }
 $("zoom-fit").addEventListener("click", () => eachZoomTarget((v) => v.reset()));
@@ -169,8 +179,11 @@ function closePick(id, answer) {
   pick.closed = true;
   closeDetail();
   for (const tile of tiles) tile.check.disabled = true;
-  for (const button of document.querySelectorAll(".tile-head button")) button.disabled = true;
-  for (const tile of tiles) tile.viewport.sound.pause();
+  for (const button of document.querySelectorAll(".tile-head button:not(.video-audio)")) button.disabled = true;
+  for (const tile of tiles) {
+    tile.viewport.sound.pause();
+    PlaybackAudio.clear(tile.viewport.video);
+  }
   $("pick").classList.add("closed");
   const sent = $("sent");
   sent.hidden = false;
@@ -200,16 +213,17 @@ function flashClosed() {
 // ------------------------------------------------------------------------------------------- one variant, large
 
 let detailIndex = -1;
+let gridAudio = null;
 const detail = new Viewport($("detail-port"), {
   onChange: () => detail.layout(),
   onClick: () => { toggleMark(tiles[detailIndex]); },
   onDoubleClick: () => closeDetail(),
   onDuration: () => pickTimeline.measure(),
-}, $("detail-sound"));
+}, $("detail-sound"), $("detail-video-audio"));
 
 // A sound goes on in the view that opens, from the same moment, playing if it played.
 function handOver(from, to) {
-  if (from.media?.kind !== "audio" || !to.sound) return;
+  if (from.media?.kind !== "audio") return;
   const play = from.sound.playing || Boolean(from.sound.wanted?.play);
   const time = from.sound.time;
   from.sound.pause();
@@ -219,6 +233,10 @@ function handOver(from, to) {
 function openDetail(index) {
   if (!tiles.length) return;
   const previous = detailIndex >= 0 ? null : tiles[(index + tiles.length) % tiles.length].viewport;
+  if (previous) {
+    gridAudio = tiles.find((t) => t.viewport.hasVideoAudio && t.viewport.video === PlaybackAudio.video)?.viewport;
+    if (gridAudio) PlaybackAudio.clear(gridAudio.video);
+  }
   detailIndex = (index + tiles.length) % tiles.length;
   const tile = tiles[detailIndex];
   $("detail").hidden = false;
@@ -228,9 +246,12 @@ function openDetail(index) {
   $("detail-check").checked = tile.check.checked;
   $("detail-check").disabled = pick.closed;
   $("detail-choose").disabled = pick.closed;
-  detail.reset();
+  if (tile.viewport.model) {
+    if (!detail.model) detail.view = { ...tile.viewport.view };
+  } else detail.reset();
   detail.show(tile.item.media);
   if (previous) handOver(previous, detail);
+  detail.enableVideoAudio();
   pickTimeline.attach([...tiles.map((t) => t.viewport), detail]);
 }
 
@@ -240,6 +261,8 @@ function closeDetail() {
   detailIndex = -1;
   detail.stop();
   $("detail").hidden = true;
+  if (!PlaybackAudio.video) gridAudio?.enableVideoAudio();
+  gridAudio = null;
   pickTimeline.attach(tiles.map((t) => t.viewport));
 }
 $("detail-close").addEventListener("click", closeDetail);

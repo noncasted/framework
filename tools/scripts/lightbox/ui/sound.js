@@ -1,12 +1,54 @@
 "use strict";
 
+// Route sound to one player in the window, whether it is a video or a standalone recording.
+class PlaybackAudio {
+  static video = null;
+  static onReplaced = null;
+  static volume = 0.7;
+
+  static select(video, onReplaced = null) {
+    if (PlaybackAudio.video === video) return;
+    const previous = PlaybackAudio.onReplaced;
+    PlaybackAudio.clear(PlaybackAudio.video);
+    previous?.();
+    PlaybackAudio.video = video;
+    PlaybackAudio.onReplaced = onReplaced;
+    video.muted = false;
+    PlaybackAudio.applyVolume(video);
+  }
+
+  static clear(video) {
+    if (!video || PlaybackAudio.video !== video) return;
+    video.muted = true;
+    PlaybackAudio.video = null;
+    PlaybackAudio.onReplaced = null;
+  }
+
+  static bindVolume(slider) {
+    slider.value = PlaybackAudio.volume;
+    slider.addEventListener("input", () => {
+      PlaybackAudio.volume = Number(slider.value);
+      for (const other of document.querySelectorAll("input.volume")) other.value = slider.value;
+      if (PlaybackAudio.video) PlaybackAudio.applyVolume(PlaybackAudio.video);
+    });
+    slider.addEventListener("pointerup", () => slider.blur());
+    slider.addEventListener("change", () => slider.blur());
+  }
+
+  // WebKit's GStreamer backend can lose volume changes while paused and only forwards a change to PipeWire.
+  static applyVolume(video) {
+    const volume = PlaybackAudio.volume;
+    video.volume = volume > 0.5 ? volume - 0.01 : volume + 0.01;
+    video.volume = volume;
+  }
+}
+
 // The player of a sound under its picture: play / pause, a position slider, the clock and the volume. Every sound has
 // its own player and its own position; one sound plays at a time (starting one pauses the one that played), and the
 // volume is shared by all of them. The sound repeats until paused: by the player, not by the loop attribute (a looping
 // element of the GStreamer player of WebKit jumps to the start about 2 s into its first playback).
 class SoundBar {
   static active = null;
-  static volume = 0.7;
 
   constructor(element, viewport) {
     this.element = element;
@@ -15,35 +57,21 @@ class SoundBar {
     this.button = element.querySelector(".play");
     this.seek = element.querySelector(".seek");
     this.clock = element.querySelector(".clock");
-    this.volume = element.querySelector(".volume");
     this.wanted = null;   // {time, play} asked before the file was loaded
     this.timer = 0;
     this.button.addEventListener("click", () => { this.toggle(); this.button.blur(); });
     this.seek.addEventListener("input", () => this.moveTo(Number(this.seek.value)));
-    this.volume.addEventListener("input", () => SoundBar.setVolume(Number(this.volume.value)));
+    PlaybackAudio.bindVolume(element.querySelector(".volume"));
     // The arrows and the space of the keyboard stay the keys of the window, not of the sliders.
-    for (const slider of [this.seek, this.volume]) {
-      slider.addEventListener("pointerup", () => slider.blur());
-      slider.addEventListener("change", () => slider.blur());
-    }
+    this.seek.addEventListener("pointerup", () => this.seek.blur());
+    this.seek.addEventListener("change", () => this.seek.blur());
     this.video.addEventListener("loadedmetadata", () => this.loaded());
     for (const event of ["play", "pause", "seeked"]) this.video.addEventListener(event, () => this.render());
-    this.video.addEventListener("playing", () => this.applyVolume());
-    this.video.addEventListener("ended", () => { this.video.currentTime = 0; this.play(); });
-  }
-
-  static setVolume(volume) {
-    SoundBar.volume = volume;
-    for (const slider of document.querySelectorAll(".soundbar .volume")) slider.value = volume;
-    SoundBar.active?.applyVolume();
-  }
-
-  // The GStreamer player of WebKit does not always pass the volume of the element to its audio stream (a volume set while
-  // the stream is paused is lost, and the stream may start at the volume PipeWire remembers for the application), and it
-  // passes only a change: the volume is set again, through another value, whenever the sound starts or the slider moves.
-  applyVolume() {
-    this.video.volume = SoundBar.volume > 0.5 ? SoundBar.volume - 0.01 : SoundBar.volume + 0.01;
-    this.video.volume = SoundBar.volume;
+    this.video.addEventListener("ended", () => {
+      if (this.viewport.media?.kind !== "audio") return;
+      this.video.currentTime = 0;
+      this.play();
+    });
   }
 
   // A new sound in the viewport: from the start, paused.
@@ -56,16 +84,22 @@ class SoundBar {
 
   hide() {
     this.pause();
+    if (SoundBar.active === this) SoundBar.active = null;
     this.element.hidden = true;
   }
 
   get playing() { return !this.video.paused; }
-  get ready() { return Boolean(this.viewport.objectUrl) && this.video.readyState >= 1; }
+  get ready() { return this.video.readyState >= 1; }
   get time() { return this.wanted ? this.wanted.time : this.video.currentTime; }
 
   // Go on from the moment t, playing or paused (the large view takes over from its tile and back).
   start(time, play) {
-    if (!this.ready) { this.wanted = { time, play }; this.render(); return; }
+    if (!this.ready) {
+      this.wanted = { time, play };
+      if (play) this.play();
+      else this.render();
+      return;
+    }
     this.video.currentTime = time;
     if (play) this.play();
     else this.render();
@@ -81,9 +115,9 @@ class SoundBar {
   toggle() { if (this.playing || this.wanted?.play) this.pause(); else this.play(); }
 
   play() {
-    if (!this.ready) { this.wanted = { time: this.time, play: true }; this.render(); return; }
-    if (SoundBar.active && SoundBar.active !== this) SoundBar.active.pause();
     SoundBar.active = this;
+    PlaybackAudio.select(this.video, () => this.pause());
+    if (!this.ready) { this.wanted = { time: this.time, play: true }; this.render(); return; }
     // A pause right after the start interrupts it; nothing else is expected to fail.
     this.video.play().catch((error) => { if (error.name !== "AbortError") throw error; });
     clearInterval(this.timer);
@@ -94,7 +128,10 @@ class SoundBar {
   pause() {
     if (this.wanted) this.wanted.play = false;
     clearInterval(this.timer);
-    if (this.playing) this.video.pause();
+    if (this.viewport.media?.kind === "audio") {
+      this.video.pause();
+      PlaybackAudio.clear(this.video);
+    }
     this.render();
   }
 
@@ -110,7 +147,6 @@ class SoundBar {
     this.button.title = playing ? "Пауза" : "Слушать";
     this.seek.value = time;
     this.clock.textContent = `${formatSeconds(time)} / ${formatSeconds(Number(this.seek.max))} с`;
-    this.volume.value = SoundBar.volume;
     this.element.classList.toggle("playing", playing);
     this.viewport.placePlayhead(time);
   }

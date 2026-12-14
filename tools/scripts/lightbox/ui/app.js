@@ -6,10 +6,17 @@
 
 let activePane = "view";
 function showPane(name) {
+  const changed = activePane !== name;
+  if (changed) {
+    SoundBar.active?.pause();
+    PlaybackAudio.clear(PlaybackAudio.video);
+  }
   activePane = name;
   for (const tab of document.querySelectorAll(".tab")) tab.classList.toggle("active", tab.dataset.pane === name);
   for (const pane of document.querySelectorAll(".pane")) pane.classList.toggle("active", pane.id === name);
   if (name === "pick") $("pick-tab").classList.remove("attention");
+  if (changed && name === "view") viewer.enableVideoAudio();
+  if (changed && name === "pick") enablePickVideoAudio();
 }
 for (const tab of document.querySelectorAll(".tab")) tab.addEventListener("click", () => showPane(tab.dataset.pane));
 
@@ -17,19 +24,28 @@ for (const tab of document.querySelectorAll(".tab")) tab.addEventListener("click
 
 const history = [];
 let current = -1;
+let mediaBase;
+
+function playbackUrl(src) {
+  return new URL(new URL(src).pathname.slice(1), mediaBase).href;
+}
+
 const viewer = new Viewport($("view-port"), {
   onChange: () => viewer.layout(),
-  onDoubleClick: () => (viewer.view.k === 1 ? viewer.pixel() : viewer.reset()),
+  onDoubleClick: () => (!viewer.model && viewer.view.k === 1 ? viewer.pixel() : viewer.reset()),
   onSize: (size) => { if (current >= 0) history[current].size = size; renderViewMeta(); },
   onDuration: () => viewerTimeline.measure(),
-}, $("view-sound"));
+}, $("view-sound"), $("view-video-audio"));
 const viewerTimeline = new Timeline([$("view-timeline")]);
 
 function addShown(items, select) {
   for (const item of items) {
     history.push(item);
     const thumb = document.createElement("img");
-    thumb.src = thumbnail(item.media);
+    if (item.media.kind === "model") {
+      thumb.alt = "3D";
+      modelThumbnail(item.media, thumb).catch((error) => { thumb.alt = "Ошибка 3D"; console.error(error); });
+    } else thumb.src = thumbnail(item.media);
     thumb.title = `${item.from}\n${item.path}`;
     const index = history.length - 1;
     thumb.addEventListener("click", () => selectShown(index));
@@ -45,6 +61,7 @@ function selectShown(index) {
   const item = history[index];
   viewer.reset();
   viewer.show(item.media);
+  if (activePane === "view") viewer.enableVideoAudio();
   viewerTimeline.start([viewer]);
   const thumbs = $("view-strip").children;
   for (let i = 0; i < thumbs.length; i++) thumbs[i].classList.toggle("current", i === index);
@@ -55,7 +72,7 @@ function selectShown(index) {
 function renderViewMeta() {
   const item = history[current];
   $("view-from").textContent = item.from;
-  const size = item.size ? `  ·  ${item.size.w}×${item.size.h}` : "";
+  const size = item.size && item.media.kind !== "model" ? `  ·  ${item.size.w}×${item.size.h}` : "";
   const summary = mediaSummary(item.media);
   $("view-meta").textContent = `${item.path}  ·  ${item.time}${size}${summary ? `  ·  ${summary}` : ""}  ·  `
     + `${current + 1}/${history.length}`;
@@ -78,6 +95,7 @@ document.addEventListener("keydown", (e) => {
     if (e.key === "Escape") closeDetail();
     else if (e.key === "ArrowLeft") openDetail(detailIndex - 1);
     else if (e.key === "ArrowRight") openDetail(detailIndex + 1);
+    else if (e.key === " " && detail.media?.kind === "video") pickTimeline.toggle();
     else if (e.key === " ") toggleMark(tiles[detailIndex]);
     else if (!zoomKeys(e, (a) => a(detail))) return;
     e.preventDefault();
@@ -96,7 +114,8 @@ document.addEventListener("keydown", (e) => {
   if (zoomKeys(e, eachZoomTarget)) { e.preventDefault(); return; }
   if (e.key === "Enter") { submit(markedLabels()); e.preventDefault(); return; }
   // Space: the sound played last, else the timeline.
-  if (e.key === " " && SoundBar.active && tiles.some((t) => t.viewport.sound === SoundBar.active)) {
+  if (e.key === " " && SoundBar.active && (!PlaybackAudio.video || PlaybackAudio.video === SoundBar.active.video)
+      && tiles.some((t) => t.viewport.sound === SoundBar.active)) {
     SoundBar.active.toggle();
     e.preventDefault();
     return;
@@ -111,7 +130,10 @@ document.addEventListener("keydown", (e) => {
 window.cv = {
   receive(message) {
     switch (message.type) {
-      case "history": addShown(message.items, true); break;
+      case "history":
+        mediaBase = message.mediaBase;
+        addShown(message.items, true);
+        break;
       case "shown":
         addShown(message.items, true);
         if (activePane !== "view" && !(pick && !pick.closed)) showPane("view");
@@ -123,3 +145,11 @@ window.cv = {
   },
 };
 post({ type: "ready" });
+
+// The picture of a media for a thumbnail.
+function thumbnail(media) {
+  if (media.kind === "frames") return media.frames[0];
+  if (media.kind === "video") return media.poster;
+  if (media.kind === "audio") return media.picture;
+  return media.src;
+}

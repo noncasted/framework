@@ -1,6 +1,6 @@
 ---
 name: visualize
-description: For visual tasks - before changing the project, produce N distinct variants of the visual (sprites, icons, UI, palettes, effects, scene looks), compose a labelled contact sheet PNG (and a GIF when animated) and show the individual variants in Lightbox for the user to compare or pick. Use when the user runs /visualize [N] [conditions / style], or asks for visual options, variants, mockups or a choice of look before implementation ("варианты визуала", "покажи варианты", "сделай N вариантов", "мокапы", "на выбор").
+description: For visual tasks - before changing the project, produce N distinct variants of the visual (3D models, sprites, icons, UI, palettes, effects, scene looks), compose a labelled contact sheet PNG (and a GIF when animated) and show the individual variants in Lightbox for the user to compare or pick. Use when the user runs /visualize [N] [conditions / style], or asks for visual options, variants, mockups or a choice of look before implementation ("варианты визуала", "покажи варианты", "сделай N вариантов", "мокапы", "на выбор").
 ---
 
 # Visualize Skill
@@ -54,6 +54,9 @@ Pick the tool by the subject (several can mix). The project's own generators com
   `mcp__pixellab__pixelart_workbench` - draw deterministically, keep the script next to the output;
 - AI pixel art (characters, objects, concept): `mcp__pixellab__*` generators - then fix palette and size
   (`reduce_colors`, own palette mapping); check balance with `get_balance` before large batches;
+- 3D models: keep the editable sources and export one model per variant with matching forward and up axes. Render
+  a still from the same camera for each sheet cell. For the interactive comparison pass the model files themselves
+  to Lightbox (Step 5). Check the visible geometry and materials, including from the back.
 - effects / animation: `mcp__pixellab__vfx_workbench`, frame folders;
 - the look of a scene / screen in game: Unity renders (`.claude/docs/UNITY_EDITOR_WORKFLOW.md`: Play without
   `OpenScene`, screenshots to `client/Temp/Screenshots`), one render per variant setup. Variants of materials, lights
@@ -121,6 +124,11 @@ the frame of D"). Do not implement before the answer.
 
   The command's JSON is the answer. `note` carries a mix of variants. An empty `selected` with a note means none fits,
   so make new variants based on the note.
+  For 3D use the same command with `"A=<dir>/A_<slug>.blend:<caption>" "B=<dir>/B_<slug>.glb:<caption>"`.
+  Lightbox runs Blender in the background for BLEND, GLB, glTF, OBJ, FBX, STL and PLY. Keep external textures
+  and companion files beside the sources. The preview is static (visible active scene, glTF-compatible materials,
+  studio lighting, each model fitted independently). Drag to orbit, middle-drag to pan, wheel to zoom, 0 to reset.
+  The grid links rotations and zoom by default. Double-click to enlarge and use left/right to compare at that angle.
   A folder of frames plays at `--delay` ms; GIFs, videos and folders share one timeline with a slider (the longest
   sets its length, a shorter one holds its last frame). A cancelled pick (exit 3) is no answer: ask in text.
 - If Lightbox cannot be launched after the available recovery steps, report the specific blocker, show the sheet in chat,

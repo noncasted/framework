@@ -14,7 +14,7 @@ MIME = {
     ".mkv": "video/x-matroska",
     ".mp3": "audio/mpeg", ".wav": "audio/wav", ".ogg": "audio/ogg", ".oga": "audio/ogg", ".opus": "audio/ogg",
     ".flac": "audio/flac", ".m4a": "audio/mp4", ".aac": "audio/aac",
-    ".html": "text/html", ".js": "text/javascript", ".css": "text/css",
+    ".glb": "model/gltf-binary", ".html": "text/html", ".js": "text/javascript", ".css": "text/css",
 }
 
 
@@ -44,16 +44,21 @@ class Store:
         shutil.copyfile(source, self.images / name)
         return f"cv://img/{name}"
 
-    def media(self, path, delay):
+    def media(self, item, delay):
         """What the page plays for a file or a folder of frames (media.py); delay: seconds per frame of a folder."""
-        source = Path(path)
+        if "model" in item:
+            name = self.new_name(".glb")
+            item["model"].rename(self.images / name)
+            return {"kind": "model", "src": f"cv://ui/models/{name}"}
+        source = Path(item["path"])
         if source.is_dir():
             frames = [self.snapshot(p) for p in sorted(p for p in source.iterdir() if p.suffix.lower() == ".png")]
             return {"kind": "frames", "frames": frames, "durations": [delay] * len(frames)}
         if is_video(source):
             poster = self.new_name(".png")
-            duration = video_info(source, self.images / poster)
-            return {"kind": "video", "src": self.snapshot(source), "duration": duration, "poster": f"cv://img/{poster}"}
+            duration, has_audio = video_info(source, self.images / poster)
+            return {"kind": "video", "src": self.snapshot(source), "duration": duration,
+                    "poster": f"cv://img/{poster}", "hasAudio": has_audio}
         if is_audio(source):
             picture = self.new_name(".png")
             duration = audio_info(source, self.images / picture)
@@ -75,7 +80,7 @@ class Store:
     def add_shown(self, items):
         added = []
         for item in items:
-            entry = {"media": self.media(item["path"], 0), "path": item["path"], "from": item["from"],
+            entry = {"media": self.media(item, 0), "path": item["path"], "from": item["from"],
                      "time": time.strftime("%H:%M:%S")}
             self.history.append(entry)
             added.append(entry)

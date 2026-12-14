@@ -18,9 +18,11 @@ class Timeline {
     const bar = {
       element,
       play: element.querySelector(".play"),
-      slider: element.querySelector("input"),
+      slider: element.querySelector(".seek"),
       clock: element.querySelector(".clock"),
+      volume: element.querySelector(".volume"),
     };
+    PlaybackAudio.bindVolume(bar.volume);
     bar.play.addEventListener("click", () => this.toggle());
     // Moving the slider pauses the clock: the moment stays on screen to be compared.
     bar.slider.addEventListener("input", () => {
@@ -58,6 +60,7 @@ class Timeline {
     for (const bar of this.bars) {
       bar.element.hidden = this.length === 0;
       bar.slider.max = this.length;
+      bar.volume.hidden = !this.targets.some((v) => v.hasVideoAudio);
     }
     this.render();
   }
