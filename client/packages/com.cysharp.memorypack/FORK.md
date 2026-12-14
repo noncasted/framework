@@ -1,12 +1,12 @@
 # FORK: MemoryPack.Core for the WebGL client
 
-A trimmed build of [MemoryPack](https://github.com/Cysharp/MemoryPack) 1.21.4 (MIT, see `LICENSE.md`). The client uses it instead of the DLL from NuGet. The backend still takes the full package from NuGet, the wire format is the same.
+A trimmed build of [MemoryPack](https://github.com/Cysharp/MemoryPack) 1.22.0 (MIT, see `LICENSE.md`), built for `net10.0`. The client uses it instead of the DLL from NuGet. The backend still takes the full package from NuGet, the wire format is the same.
 
 ## Why
 
 The NuGet version marks almost all of its formatters `[Preserve]` and registers them in the static constructor of `MemoryPackFormatterProvider`. So the Unity linker cannot strip them, and the WebGL build got System.Collections.Immutable, Brotli (the native encoder), BigInteger and System.Numerics, Uri, TimeZoneInfo, CultureInfo, Regex (through `TypeFormatter`) and tuples of up to 8 items. That is about 200 KB br of code and metadata. `link.xml` does not help here: it can only preserve, not remove `[Preserve]`.
 
-The sources cannot go into Unity as they are: they need C# 11, and Unity compiles C# 9. So the DLL is built separately with the regular dotnet SDK.
+The sources are built separately with the regular dotnet SDK (`net10.0`) into `Runtime/MemoryPack.Core.dll` so Unity receives a precompiled trimmed `net10.0` assembly matching the `NET7_0_OR_GREATER` (`static abstract`) code emitted by `MemoryPack.Generator` under Unity 7000.0 (`net10.0`).
 
 ## What is removed from the original
 
@@ -15,6 +15,7 @@ The sources cannot go into Unity as they are: they need C# 11, and Unity compile
 - `MemoryPackFormatterProvider`: the registrations of these types and of System.Numerics (Complex, Vector*, Matrix*, Plane, Quaternion), the fallback path for Lazy, tuples, Immutable and multidimensional arrays.
 - The `*.tt` templates (the generated `.cs` stay).
 - The second round (the WebGL size on Unity 7000.0.0a20, −34 KiB br): the formatters of collections that no protocol of the games has (Stack, Queue, LinkedList, HashSet, SortedSet, PriorityQueue, Collection, ObservableCollection, Concurrent*, SortedDictionary, SortedList, ReadOnlyCollection, ReadOnlyObservableCollection, BlockingCollection), the interface formatters except `IReadOnlyList` and `IReadOnlyDictionary` (with the internal Grouping / Lookup), the array-like ones (`ArraySegment`, `Memory`, `ReadOnlyMemory`, `ReadOnlySequence`, `MemoryPool`, `ReadOnlyMemoryPool` and their attributes), and of the known types `decimal` and `DateTimeOffset`.
+- The `1.22.0` / `net10.0` update: also omits the `RegisterWellKnownTypesFormatters` registrations for `Net10DateTimeOffset`, `UnityDateTimeOffset`, and the `#if NET7_0_OR_GREATER` block (`Rune`, `DateOnly`, `TimeOnly`, `Half`, `Int128`, `UInt128`) so switching the build to `net10.0` does not pull unused formatters into WebGL.
 
 The protocol (`shared/`) uses only primitives, `string`, `Guid`, `DateTime`, `TimeSpan`, arrays, `List`, `Dictionary`, `IReadOnlyList`, `IReadOnlyDictionary`, `Nullable` and unions. If a type from the removed list is added to the protocol, Shared.Game does not compile in Unity (the generator finds no formatter) or the serialization throws `MemoryPackSerializationException` "not registered". Then bring the needed file back from the original repository.
 
@@ -29,5 +30,5 @@ The script puts the DLL into `Runtime/MemoryPack.Core.dll` of this package, the 
 ## Contents of the package
 
 - `Runtime/MemoryPack.Core.dll` - the trimmed build (the result of `Source~/build.sh`).
-- `Analyzers/MemoryPack.Generator.dll` - the generator from NuGet 1.21.4, unchanged.
-- `Source~/` - the sources of the trimmed build. The history of the fork in git: the commit "Upstream MemoryPack.Core 1.21.4 source" is the original, the next one the removals.
+- `Analyzers/MemoryPack.Generator.dll` - the generator from NuGet 1.22.0, unchanged.
+- `Source~/` - the sources of the trimmed build. The history of the fork in git: the commit "Upstream MemoryPack.Core 1.22.0 source" is the original, the next one the removals.
