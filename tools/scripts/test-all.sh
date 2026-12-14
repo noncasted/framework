@@ -192,13 +192,16 @@ kill_stage_processes() {
 stage_unity() {
     local stage="$1" project="$2" platform="$3" code=0
     TEST_ALL_STAGE="$LOGS/$stage" limited "$stage" "$UNITY" -batchmode -projectPath "$project" -runTests -testPlatform "$platform" \
-        -testResults "$LOGS/$stage.xml" -logFile "$LOGS/$stage.log" >"$LOGS/$stage.out" 2>&1 || code=$?
+        -enable-alc-leak-detection -testResults "$LOGS/$stage.xml" -logFile "$LOGS/$stage.log" >"$LOGS/$stage.out" 2>&1 || code=$?
     kill_stage_processes "$stage"
     record_report "$stage" "$code" "$LOGS/$stage.xml"
-    # No failed test in the report and still a failure: the cause is in the log (compile errors, a crash, a second editor).
+    # No failed test in the report and still a failure: the cause is in the log (compile errors, ALC leaks, a crash, a second editor).
     if [[ ! -s "$LOGS/$stage.failed" ]] && ! passed "$stage"; then
-        grep -m 10 -E "error CS|Caught fatal signal|another Unity instance|Multiple Unity instances" "$LOGS/$stage.log" \
+        grep -m 10 -E "error CS|Caught fatal signal|another Unity instance|Multiple Unity instances|ALCLeak|AssemblyLoadContext" "$LOGS/$stage.log" \
             >"$LOGS/$stage.failed" || true
+        if (( code == 3 )); then
+            echo "exit 3 (possible ALC leak): check $project/Logs/ALCLeaks-*.json" >>"$LOGS/$stage.failed"
+        fi
     fi
 }
 

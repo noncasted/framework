@@ -61,6 +61,8 @@ iPad 7 (A10, 3 GB) is iPadOS 18.2.1; the Android phone is a Mali-G52 MC2 with Ch
 | `Unable to parse ...framework.js.br`, `function signature mismatch` after a release, 503 | [B12](#b12-the-server-of-the-build) |
 | `ld.lld: undefined symbol` / `duplicate symbol` of a native plugin | [B13](#b13-native-code-in-a-webgl-build) |
 | 7000.0.0a16+: player stops at start, `Unable to load required ICU Globalization data` / an ICU call failed | [B14](#b14-submodule-stripping-on-the-net-10-bcl) |
+| .NET 10 APIs (`FrozenDictionary`, `GetAlternateLookup`, `Span.Split`) bloat wasm or run slower on WebGL than on desktop | [R11](#r11-webgl-il2cpp-optimize-size-net-10-traps) |
+| WebGL player hangs on `Task.Run` / `Task.Delay` / `HttpClient` / `ClientWebSocket` / `UniTask.RunOnThreadPool` / blocking waits (`FWR007`–`FWR009`) | [B16](#b16-webgl-compatibility-analyzer-rules-fwr007fwr009) |
 | Mini App collapses on a swipe, wrong insets in Telegram | [T2](#t2-the-mini-app-shell) |
 | Telegram build: stuck on the loading screen outside Telegram | [T1](#t1-a-telegram-build-outside-telegram) |
 
@@ -298,6 +300,21 @@ iPad 7 (A10, 3 GB) is iPadOS 18.2.1; the Android phone is a Mali-G52 MC2 with Ch
   for faster ECS-style code (pixel-swarm b9a7ebda). A build check for it is open.
 - Burst compiles to wasm on WebGL (`lib_burst_generated.wasm`, `--opt-for-size`, no SIMD, the main thread only): expect a
   small gain against IL2CPP.
+
+### R11. WebGL IL2CPP `Optimize Size` .NET 10 traps
+- Never extrapolate desktop CoreCLR JIT microbenchmarks to WebGL IL2CPP `Optimize Size`: stripped `7000.0.0b1` (`aggressive-lean`,
+  `gzip -9`) measurements reversed several CoreCLR wins (`docs/unity-net10-findings.md`).
+- **`FrozenDictionary` / `FrozenSet`:** `+33.25 KiB` gzip (`+17.47 KiB` WASM, `+18.50 KiB` `global-metadata.dat`), `7x` slower
+  construction (`100 -> 700 us`), and a `1.7 ms` lazy-freeze stall for only `-10 ns/op` (`45 -> 35 ns`) — do not adopt on WebGL.
+- **`Dictionary.GetAlternateLookup<ReadOnlySpan<char>>`:** `14.4x` slower on WebGL (`410 -> 5,895 ns` vs `-36.7%` on CoreCLR)
+  because IL2CPP `Optimize Size` does not devirtualize `IAlternateEqualityComparer`.
+- **`ReadOnlySpan<char>.Split`:** `2.05x` slower on WebGL multi-line parsing (`12,650 -> 25,950 ns` on `GlCallError` vs `-20.8%`
+  on CoreCLR) due to scalar `SpanSplitEnumerator` fallback when SIMD is stripped.
+- **Prefer on WebGL (`net10.0`):** `CollectionsMarshal.AsSpan` (`-58.3%`, `120 -> 50 ns`) and
+  `CollectionsMarshal.GetValueRefOrAddDefault` (`-43.5%`, `39.1 -> 22.1 us`, `-0.03 KiB` gzip combined; never use `AsSpan` on
+  callback-invoking lists like `ModifiableList`, `EventSource`, `Lifetime.Terminate`, or `Updater`), and 1-member `static abstract`
+  interfaces (`-0.74 KiB` gzip across 20 scopes, `-0.51 KiB` WASM / `-0.22 KiB` metadata, removes `<>c` display classes and
+  `Delegate.Method` reflection).
 
 ## iOS / iPadOS Safari
 
@@ -604,6 +621,26 @@ switcher does. A test after the game has hung the GPU measures the stuck browser
 - Without the Cache API (plain http, P3) every opening fetches again, with one log line. `IsPreloaded` puts the bundle into the `.data`.
 - Before 0.8 it was one content directory fetched by Range requests over an archive of zeros (MEMFS times pinned, `cache: 'no-store'`):
   all that is gone with it.
+
+### B16. WebGL compatibility analyzer rules (`FWR007`–`FWR009`)
+- Symbol-based Roslyn rules in `Framework.Analyzers` catch .NET APIs that compile cleanly under `UNITY_WEBGL` but hang or fail in
+  the WebGL player:
+  - **`FWR007` (Error) — unsupported threading, TPL, timers, async `FileStream`, and ThreadPool UniTask:** `Task.Run`,
+    `TaskFactory.StartNew`, `Task.Delay`, `ThreadPool.*`, `Thread`, `System.Threading.Timer`, timeout
+    `CancellationTokenSource(int/TimeSpan)` / `CancelAfter` (parameterless `new CancellationTokenSource()` is allowed),
+    `Parallel.*`, PLINQ (`AsParallel`), `FileStream.*Async` (use synchronous `FileStream` on `MEMFS`), and
+    `UniTask.RunOnThreadPool` / `SwitchToThreadPool` / `Run` (these call `ThreadPool.QueueUserWorkItem` with no WebGL guard;
+    `UniTask.Delay` uses `PlayerLoopTiming` and is safe).
+  - **`FWR008` (Error) — unsupported .NET networking:** `HttpClient` / `HttpClientHandler` / `SocketsHttpHandler`, `WebRequest` /
+    `WebClient`, `System.Net.Sockets` (`Socket`, `TcpClient`, `UdpClient`, `NetworkStream`), `System.Net.Dns`, and
+    `ClientWebSocket` (also pulls `System.Net`/TLS into wasm). Use `UnityWebRequest`, `JsWebSocket`, or JS `fetch`/WebRTC plugins.
+  - **`FWR009` (Warning) — blocking waits:** `Task.Wait` / `WaitAll` / `WaitAny`, `Task<T>.Result`, explicit
+    `GetAwaiter().GetResult()`, `WaitHandle.Wait*`, `Thread.Sleep` / `Join`, `ManualResetEventSlim.Wait`, `SemaphoreSlim.Wait`.
+    `await task` (`IAwaitOperation`) is clean.
+- **Guard pattern:** wrap desktop/editor-only runtime classes or branches in `#if !UNITY_WEBGL || UNITY_EDITOR` (not a runtime
+  `Application.platform` `if`, which neither satisfies the analyzer nor strips dead code under IL2CPP).
+- **Activation:** defaults to `auto` (`UNITY_WEBGL && !UNITY_EDITOR`; skips `*.Editor`, `Editor/`, tests, and third-party code).
+  Set `framework_rules.webgl_compat = true` in `.editorconfig` to enforce during `dotnet build` / CI without a WebGL player build.
 
 
 ## Telegram WebView

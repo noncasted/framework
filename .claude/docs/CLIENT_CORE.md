@@ -72,3 +72,27 @@
   editor is not focused; check with `HierarchyBindingsValidator`.
 - **`[Inject]` methods** of a type that may be registered from another assembly are `public`: the generator does
   not see an `internal` method of a foreign assembly and does not call it (diagnostic CINGR010).
+- **Unity 7 MSBuild and CPM.** On Unity `7000.0.0b1+`, external UPM `file:` packages compile cleanly via generated
+  `*.gen.csproj` files written next to each `.asmdef` (including inside external package folders — ignore `*.gen.csproj` and
+  `*.slnx` in git; DLL-only external packages need an empty marker `.asmdef` for analyzer discovery, removing the `a23`
+  MemoryPack embedding workaround). `UnityProject.Build.props` and `Directory.Build.props` (even with
+  `ProjectSettings/enableDirectoryBuild.config`) apply only to `Assets/` (`$(CurrentPackageName) == ''`), never to embedded
+  or external `file:` packages; package compiler/analyzer settings live in each tree's `.editorconfig`. `Unity.Sdk` does not
+  disable `Directory.Packages.props`, so a Unity project inside a CPM monorepo inherits root CPM and breaks
+  `<PackageReference Version="..." />` (`NU1008` in CLI, opaque `OperationCanceledException` in Unity's `NugetRestoreEngine`)
+  unless it opts out with `<ManagePackageVersionsCentrally>false</ManagePackageVersionsCentrally>` in a local
+  `Directory.Packages.props` (or declares `<PackageVersion>` centrally). CLI builds without the Editor require Unity's bundled
+  `.NET SDK 10.0.303` against `*.slnx` (or `Main.EntryPoint.csproj -p:SolutionDir="<project>/"`); do not commit Unity's
+  generated `NuGet.config` verbatim (it embeds machine-local Unity install paths).
+- **Code reload and ALC leak detection.** Unity 7 loads user and package assemblies into a collectible CoreCLR
+  `AssemblyLoadContext` (`User #N`), unloaded on every code reload, and defaults to `EnterPlayModeOptions.DisableDomainReload`
+  (`~50 ms` Enter Play Mode vs `~833 ms` with domain reload on the 55-asm framework core). Static state in collectible
+  assemblies persists across Play Mode runs under `DisableDomainReload` and must reset explicitly
+  (`[RuntimeInitializeOnLoadMethod(SubsystemRegistration)]` or `[AutoStaticsCleanup]`; `[NoAutoStaticsCleanup]` opts out).
+  A `static` field inside `User #N` does not leak an ALC on reload — an ALC leaks only when a root in the non-collectible
+  `Default` ALC (`AppDomain`, `TimerQueue`, ThreadPool, `GCHandle`, native callbacks) pins `User #N`; unsubscribe in
+  `AssemblyReloadEvents.beforeAssemblyReload`. Gate EditMode/PlayMode test runs with `-enable-alc-leak-detection` (`EXIT=3` on
+  leak, writes `Logs/ALCLeaks-*.json` with `PathToRoot`; use `each-reload` to pinpoint; reserve
+  `-record-managed-allocation-callstacks 2` for targeted debugging as it adds `~90 s`/reload). Never rely on
+  `AssemblyLoadContext.All` to check leaks — it removes an ALC as soon as `Unload()` begins, even when pinned. Keep unused
+  `com.unity.purchasing`, `com.unity.services.*`, and `com.unity.collab-proxy` packages out of `manifest.json` (they leak ALCs).
