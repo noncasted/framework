@@ -3,7 +3,7 @@
   "displayName": "Framework Platform CrazyGames",
   "version": "0.1.0",
   "unity": "7000.0",
-  "description": "CrazyGames: the init of its Unity SDK, saves in its Data module, its midgame and rewarded ads, the moments of the game; without the SDK after a timeout of its init the saves of itch (namespace Global.Publisher.CrazyGames).",
+  "description": "CrazyGames Unity SDK integration for saves, ads, game events, account profiles, offline mode, clipboard and multiplayer invitations. Includes WebGL Brotli postprocessing and a browser test fixture.",
   "dependencies": {
     "com.noncasted.framework.core": "0.1.0",
     "com.noncasted.framework.publish": "0.1.0",

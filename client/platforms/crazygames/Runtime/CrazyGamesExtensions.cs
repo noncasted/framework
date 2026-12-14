@@ -10,13 +10,9 @@ public static class CrazyGamesExtensions
 
     extension(IScopeBuilder builder)
     {
-        // PlatformType.CrazyGames: the SDK is initialised while the scope is built (its Data module is read by the init,
-        // the saves load after it), then its ads, the moments of the game, the invites and the leaderboard. An SDK that
-        // has not initialised in PlatformOptions.SdkInitTimeout (its script blocked) leaves the session without the
-        // platform: the NoPlatform ads, moments, invites and leaderboard, the saves of itch (PlayerPrefs), for the whole
-        // session. Any other platform (this assembly is compiled for PLATFORM_CRAZYGAMES and the editor): the NoPlatform
-        // ads, moments, invites and leaderboard, the saves are the game's. The user: the CrazyGames token and login with
-        // the SDK, else the guest of the game (GuestPlatformAuth, NoPlatformLogin).
+        // Initialize the SDK while building the CrazyGames scope and load its Data module before installing its services.
+        // A timeout selects platform-neutral services and PlayerPrefs saves for the entire session. Other platforms keep
+        // their own saves. Register the game's default clipboard before calling this installer if the game uses one.
         // The choice stays inside this installer: the container generator builds the registrations of an installer
         // called in an arm of the game unconditionally, alternatives exist only between the arms of one method.
         public async UniTask AddCrazyGames(PlatformOptions platform)
@@ -47,6 +43,15 @@ public static class CrazyGamesExtensions
                 builder.Register<CrazyGamesLogin>()
                        .As<IPlatformLogin>();
 
+                builder.Register<CrazyGamesUser>()
+                       .As<IPlatformUser>();
+
+                builder.Register<CrazyGamesOfflineMode>()
+                       .As<IPlatformOfflineMode>();
+
+                builder.Register<CrazyGamesClipboardCopy>()
+                       .As<IClipboardCopy>();
+
                 builder.Register<CrazyGamesBanners>()
                        .As<IPlatformBanners>();
 
@@ -72,6 +77,12 @@ public static class CrazyGamesExtensions
 
                 builder.Register<NoPlatformLogin>()
                        .As<IPlatformLogin>();
+
+                builder.Register<PlatformUser>()
+                       .As<IPlatformUser>();
+
+                builder.Register<NoPlatformOfflineMode>()
+                       .As<IPlatformOfflineMode>();
 
                 builder.Register<NoPlatformBanners>()
                        .As<IPlatformBanners>();

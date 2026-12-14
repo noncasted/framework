@@ -33,8 +33,13 @@ the assets and its generated `GlobalPrefabs` / `GlobalAssets`), so the project's
   that is `Granted` only for an ad watched to its end, `IsRewardedAvailable`, the observable `IsPlaying`, one ad at a time; `IPlatformMoments`:
   one-off `PlatformMoment`s by `Report`, the gameplay by `Play(lifetime)`, overlapping plays counted, the share of the game completed by
   `ReportCompleted(0..100)` (`PlatformCompletion.Of`); `IPlatformLeaderboard`: `Submit(long)` a whole score to the leaderboard of the
-  platform; `NoPlatformAds` / `NoPlatformMoments` / `NoPlatformLeaderboard` elsewhere). The project
-  composes its publisher from the platforms; registrations under a runtime `if` around another installer are all
+  platform; `NoPlatformAds` / `NoPlatformMoments` / `NoPlatformLeaderboard` elsewhere).
+  `IPlatformUser` exposes the profile name, avatar URL and lifetime-bound login listener. `PlatformUser` supplies the
+  guest profile. `IPlatformOfflineMode` exposes the platform's offline status, with `NoPlatformOfflineMode` as its default.
+  `IClipboardCopy` lets the game or platform supply clipboard behavior. A game can opt into `PlatformAdPause`
+  (`IPlatformAds` and `IUpdater`) or `PlatformLogin` (`IPlatformUser` and `IPageReload`) by registering each as
+  `IScopeSetup`. Register the included WebGL `PageReload` as `IPageReload` to reload the page on an account change.
+  The project composes its publisher from the platforms; registrations under a runtime `if` around another installer are all
   built by the generator, so a platform choice is made with `#if` or inside one installer.
 - `browser` (`Internal.Browser`): fullscreen, leave confirmation and clipboard of a web page.
 - `network` (`Internal.Network`, namespace `Internal`): [CLIENT_NETWORK.md](CLIENT_NETWORK.md).
