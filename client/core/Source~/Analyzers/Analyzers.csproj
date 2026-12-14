@@ -15,9 +15,9 @@
     <NoWarn>$(NoWarn);RS2008</NoWarn>
   </PropertyGroup>
   <ItemGroup>
-    <!-- Unity runs Roslyn 4.x: the analyzers pin the same 4.3.0 API as ContainerGenerator. -->
-    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" VersionOverride="4.3.0" PrivateAssets="all" />
-    <PackageReference Include="Microsoft.CodeAnalysis.Analyzers" VersionOverride="3.3.4" PrivateAssets="all" />
+    <!-- Local .NET 10 SDK hosts Roslyn 5.0.0 and Unity 7000 hosts Roslyn 5.6.0: pin the same 5.0.0 API as ContainerGenerator. -->
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" VersionOverride="5.0.0" PrivateAssets="all" />
+    <PackageReference Include="Microsoft.CodeAnalysis.Analyzers" VersionOverride="3.11.0" PrivateAssets="all" />
   </ItemGroup>
   <!-- Only a Release build with -p:CopyToAnalyzers=true writes the dll next to ContainerGenerator.dll: the dll there
        turns the rules on in every game, so a plain build never puts it there. -->

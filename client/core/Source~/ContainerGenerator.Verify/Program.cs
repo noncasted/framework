@@ -7,1274 +7,1275 @@ using ContainerGenerator;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 
-namespace ContainerGenerator.Verify {
-    internal static partial class Program {
-        private static int _failed;
+namespace ContainerGenerator.Verify; 
+internal static partial class Program {
+    private static int _failed;
 
-        public static int Main() {
-            Run("LoadGlobal graph", TestLoadGlobal);
-            Run("ItemFactory.Build graph", TestItemFactoryBuild);
-            Run("CINGR003 missing parameter name", TestMissingRegistration);
-            Run("CINGR003 missing interface in own scope", TestMissingInterface);
-            Run("parent export is typed hole not error", TestParentExportHole);
-            Run("missing on self and parent is CINGR003", TestMissingOnSelfAndParent);
-            Run("parent in other assembly via manifest", TestParentViaManifest);
-            Run("generator driver Internal→Global→Menu", TestGeneratorDriverParentChain);
-            Run("generator driver missing parent is CINGR007", TestGeneratorDriverMissingParent);
-            Run("generator driver with source project references (IDE)", TestGeneratorDriverSourceReferences);
-            Run("generator driver installer of calls only from another assembly", TestGeneratorDriverCallsOnlyInstaller);
-            Run("CINGR004 cycle path", TestCycle);
-            Run("[Inject] picks method by attribute, not name", TestInjectAttribute);
-            Run("IReadOnlyList FullyQualifiedFormat", TestCollectionTypeKey);
-            Run("LoadGlobal emit compiles", TestLoadGlobalEmit);
-            Run("Marker array order matches registration", TestMarkerOrderEmit);
-            Run("Transient has method not field", TestTransientEmit);
-            Run("Transient in marker list is created per ResolveAll", TestTransientMarkerEmit);
-            Run("CINGR003 does not emit class", TestMissingDoesNotEmit);
-            Run("CINGR001 uncovered syntax", TestUncoveredSyntax);
-            Run("Marker collection order", TestMarkerCollectionOrder);
-            Run("registry AttachBuilder is not an installer", TestRegistryAttachIsNotInstaller);
-            Run("1b cross-assembly installer no CINGR002", TestCrossAssemblyManifest);
-            Run("1b harvested local functions keep order", TestHarvestLocalFunctionOrder);
-            Run("harvest keeps repeated generic installer calls", TestHarvestRepeatedGenericInstaller);
-            Run("1c entity Load splits ItemFactory variants", TestEntityItemVariants);
-            Run("1c entity emit two classes", TestEntityItemEmit);
-            Run("1c separate local roots in one method get distinct classes", TestEntityItemSplitEmit);
-            Run("1c Actor variants bind stripped Panel", TestEntityActorStrippedPanel);
-            Run("1c CINGR006 duplicate view type names both paths", TestCingr006DuplicateView);
-            Run("1c CINGR006 skips base view type", TestCingr006BaseViewSkipped);
-            Run("1c CINGR006 skips SceneServicesFactory", TestCingr006SceneFactorySkipped);
-            Run("1c CINGR005 non-enumerable variant condition", TestCingr005Unenumerable);
-            Run("generic installer in same assembly", TestGenericInstallerSameAssembly);
-            Run("generic installer via manifest", TestGenericInstallerViaManifest);
-            Run(".As on installer return from other assembly", TestGenericInstallerReturnAs);
-            Run("generic installer emit with nested type args", TestGenericInstallerNestedEmit);
-            Run("generic RegisterCommand nested emit", TestGenericRegisterCommandEmit);
-            Run("Injectable gets Inject case only", TestInjectableEmit);
-            Run("Injectable CINGR008 and not resolvable", TestInjectableErrors);
-            Run("primitive found by attribute under any name", TestPrimitiveByAttribute);
-            Run("unmarked Register is an installer call, not a primitive", TestUnmarkedRegisterIsNotPrimitive);
-            Run("builder.Inject calls [Inject] on every instance", TestInjectEveryInstance);
-            RunRegressionCases();
-            RunLogCases();
-            RunAuditCases();
-            RunContentCases();
-            RunLambdaRootCases();
-            RunHarvestCases();
-            if (_failed == 0)
-                Console.WriteLine("ALL PASSED");
-            else
-                Console.WriteLine("FAILED " + _failed);
-            return _failed == 0 ? 0 : 1;
+    public static int Main() {
+        Run("LoadGlobal graph", TestLoadGlobal);
+        Run("ItemFactory.Build graph", TestItemFactoryBuild);
+        Run("CINGR003 missing parameter name", TestMissingRegistration);
+        Run("CINGR003 missing interface in own scope", TestMissingInterface);
+        Run("parent export is typed hole not error", TestParentExportHole);
+        Run("missing on self and parent is CINGR003", TestMissingOnSelfAndParent);
+        Run("parent in other assembly via manifest", TestParentViaManifest);
+        Run("generator driver Internal→Global→Menu", TestGeneratorDriverParentChain);
+        Run("generator driver missing parent is CINGR007", TestGeneratorDriverMissingParent);
+        Run("generator driver with source project references (IDE)", TestGeneratorDriverSourceReferences);
+        Run("generator driver installer of calls only from another assembly", TestGeneratorDriverCallsOnlyInstaller);
+        Run("CINGR004 cycle path", TestCycle);
+        Run("[Inject] picks method by attribute, not name", TestInjectAttribute);
+        Run("IReadOnlyList FullyQualifiedFormat", TestCollectionTypeKey);
+        Run("LoadGlobal emit compiles", TestLoadGlobalEmit);
+        Run("Marker array order matches registration", TestMarkerOrderEmit);
+        Run("Transient has method not field", TestTransientEmit);
+        Run("Transient in marker list is created per ResolveAll", TestTransientMarkerEmit);
+        Run("CINGR003 does not emit class", TestMissingDoesNotEmit);
+        Run("CINGR001 uncovered syntax", TestUncoveredSyntax);
+        Run("Marker collection order", TestMarkerCollectionOrder);
+        Run("registry AttachBuilder is not an installer", TestRegistryAttachIsNotInstaller);
+        Run("1b cross-assembly installer no CINGR002", TestCrossAssemblyManifest);
+        Run("1b harvested local functions keep order", TestHarvestLocalFunctionOrder);
+        Run("harvest keeps repeated generic installer calls", TestHarvestRepeatedGenericInstaller);
+        Run("1c entity Load splits ItemFactory variants", TestEntityItemVariants);
+        Run("1c entity emit two classes", TestEntityItemEmit);
+        Run("1c separate local roots in one method get distinct classes", TestEntityItemSplitEmit);
+        Run("1c Actor variants bind stripped Panel", TestEntityActorStrippedPanel);
+        Run("1c CINGR006 duplicate view type names both paths", TestCingr006DuplicateView);
+        Run("1c CINGR006 skips base view type", TestCingr006BaseViewSkipped);
+        Run("1c CINGR006 skips SceneServicesFactory", TestCingr006SceneFactorySkipped);
+        Run("1c CINGR005 non-enumerable variant condition", TestCingr005Unenumerable);
+        Run("generic installer in same assembly", TestGenericInstallerSameAssembly);
+        Run("generic installer via manifest", TestGenericInstallerViaManifest);
+        Run(".As on installer return from other assembly", TestGenericInstallerReturnAs);
+        Run("generic installer emit with nested type args", TestGenericInstallerNestedEmit);
+        Run("generic RegisterCommand nested emit", TestGenericRegisterCommandEmit);
+        Run("Injectable gets Inject case only", TestInjectableEmit);
+        Run("Injectable CINGR008 and not resolvable", TestInjectableErrors);
+        Run("primitive found by attribute under any name", TestPrimitiveByAttribute);
+        Run("unmarked Register is an installer call, not a primitive", TestUnmarkedRegisterIsNotPrimitive);
+        Run("builder.Inject calls [Inject] on every instance", TestInjectEveryInstance);
+        RunRegressionCases();
+        RunLogCases();
+        RunAuditCases();
+        RunContentCases();
+        RunLambdaRootCases();
+        RunHarvestCases();
+        RunExtensionBlockCases();
+        if (_failed == 0)
+            Console.WriteLine("ALL PASSED");
+        else
+            Console.WriteLine("FAILED " + _failed);
+        return _failed == 0 ? 0 : 1;
+    }
+
+    private static void Run(string name, Action test) {
+        try {
+            test();
+            Console.WriteLine("PASS  " + name);
+        }
+        catch (Exception exception) {
+            _failed++;
+            Console.WriteLine("FAIL  " + name);
+            Console.WriteLine("      " + exception.Message);
+        }
+    }
+
+    private static void TestLoadGlobal() {
+        var graph = ResolveRoot(LoadGlobalSource, "LoadGlobal");
+        Require(graph.Registrations.Count >= 8, "LoadGlobal registrations: " + graph.Registrations.Count);
+        RequireNo(graph, "CINGR003");
+        RequireNo(graph, "CINGR004");
+
+        var delay = RequireEdge(graph, "DelayRunner", "updater");
+        Require(delay.Kind == "Registration", "DelayRunner.updater kind " + delay.Kind);
+        Require(
+            graph.Registrations[delay.TargetIndex].ImplementationType.IndexOf("Updater", StringComparison.Ordinal) >= 0,
+            "DelayRunner.updater target " + graph.Registrations[delay.TargetIndex].ImplementationType);
+
+        var camera = RequireEdge(graph, "CameraUtils", "camera");
+        Require(camera.Kind == "Registration", "CameraUtils.camera kind " + camera.Kind);
+
+        var language = RequireEdge(graph, "PlatformLanguageProvider", "api");
+        Require(language.Kind == "Registration", "PlatformLanguageProvider.api kind " + language.Kind);
+
+        var machine = RequireEdge(graph, "UIStateMachine", "lifetime");
+        Require(machine.Kind == "Implicit", "UIStateMachine.lifetime kind " + machine.Kind);
+
+        var screen = RequireEdge(graph, "LoadingScreen", "updater");
+        Require(screen.Kind == "Registration", "LoadingScreen.Construct updater kind " + screen.Kind);
+        Require(screen.Source == "Construct", "LoadingScreen.updater source " + screen.Source);
+
+        RequireOrder(graph, "CurrentCamera", "CameraUtils");
+        RequireOrder(graph, "Updater", "DelayRunner");
+        Dump(graph);
+    }
+
+    private static void TestItemFactoryBuild() {
+        var graph = ResolveRoot(ItemFactorySource, "ItemFactory");
+        Require(graph.RootId.IndexOf("Build", StringComparison.Ordinal) >= 0, "root id " + graph.RootId);
+        Require(graph.Registrations.Count >= 8, "ItemFactory registrations: " + graph.Registrations.Count);
+        RequireNo(graph, "CINGR003");
+        RequireNo(graph, "CINGR004");
+
+        var guidIndex = graph.Registrations.FindIndex(r => r.ImplementationType.IndexOf("Guid", StringComparison.Ordinal) >= 0);
+        var detectorIndex = graph.Registrations.FindIndex(r => r.ImplementationType.IndexOf("ItemDropDetector", StringComparison.Ordinal) >= 0);
+        Require(guidIndex >= 0 && detectorIndex > guidIndex,
+            "flatten must keep RegisterInstance(itemId) before AddItemLocalComponents");
+        RequireOrder(graph, "ItemContext", "ItemDropArea");
+
+        var handle = RequireEdge(graph, "TrayEntryHandle", "item");
+        Require(handle.Kind == "Registration", "TrayEntryHandle.item kind " + handle.Kind);
+        Require(
+            graph.Registrations[handle.TargetIndex].ImplementationType.IndexOf("LocalItem", StringComparison.Ordinal) >= 0,
+            "TrayEntryHandle.item target " + graph.Registrations[handle.TargetIndex].ImplementationType);
+
+        var lifetime = RequireEdge(graph, "ItemStateLifetime", "lifetime");
+        Require(lifetime.Kind == "Implicit" || lifetime.Kind == "Hole", "ItemStateLifetime.lifetime " + lifetime.Kind);
+
+        var area = RequireEdge(graph, "ItemDropArea", "context");
+        Require(area.Kind == "Registration", "ItemDropArea.context kind " + area.Kind);
+        Dump(graph);
+    }
+
+    private static void TestMissingRegistration() {
+        var graph = ResolveRoot(MissingSource, "MissingRoot");
+        var diagnostic = RequireDiagnostic(graph, "CINGR003");
+        Require(
+            diagnostic.Descriptor.DefaultSeverity == DiagnosticSeverity.Error,
+            "CINGR003 severity " + diagnostic.Descriptor.DefaultSeverity);
+        var message = diagnostic.ToDiagnostic().GetMessage();
+        Require(message.IndexOf("parameter 'dependency'", StringComparison.Ordinal) >= 0, "CINGR003 message: " + message);
+        Require(message.IndexOf("UnregisteredDependency", StringComparison.Ordinal) >= 0, "CINGR003 type: " + message);
+        Require(graph.Diagnostics.Count == 1, "expected one CINGR003, got " + graph.Diagnostics.Count);
+        Console.WriteLine("      " + message);
+    }
+
+    private static void TestMissingInterface() {
+        var graph = ResolveRoot(MissingInterfaceSource, "MissingInterfaceRoot");
+        var diagnostic = RequireDiagnostic(graph, "CINGR003");
+        var message = diagnostic.ToDiagnostic().GetMessage();
+        Require(message.IndexOf("missing", StringComparison.Ordinal) >= 0, "CINGR003 parameter: " + message);
+        Require(message.IndexOf("IUnregisteredService", StringComparison.Ordinal) >= 0, "CINGR003 type: " + message);
+    }
+
+    private static void TestParentExportHole() {
+        var graph = ResolveRoot(ParentHitSource, "ChildRoot");
+        RequireNo(graph, "CINGR003");
+        var edge = RequireEdge(graph, "NeedsParent", "dep");
+        Require(edge.Kind == "Hole", "parent dep kind " + edge.Kind);
+        Require(edge.ParentRootId.IndexOf("ParentRoot", StringComparison.Ordinal) >= 0,
+            "parent source " + edge.ParentRootId);
+    }
+
+    private static void TestMissingOnSelfAndParent() {
+        var graph = ResolveRoot(ParentMissSource, "ChildMissRoot");
+        var diagnostic = RequireDiagnostic(graph, "CINGR003");
+        var message = diagnostic.ToDiagnostic().GetMessage();
+        Require(message.IndexOf("absent", StringComparison.Ordinal) >= 0, "CINGR003 parameter: " + message);
+        Require(message.IndexOf("IAbsent", StringComparison.Ordinal) >= 0, "CINGR003 type: " + message);
+    }
+
+    private static void TestParentViaManifest() {
+        var shared = EmitStubs("ParentHoleStubs");
+        var parentCompilation = Compile(ParentManifestLibSource, "ParentLib", extra: new[] { shared }, includeStubs: false);
+        var parentDocument = WalkDocument(parentCompilation, harvest: false);
+        ParentBinding.BindParents(parentDocument);
+        var parentEmit = GraphEmitter.Emit(parentDocument, parentCompilation);
+        var parentReference = EmitAssembly(parentCompilation, parentEmit, "ParentLib");
+
+        var childCompilation = Compile(
+            ParentManifestChildSource,
+            "ChildLib",
+            extra: new[] { shared, parentReference },
+            includeStubs: false);
+        var childDocument = WalkDocument(childCompilation, harvest: false);
+        ManifestReader.Merge(childDocument, childCompilation);
+        var references = ReferenceSymbols.Create(childCompilation);
+        Require(references != null, "child ReferenceSymbols");
+        var graph = EdgeResolver.ResolveByHint(childDocument, childCompilation, references!, "ChildManifestRoot");
+        Require(graph != null, "ChildManifestRoot missing; roots=" + Roots(childDocument));
+        RequireNo(graph!, "CINGR003");
+        var edge = RequireEdge(graph!, "NeedsExported", "dep");
+        Require(edge.Kind == "Hole", "manifest parent kind " + edge.Kind);
+        Require(edge.ParentRootId.IndexOf("ParentManifestRoot", StringComparison.Ordinal) >= 0,
+            "manifest parent source " + edge.ParentRootId);
+    }
+
+    private static void TestGeneratorDriverParentChain() {
+        var internalCompilation = Compile(DriverInternalSource, "Internal");
+        var internalRun = RunGenerator(internalCompilation, "Internal");
+        RequireNoId(internalRun.Diagnostics, "CINGR001");
+        RequireGeneratedContains(internalRun.Output, "[assembly: global::Internal.ContainerInstaller(");
+        RequireGeneratedContains(internalRun.Output, "OptionsContainer");
+
+        var globalCompilation = Compile(
+            DriverGlobalSource,
+            "Global",
+            extra: new[] { internalRun.Reference },
+            includeStubs: false);
+        var globalRun = RunGenerator(globalCompilation, "Global");
+        RequireNoId(globalRun.Diagnostics, "CINGR001");
+        RequireNoId(globalRun.Diagnostics, "CINGR003");
+        RequireNoId(globalRun.Diagnostics, "CINGR007");
+        RequireGeneratedContains(internalRun.Output, "OptionsContainerRegisterContainer");
+        RequireGeneratedContains(globalRun.Output, "Global.Setup.GlobalScopeExtensions.Construct");
+        RequireGeneratedContains(globalRun.Output, "[assembly: global::Internal.ContainerInstaller(");
+        RequireGeneratedMissing(globalRun.Output, "OptionsContainerRegisterContainer");
+
+        var menuCompilation = Compile(
+            DriverMenuSource,
+            "Menu",
+            extra: new[] { internalRun.Reference, globalRun.Reference },
+            includeStubs: false);
+        var menuRun = RunGenerator(menuCompilation, "Menu");
+        RequireNoId(menuRun.Diagnostics, "CINGR001");
+        RequireNoId(menuRun.Diagnostics, "CINGR003");
+        RequireNoId(menuRun.Diagnostics, "CINGR007");
+        RequireGeneratedContains(menuRun.Output, "MenuScopeExtensionsConstructContainer");
+        Console.WriteLine("      Internal→Global→Menu through ContainerGraphGenerator");
+    }
+
+    // The IDE (Rider) passes neighbouring projects as compilations: the symbols of their installers come
+    // with syntax trees of another compilation, not as metadata as in Unity.
+    private static void TestGeneratorDriverSourceReferences() {
+        var internalRun = RunGenerator(Compile(DriverInternalSource, "Internal"), "Internal");
+        var internalSource = internalRun.Output.ToMetadataReference();
+
+        var globalCompilation = Compile(
+            IdeGlobalSource,
+            "Global",
+            extra: new[] { internalSource },
+            includeStubs: false);
+        var globalRun = RunGenerator(globalCompilation, "Global");
+        RequireNoId(globalRun.Diagnostics, "CINGR001");
+        RequireGeneratedContains(globalRun.Output, "Global.Setup.GlobalScopeExtensions.Construct");
+
+        var menuCompilation = Compile(
+            IdeMenuSource,
+            "Menu",
+            extra: new[] { internalSource, globalRun.Output.ToMetadataReference() },
+            includeStubs: false);
+        var menuRun = RunGenerator(menuCompilation, "Menu");
+        RequireNoId(menuRun.Diagnostics, "CINGR001");
+        RequireNoId(menuRun.Diagnostics, "CINGR003");
+        RequireNoId(menuRun.Diagnostics, "CINGR007");
+        RequireGeneratedContains(menuRun.Output, "MenuScopeExtensionsConstructContainer");
+        RequireGeneratedContains(menuRun.Output, "global::Global.Setup.Clock");
+    }
+
+    // A module installer that only calls other installers of its assembly (AddUI = AddUIStateMachine +
+    // AddUINavigation), reached through an installer of the parent scope in a third assembly. The child scope gets
+    // the registrations of the callees; an assembly that references the parent but not the module reports nothing.
+    private static void TestGeneratorDriverCallsOnlyInstaller() {
+        var internalRun = RunGenerator(Compile(DriverInternalSource, "Internal"), "Internal");
+        var uiRun = RunGenerator(
+            Compile(CallsOnlyModuleSource, "Module.UI", extra: new[] { internalRun.Reference }, includeStubs: false),
+            "Module.UI");
+        RequireNoId(uiRun.Diagnostics, "CINGR002");
+
+        var globalRun = RunGenerator(
+            Compile(CallsOnlyGlobalSource, "Global", extra: new[] { internalRun.Reference, uiRun.Reference }, includeStubs: false),
+            "Global");
+        RequireNoId(globalRun.Diagnostics, "CINGR002");
+        RequireNoId(globalRun.Diagnostics, "CINGR003");
+
+        var playRun = RunGenerator(
+            Compile(
+                CallsOnlyPlaySource,
+                "Play",
+                // The parent first: its manifest brings the call of AddUI before the module brings the body.
+                extra: new[] { internalRun.Reference, globalRun.Reference, uiRun.Reference },
+                includeStubs: false),
+            "Play");
+        RequireNoId(playRun.Diagnostics, "CINGR002");
+        RequireNoId(playRun.Diagnostics, "CINGR003");
+        RequireGeneratedContains(playRun.Output, "PlayScopeExtensionsConstructContainer");
+
+        var testsRun = RunGenerator(
+            Compile(CallsOnlyTestsSource, "Play.Tests", extra: new[] { internalRun.Reference, globalRun.Reference }, includeStubs: false),
+            "Play.Tests");
+        RequireNoId(testsRun.Diagnostics, "CINGR002");
+    }
+
+    private static void TestGeneratorDriverMissingParent() {
+        var internalCompilation = Compile(DriverInternalSource, "Internal");
+        var internalRun = RunGenerator(internalCompilation, "Internal");
+        var globalCompilation = Compile(
+            DriverGlobalSource,
+            "Global",
+            extra: new[] { internalRun.Reference },
+            includeStubs: false);
+        var globalBare = EmitPe(globalCompilation, "GlobalBare");
+
+        var menuCompilation = Compile(
+            DriverMenuSource,
+            "Menu",
+            extra: new[] { internalRun.Reference, globalBare },
+            includeStubs: false);
+        var menuRun = RunGenerator(menuCompilation, "MenuMissingParent", requireEmit: false);
+        var cingr007 = RequireId(menuRun.Diagnostics, "CINGR007");
+        var message = cingr007.GetMessage();
+        Require(message.IndexOf("Global.Setup.GlobalScopeExtensions.Construct", StringComparison.Ordinal) >= 0,
+            "CINGR007 parent id: " + message);
+        Require(message.IndexOf("Global", StringComparison.Ordinal) >= 0, "CINGR007 assembly: " + message);
+        RequireNoId(menuRun.Diagnostics, "CINGR003");
+        Console.WriteLine("      " + message);
+    }
+
+    private static void TestInjectAttribute() {
+        var emitted = EmitRoot(InjectAttributeSource, "InjectRoot", out var graph);
+        var plain = FindRegistration(graph, "PlainConstruct");
+        Require(plain.Dependencies.Count == 0, "Construct without [Inject] must not bind: " + plain.Dependencies.Count);
+        var named = FindRegistration(graph, "NamedInject");
+        Require(named.Dependencies.Count == 1 && named.Dependencies[0].Source == "Construct", "[Inject] method must bind as Construct edge");
+        Require(named.Dependencies[0].Method == "Setup", "edge must carry the [Inject] method name; got " + named.Dependencies[0].Method);
+        Require(emitted.IndexOf(".Setup(", StringComparison.Ordinal) >= 0, "emit must call the [Inject] method by its name:\n" + Head(emitted));
+        Require(emitted.IndexOf("plainConstruct.Construct(", StringComparison.Ordinal) < 0, "emit must not call un-attributed Construct");
+    }
+
+    private static void TestInjectableEmit() {
+        var emitted = EmitRoot(InjectableSource, "InjectableRoot", out _);
+        Require(emitted.IndexOf("if (target is global::Sample.PoolItem poolItem)", StringComparison.Ordinal) >= 0,
+            "Injectable must get an Inject case:\n" + emitted);
+        Require(emitted.IndexOf("poolItem.Setup(", StringComparison.Ordinal) >= 0, "Inject case must call the [Inject] method");
+        Require(emitted.IndexOf("emptyItem.Init();", StringComparison.Ordinal) >= 0,
+            "[Inject] without parameters must still be called:\n" + emitted);
+        Require(emitted.IndexOf("global::Sample.PoolItem _", StringComparison.Ordinal) < 0, "Injectable must not have a field");
+        Require(emitted.IndexOf("{ typeof(global::Sample.PoolItem),", StringComparison.Ordinal) < 0, "Injectable must not be exported");
+        Require(emitted.IndexOf("new global::Sample.PoolItem(", StringComparison.Ordinal) < 0, "Injectable must not be constructed");
+        RequireCompiles(emitted, InjectableSource);
+    }
+
+    private static void TestInjectEveryInstance() {
+        var emitted = EmitRoot(InjectEveryInstanceSource, "InjectEveryInstanceRoot", out _);
+        Require(emitted.IndexOf(".GetInjections<global::Sample.SceneButton>()", StringComparison.Ordinal) >= 0,
+            "builder.Inject must take every instance from the request:\n" + emitted);
+        Require(emitted.IndexOf(".Length; ", StringComparison.Ordinal) >= 0,
+            "[Inject] must be called in a loop over the instances:\n" + emitted);
+        Require(Occurrences(emitted, "].Setup(") == 1,
+            "one loop must call [Inject] on each array element:\n" + emitted);
+        // Two call sites of one type: GetInjections<T>() returns the instances of both, a second loop would
+        // call [Inject] twice on each of them.
+        Require(Occurrences(emitted, "_sceneButton2.Setup(") == 0 && Occurrences(emitted, "sceneButton2Injections") == 0,
+            "a repeated call site must not call [Inject] again:\n" + emitted);
+        Require(Occurrences(emitted, "GetInjections<") == 1, "one injections array per type:\n" + emitted);
+        RequireCompiles(emitted, InjectEveryInstanceSource);
+    }
+
+    private static void TestInjectableErrors() {
+        var graph = ResolveRoot(InjectableErrorsSource, "InjectableErrorsRoot");
+        var noInject = RequireDiagnostic(graph, "CINGR008");
+        Require(noInject.ToDiagnostic().GetMessage().IndexOf("NoInjectItem", StringComparison.Ordinal) >= 0,
+            "CINGR008 must name the type: " + noInject.ToDiagnostic().GetMessage());
+        Require(graph.Diagnostics.Count(d => d.Descriptor.Id == "CINGR008") == 1, "PoolItem has [Inject] and must not get CINGR008");
+        var missing = RequireDiagnostic(graph, "CINGR003");
+        Require(missing.ToDiagnostic().GetMessage().IndexOf("Consumer", StringComparison.Ordinal) >= 0,
+            "Injectable must not be resolvable: " + missing.ToDiagnostic().GetMessage());
+    }
+
+    private static void TestCycle() {
+        var graph = ResolveRoot(CycleSource, "CycleRoot");
+        var diagnostic = RequireDiagnostic(graph, "CINGR004");
+        Require(
+            diagnostic.Descriptor.DefaultSeverity == DiagnosticSeverity.Error,
+            "CINGR004 severity " + diagnostic.Descriptor.DefaultSeverity);
+        var message = diagnostic.ToDiagnostic().GetMessage();
+        Require(message.IndexOf("CycleA", StringComparison.Ordinal) >= 0, "path A: " + message);
+        Require(message.IndexOf("CycleB", StringComparison.Ordinal) >= 0, "path B: " + message);
+        Require(message.IndexOf("CycleC", StringComparison.Ordinal) >= 0, "path C: " + message);
+        Require(message.IndexOf("->", StringComparison.Ordinal) >= 0, "path arrows: " + message);
+        var first = message.IndexOf("CycleA", StringComparison.Ordinal);
+        var last = message.LastIndexOf("CycleA", StringComparison.Ordinal);
+        Require(last > first, "cycle path must start and close: " + message);
+        Console.WriteLine("      " + message);
+    }
+
+    private static void TestLoadGlobalEmit() {
+        var emitted = EmitRoot(LoadGlobalSource, "LoadGlobal", out var graph);
+        Require(emitted.IndexOf("Container", StringComparison.Ordinal) >= 0, "missing container class");
+        Require(emitted.IndexOf("LoadGlobalContainer", StringComparison.Ordinal) >= 0,
+            "class name must follow {RootType}{RootMethod}Container; got snippet:\n" + Head(emitted));
+        Require(emitted.IndexOf("internal sealed class GlobalScopeExtensionsLoadGlobalContainer", StringComparison.Ordinal) >= 0,
+            "expected GlobalScopeExtensionsLoadGlobalContainer:\n" + Head(emitted));
+        Require(emitted.IndexOf("request.IsRegistered(typeof(", StringComparison.Ordinal) >= 0, "alternative must be chosen by the registered implementation");
+        Require(emitted.IndexOf("PlatformLanguageDebugAPI", StringComparison.Ordinal) >= 0, "alternative true branch missing");
+        Require(emitted.IndexOf("PlatformLanguageExternAPI", StringComparison.Ordinal) >= 0, "alternative false branch missing");
+        Require(emitted.IndexOf("CreatePopup", StringComparison.Ordinal) < 0, "LoadGlobal has no transients");
+        Require(emitted.IndexOf("GeneratedScopes.Register", StringComparison.Ordinal) >= 0,
+            "generated class must register with GeneratedScopes:\n" + Head(emitted));
+        Require(emitted.IndexOf("LoadGlobal+Construct", StringComparison.Ordinal) >= 0,
+            "GeneratedScopes.Register rootId must contain LoadGlobal+Construct:\n" + Head(emitted, 2000));
+        Require(emitted.IndexOf("_parent != null ? _parent.Diagnostics : null", StringComparison.Ordinal) >= 0,
+            "diagnostics must link to the parent container:\n" + Head(emitted, 4000));
+        Require(emitted.IndexOf("new global::Internal.RegistrationInfo(0, typeof(", StringComparison.Ordinal) >= 0,
+            "diagnostics must list registrations with types:\n" + Head(emitted, 4000));
+        RequireCompiles(emitted, LoadGlobalSource);
+        DumpEmit(graph, emitted);
+    }
+
+    private static void TestMarkerOrderEmit() {
+        var emitted = EmitRoot(CollectionSource, "CollectionRoot", out _);
+        var marker = emitted.IndexOf("new global::Sample.IAchievementTier[]", StringComparison.Ordinal);
+        Require(marker >= 0, "missing IAchievementTier marker array:\n" + emitted);
+        var bronze = emitted.IndexOf("BronzeTier", marker, StringComparison.Ordinal);
+        var gold = emitted.IndexOf("GoldTier", marker, StringComparison.Ordinal);
+        Require(bronze >= 0 && gold > bronze, "marker order must be Bronze then Gold");
+        RequireCompiles(emitted, CollectionSource);
+    }
+
+    private static void TestTransientEmit() {
+        var emitted = EmitRoot(TransientSource, "TransientRoot", out _);
+        Require(emitted.IndexOf("CreatePopup", StringComparison.Ordinal) >= 0, "missing CreatePopup method:\n" + Head(emitted));
+        Require(emitted.IndexOf("private readonly global::Sample.Popup _popup", StringComparison.Ordinal) < 0,
+            "Transient must not have a field");
+        RequireCompiles(emitted, TransientSource);
+    }
+
+    private static void TestTransientMarkerEmit() {
+        var emitted = EmitRoot(TransientMarkerSource, "TransientMarkerRoot", out _);
+        Require(emitted.IndexOf("new global::Sample.IStep[] { _firstStep, CreateSecondStep(), _thirdStep }", StringComparison.Ordinal) >= 0,
+            "IStep list must keep registration order and create the transient:\n" + emitted);
+        Require(emitted.IndexOf("new global::Sample.ISolo[] { CreateSoloStep() }", StringComparison.Ordinal) >= 0,
+            "single transient ISolo must still be listed:\n" + emitted);
+        Require(emitted.IndexOf("global::Sample.IStep[] _", StringComparison.Ordinal) < 0,
+            "list with a transient must not be a field:\n" + emitted);
+        Require(Occurrences(emitted, "if (type == typeof(global::Sample.IStep))") == 0,
+            "IStep resolves through the exported singleton:\n" + emitted);
+        Require(Occurrences(emitted, "if (type == typeof(global::Sample.SecondStep))") == 2,
+            "one SecondStep branch in Resolve and one in TryResolve:\n" + emitted);
+        RequireCompiles(emitted, TransientMarkerSource);
+    }
+
+    private static int Occurrences(string text, string fragment) {
+        var count = 0;
+        for (var index = text.IndexOf(fragment, StringComparison.Ordinal); index >= 0;
+             index = text.IndexOf(fragment, index + fragment.Length, StringComparison.Ordinal))
+            count++;
+        return count;
+    }
+
+    private static void TestMissingDoesNotEmit() {
+        var compilation = Compile(MissingSource);
+        var references = ReferenceSymbols.Create(compilation);
+        Require(references != null, "ReferenceSymbols.Create returned null");
+        var document = new GraphWalker(compilation, references!).Walk();
+        var graph = EdgeResolver.ResolveByHint(document, compilation, references!, "MissingRoot");
+        Require(graph != null, "no MissingRoot");
+        var emitted = ScopeEmitter.TryEmit(graph!, document, compilation, references!, out _, out var source);
+        Require(emitted == false, "CINGR003 scope must not emit; got:\n" + source);
+    }
+
+    private static void TestCollectionTypeKey() {
+        var graph = ResolveRoot(CollectionSource, "CollectionRoot");
+        RequireNo(graph, "CINGR003");
+        var edge = RequireEdge(graph, "AchievementRow", "tiers");
+        Require(edge.Kind == "Collection", "tiers kind " + edge.Kind);
+        Require(edge.CollectionIndices.Count == 2, "tiers count " + edge.CollectionIndices.Count);
+        Require(
+            graph.Registrations[edge.CollectionIndices[0]].ImplementationType.IndexOf("BronzeTier", StringComparison.Ordinal) >= 0,
+            "first collection item must follow registration order");
+        Require(
+            graph.Registrations[edge.CollectionIndices[1]].ImplementationType.IndexOf("GoldTier", StringComparison.Ordinal) >= 0,
+            "second collection item must follow registration order");
+    }
+
+    private static void TestUncoveredSyntax() {
+        var compilation = Compile(UncoveredSource);
+        var references = ReferenceSymbols.Create(compilation);
+        Require(references != null, "ReferenceSymbols.Create returned null");
+        var document = new GraphWalker(compilation, references!).Walk();
+        var diagnostic = RequireDocumentDiagnostic(document, "CINGR001");
+        Require(
+            diagnostic.Descriptor.DefaultSeverity == DiagnosticSeverity.Error,
+            "CINGR001 severity " + diagnostic.Descriptor.DefaultSeverity);
+        var message = diagnostic.ToDiagnostic().GetMessage();
+        Require(message.IndexOf("LockStatement", StringComparison.Ordinal) >= 0, "CINGR001 message: " + message);
+        Console.WriteLine("      " + message);
+    }
+
+    // An IBuilder parameter makes a method an installer, but the container registry itself registers nothing.
+    private static void TestRegistryAttachIsNotInstaller() {
+        var compilation = Compile(RegistryAttachSource, "InternalLib");
+        var document = WalkDocument(compilation);
+        foreach (var method in document.Methods) {
+            Require(method.Id.IndexOf("AttachBuilder", StringComparison.Ordinal) < 0,
+                "IContainerRegistry.AttachBuilder must not be walked as installer: " + method.Id);
+        }
+    }
+
+    private static void TestCrossAssemblyManifest() {
+        var shared = EmitStubs("ContainerStubs");
+        var libCompilation = Compile(ManifestLibSource, "InternalLib", extra: new[] { shared }, includeStubs: false);
+        var libDocument = WalkDocument(libCompilation);
+        var libEmit = GraphEmitter.Emit(libDocument, libCompilation);
+        var libReference = EmitAssembly(libCompilation, libEmit, "InternalLib");
+
+        var consumerCompilation = Compile(
+            ManifestConsumerSource,
+            "FeatureLib",
+            extra: new[] { shared, libReference },
+            includeStubs: false);
+        var consumerDocument = WalkDocument(consumerCompilation, harvest: false);
+        ManifestReader.Merge(consumerDocument, consumerCompilation);
+        ManifestReader.ReportUnresolved(consumerDocument);
+        RequireNoDocument(consumerDocument, "CINGR002");
+
+        var connection = FindMethod(consumerDocument, "AddNetworkConnection");
+        Require(connection.Registrations.Count >= 2, "manifest must carry AddNetworkConnection registrations: " +
+                                                     connection.Registrations.Count);
+        Require(
+            connection.Registrations[0].ImplementationType.IndexOf("NetworkConnection", StringComparison.Ordinal) >= 0,
+            "first registration " + connection.Registrations[0].ImplementationType);
+        Require(
+            connection.Registrations[1].ImplementationType.IndexOf("NetworkCommandsCollection", StringComparison.Ordinal) >= 0,
+            "second registration " + connection.Registrations[1].ImplementationType);
+
+        var remote = FindMethod(consumerDocument, "AddRemoteEntity");
+        Require(remote.Registrations.Count >= 1, "manifest must carry AddRemoteEntity");
+        Require(
+            remote.Registrations[0].ImplementationType.IndexOf("NetworkEntity", StringComparison.Ordinal) >= 0,
+            "AddRemoteEntity impl " + remote.Registrations[0].ImplementationType);
+
+        var references = ReferenceSymbols.Create(consumerCompilation);
+        Require(references != null, "consumer ReferenceSymbols");
+        var graph = EdgeResolver.ResolveByHint(consumerDocument, consumerCompilation, references!, "FeatureScopeExtensions");
+        Require(graph != null, "consumer root missing");
+        RequireNo(graph!, "CINGR002");
+        FindRegistration(graph!, "NetworkConnection");
+        FindRegistration(graph!, "NetworkObjectsCollection");
+        FindRegistration(graph!, "SessionConnection");
+        FindRegistration(graph!, "FeatureLoop");
+        var actor = EdgeResolver.ResolveByHint(consumerDocument, consumerCompilation, references!, "ActorFactory");
+        Require(actor != null, "ActorFactory root missing");
+        FindRegistration(actor!, "NetworkEntity");
+    }
+
+    private static void TestHarvestLocalFunctionOrder() {
+        var compilation = Compile(ManifestLibSource, "InternalLib");
+        var document = WalkDocument(compilation);
+        var session = FindMethod(document, "AddSessionServices");
+        Require(session.Registrations.Count >= 3, "harvested AddSessionServices registrations: " +
+                                                  session.Registrations.Count + " ids=" +
+                                                  string.Join(",", session.Registrations.ConvertAll(r => Short(r.ImplementationType))));
+        Require(
+            session.Registrations[0].ImplementationType.IndexOf("NetworkObjectsCollection", StringComparison.Ordinal) >= 0,
+            "first harvested registration " + session.Registrations[0].ImplementationType);
+        Require(
+            session.Registrations[session.Registrations.Count - 1].ImplementationType.IndexOf("SessionConnection", StringComparison.Ordinal) >= 0,
+            "last harvested registration " + session.Registrations[session.Registrations.Count - 1].ImplementationType);
+        Require(session.Calls.Exists(c => c.IndexOf("AddNetworkConnection", StringComparison.Ordinal) >= 0),
+            "inlined AddSessionServices must still call AddNetworkConnection; calls=" +
+            string.Join(",", session.Calls));
+    }
+
+    // An installer whose local functions call RegisterCommand<T> several times. The harvest merge
+    // compared the calls by id only and kept the first one: the other commands were silently lost.
+    private static void TestHarvestRepeatedGenericInstaller() {
+        var shared = EmitStubs("HarvestGenericStubs");
+        var compilation = Compile(HarvestGenericLibSource, "HarvestGenericLib", extra: new[] { shared }, includeStubs: false);
+        var document = WalkDocument(compilation, harvest: true);
+        var installer = FindMethod(document, "AddCommands");
+        var calls = installer.Calls.FindAll(c => c.IndexOf("RegisterItem", StringComparison.Ordinal) >= 0).Count;
+        Require(calls == 3, "harvest must keep every RegisterItem<T> call; got " + calls + " calls=" + string.Join(",", installer.Calls));
+    }
+
+    private static void TestMarkerCollectionOrder() {
+        var graph = ResolveRoot(MarkerSource, "MarkerRoot");
+        RequireNo(graph, "CINGR003");
+        var edge = RequireEdge(graph, "MarkerConsumer", "setups");
+        Require(edge.Kind == "Collection", "setups kind " + edge.Kind);
+        Require(edge.CollectionIndices.Count == 3, "setups count " + edge.CollectionIndices.Count);
+        Require(
+            graph.Registrations[edge.CollectionIndices[0]].ImplementationType.IndexOf("MarkerFirst", StringComparison.Ordinal) >= 0,
+            "first marker must follow registration order");
+        Require(
+            graph.Registrations[edge.CollectionIndices[1]].ImplementationType.IndexOf("MarkerSecond", StringComparison.Ordinal) >= 0,
+            "second marker must follow registration order");
+        Require(
+            graph.Registrations[edge.CollectionIndices[2]].ImplementationType.IndexOf("MarkerThird", StringComparison.Ordinal) >= 0,
+            "third marker must follow registration order");
+    }
+
+    private static void TestEntityItemVariants() {
+        var compilation = Compile(EntityItemSource, extraSource: EntityItemAssets);
+        var document = WalkBound(compilation);
+        var local = RequireRoot(document, "+Local");
+        var remote = RequireRoot(document, "+Remote");
+        Require(local.ViewType.IndexOf("ItemLocalScopeEntity", StringComparison.Ordinal) >= 0, "local view " + local.ViewType);
+        Require(remote.ViewType.IndexOf("ItemRemoteScopeEntity", StringComparison.Ordinal) >= 0, "remote view " + remote.ViewType);
+        for (var i = 0; i < document.Methods.Count; i++) {
+            if (document.Methods[i].Id.IndexOf("ItemPointerHandler.Register", StringComparison.Ordinal) < 0)
+                continue;
+            Require(document.Methods[i].IsRoot == false,
+                "IEntityComponent.Register must not be a root: " + document.Methods[i].Id);
         }
 
-        private static void Run(string name, Action test) {
-            try {
-                test();
-                Console.WriteLine("PASS  " + name);
-            }
-            catch (Exception exception) {
-                _failed++;
-                Console.WriteLine("FAIL  " + name);
-                Console.WriteLine("      " + exception.Message);
-            }
+        Require(local.Calls.Exists(c => c.IndexOf("ItemPointerHandler.Register", StringComparison.Ordinal) >= 0),
+            "local must call ItemPointerHandler.Register; calls=" + string.Join(",", local.Calls));
+        Require(remote.Calls.Exists(c => c.IndexOf("ItemPointerHandler.Register", StringComparison.Ordinal) >= 0) == false,
+            "remote must not include ItemPointerHandler");
+        Require(remote.Calls.Exists(c => c.IndexOf("ItemRevealView.Register", StringComparison.Ordinal) >= 0),
+            "remote must call ItemRevealView.Register; calls=" + string.Join(",", remote.Calls));
+
+        var references = ReferenceSymbols.Create(compilation);
+        var localGraph = EdgeResolver.ResolveRoot(document, local, compilation, references!);
+        var remoteGraph = EdgeResolver.ResolveRoot(document, remote, compilation, references!);
+        RequireNo(localGraph, "CINGR003");
+        RequireNo(remoteGraph, "CINGR003");
+        FindRegistration(localGraph, "LocalItem");
+        FindRegistration(localGraph, "ItemPointerHandler");
+        FindRegistration(remoteGraph, "RemoteItem");
+        FindRegistration(remoteGraph, "ItemRevealView");
+        Require(
+            localGraph.Registrations.Exists(r => r.ImplementationType.IndexOf("RemoteItem", StringComparison.Ordinal) >= 0) == false,
+            "local graph must not contain RemoteItem");
+    }
+
+    private static void TestEntityItemEmit() {
+        var compilation = Compile(EntityItemSource, extraSource: EntityItemAssets);
+        var document = WalkBound(compilation);
+        var references = ReferenceSymbols.Create(compilation);
+        Require(references != null, "references");
+        var emitted = new List<string>();
+        var graphs = EdgeResolver.Resolve(document, compilation, references!);
+        var localClass = "";
+        var remoteClass = "";
+        for (var i = 0; i < graphs.Count; i++) {
+            if (ScopeEmitter.TryEmit(graphs[i], document, compilation, references!, out _, out var source) == false)
+                continue;
+            emitted.Add(source);
+            if (source.IndexOf("ItemFactoryBuildLocalContainer", StringComparison.Ordinal) >= 0)
+                localClass = source;
+            if (source.IndexOf("ItemFactoryBuildRemoteContainer", StringComparison.Ordinal) >= 0)
+                remoteClass = source;
         }
 
-        private static void TestLoadGlobal() {
-            var graph = ResolveRoot(LoadGlobalSource, "LoadGlobal");
-            Require(graph.Registrations.Count >= 8, "LoadGlobal registrations: " + graph.Registrations.Count);
-            RequireNo(graph, "CINGR003");
-            RequireNo(graph, "CINGR004");
+        Require(string.IsNullOrEmpty(localClass) == false, "missing ItemFactoryBuildLocalContainer; got " + emitted.Count);
+        Require(string.IsNullOrEmpty(remoteClass) == false, "missing ItemFactoryBuildRemoteContainer");
+        Require(localClass.IndexOf("ItemPointerHandler", StringComparison.Ordinal) >= 0, "local class missing ItemPointerHandler");
+        Require(remoteClass.IndexOf("ItemRevealView", StringComparison.Ordinal) >= 0, "remote class missing ItemRevealView");
+        Require(localClass.IndexOf("GeneratedScopes.Register", StringComparison.Ordinal) >= 0, "local must register");
+        Require(localClass.IndexOf("GeneratedScopes.RegisterVariant(", StringComparison.Ordinal) >= 0, "local must register as a variant");
+        Require(ViewTypeOf(localClass).IndexOf("Local", StringComparison.Ordinal) >= 0, "local variant must key on its view type: " + ViewTypeOf(localClass));
+        Require(ViewTypeOf(remoteClass).IndexOf("Remote", StringComparison.Ordinal) >= 0, "remote variant must key on its view type: " + ViewTypeOf(remoteClass));
+    }
 
-            var delay = RequireEdge(graph, "DelayRunner", "updater");
-            Require(delay.Kind == "Registration", "DelayRunner.updater kind " + delay.Kind);
-            Require(
-                graph.Registrations[delay.TargetIndex].ImplementationType.IndexOf("Updater", StringComparison.Ordinal) >= 0,
-                "DelayRunner.updater target " + graph.Registrations[delay.TargetIndex].ImplementationType);
-
-            var camera = RequireEdge(graph, "CameraUtils", "camera");
-            Require(camera.Kind == "Registration", "CameraUtils.camera kind " + camera.Kind);
-
-            var language = RequireEdge(graph, "PlatformLanguageProvider", "api");
-            Require(language.Kind == "Registration", "PlatformLanguageProvider.api kind " + language.Kind);
-
-            var machine = RequireEdge(graph, "UIStateMachine", "lifetime");
-            Require(machine.Kind == "Implicit", "UIStateMachine.lifetime kind " + machine.Kind);
-
-            var screen = RequireEdge(graph, "LoadingScreen", "updater");
-            Require(screen.Kind == "Registration", "LoadingScreen.Construct updater kind " + screen.Kind);
-            Require(screen.Source == "Construct", "LoadingScreen.updater source " + screen.Source);
-
-            RequireOrder(graph, "CurrentCamera", "CameraUtils");
-            RequireOrder(graph, "Updater", "DelayRunner");
-            Dump(graph);
+    private static void TestEntityItemSplitEmit() {
+        var compilation = Compile(EntityItemSplitSource, extraSource: EntityItemAssets);
+        var document = WalkBound(compilation);
+        var references = ReferenceSymbols.Create(compilation);
+        Require(references != null, "references");
+        var hints = new HashSet<string>(StringComparer.Ordinal);
+        var classes = new List<string>();
+        foreach (var graph in EdgeResolver.Resolve(document, compilation, references!)) {
+            if (ScopeEmitter.TryEmit(graph, document, compilation, references!, out var hint, out _) == false)
+                continue;
+            Require(hints.Add(hint), "duplicate hint " + hint);
+            classes.Add(hint);
         }
 
-        private static void TestItemFactoryBuild() {
-            var graph = ResolveRoot(ItemFactorySource, "ItemFactory");
-            Require(graph.RootId.IndexOf("Build", StringComparison.Ordinal) >= 0, "root id " + graph.RootId);
-            Require(graph.Registrations.Count >= 8, "ItemFactory registrations: " + graph.Registrations.Count);
-            RequireNo(graph, "CINGR003");
-            RequireNo(graph, "CINGR004");
+        Require(hints.Contains("Feature.Items.ItemFactoryBuildLocalContainer.g.cs"), "missing BuildLocal class; got " + string.Join(", ", classes));
+        Require(hints.Contains("Feature.Items.ItemFactoryBuildRemoteContainer.g.cs"), "missing BuildRemote class; got " + string.Join(", ", classes));
+    }
 
-            var guidIndex = graph.Registrations.FindIndex(r => r.ImplementationType.IndexOf("Guid", StringComparison.Ordinal) >= 0);
-            var detectorIndex = graph.Registrations.FindIndex(r => r.ImplementationType.IndexOf("ItemDropDetector", StringComparison.Ordinal) >= 0);
-            Require(guidIndex >= 0 && detectorIndex > guidIndex,
-                "flatten must keep RegisterInstance(itemId) before AddItemLocalComponents");
-            RequireOrder(graph, "ItemContext", "ItemDropArea");
+    private static string ViewTypeOf(string source) {
+        var anchor = source.IndexOf("RegisterVariant(", StringComparison.Ordinal);
+        if (anchor < 0)
+            return "";
+        var start = source.IndexOf("typeof(global::", anchor, StringComparison.Ordinal);
+        if (start < 0)
+            return "";
+        var end = source.IndexOf(')', start);
+        return end < 0 ? "" : source.Substring(start, end - start);
+    }
 
-            var handle = RequireEdge(graph, "TrayEntryHandle", "item");
-            Require(handle.Kind == "Registration", "TrayEntryHandle.item kind " + handle.Kind);
-            Require(
-                graph.Registrations[handle.TargetIndex].ImplementationType.IndexOf("LocalItem", StringComparison.Ordinal) >= 0,
-                "TrayEntryHandle.item target " + graph.Registrations[handle.TargetIndex].ImplementationType);
+    private static void TestEntityActorStrippedPanel() {
+        var compilation = Compile(EntityActorSource, extraSource: EntityActorAssets);
+        var document = WalkBound(compilation);
+        var local = RequireRoot(document, "+Local");
+        Require(local.ViewType.IndexOf("LocalActorView", StringComparison.Ordinal) >= 0, "actor view " + local.ViewType);
+        Require(local.Calls.Exists(c => c.IndexOf("Panel.Register", StringComparison.Ordinal) >= 0),
+            "LocalActorView must bind stripped Panel.Register; calls=" + string.Join(",", local.Calls));
+        Require(local.Calls.Exists(c => c.IndexOf("TrayView.Register", StringComparison.Ordinal) >= 0),
+            "LocalActorView must bind TrayView.Register");
+        var references = ReferenceSymbols.Create(compilation);
+        var graph = EdgeResolver.ResolveRoot(document, local, compilation, references!);
+        FindRegistration(graph, "Panel");
+        FindRegistration(graph, "TrayView");
+    }
 
-            var lifetime = RequireEdge(graph, "ItemStateLifetime", "lifetime");
-            Require(lifetime.Kind == "Implicit" || lifetime.Kind == "Hole", "ItemStateLifetime.lifetime " + lifetime.Kind);
+    private static void TestCingr006DuplicateView() {
+        var compilation = Compile(Cingr006Source);
+        var index = EntityAssetIndex.Read(compilation);
+        var diagnostic = index.Diagnostics.Find(d => d.Descriptor.Id == "CINGR006");
+        Require(diagnostic != null, "expected CINGR006; got " +
+                                    string.Join(", ", index.Diagnostics.ConvertAll(d => d.Descriptor.Id)));
+        var message = diagnostic!.ToDiagnostic().GetMessage();
+        Require(message.IndexOf("Assets/A.prefab", StringComparison.Ordinal) >= 0, "CINGR006 first path: " + message);
+        Require(message.IndexOf("Assets/B.prefab", StringComparison.Ordinal) >= 0, "CINGR006 second path: " + message);
+        Require(message.IndexOf("subtype", StringComparison.OrdinalIgnoreCase) >= 0, "CINGR006 must say to create a subtype: " + message);
+    }
 
-            var area = RequireEdge(graph, "ItemDropArea", "context");
-            Require(area.Kind == "Registration", "ItemDropArea.context kind " + area.Kind);
-            Dump(graph);
+    private static void TestCingr006BaseViewSkipped() {
+        var compilation = Compile(Cingr006BaseSource);
+        var index = EntityAssetIndex.Read(compilation);
+        for (var i = 0; i < index.Diagnostics.Count; i++) {
+            if (index.Diagnostics[i].Descriptor.Id == "CINGR006")
+                throw new Exception("base view type must not raise CINGR006: " +
+                                    index.Diagnostics[i].ToDiagnostic().GetMessage());
+        }
+    }
+
+    private static void TestCingr006SceneFactorySkipped() {
+        var compilation = Compile(Cingr006SceneFactorySource);
+        var index = EntityAssetIndex.Read(compilation);
+        for (var i = 0; i < index.Diagnostics.Count; i++) {
+            if (index.Diagnostics[i].Descriptor.Id == "CINGR006")
+                throw new Exception("SceneServicesFactory must not raise CINGR006: " +
+                                    index.Diagnostics[i].ToDiagnostic().GetMessage());
+        }
+    }
+
+    private static void TestCingr005Unenumerable() {
+        var compilation = Compile(Cingr005Source);
+        var document = WalkBound(compilation);
+        var diagnostic = RequireDocumentDiagnostic(document, "CINGR005");
+        var message = diagnostic.ToDiagnostic().GetMessage();
+        Require(message.IndexOf("itemId", StringComparison.Ordinal) >= 0, "CINGR005 condition: " + message);
+        Require(message.IndexOf("Simplify the condition", StringComparison.Ordinal) >= 0, "CINGR005 must say what to do: " + message);
+    }
+
+    private static void TestGenericInstallerSameAssembly() {
+        var graph = ResolveRoot(GenericLocalSource, "GenericLocalRoot");
+        RequireNo(graph, "CINGR003");
+        var widget = FindRegistration(graph, "Widget");
+        Require(
+            widget.ImplementationType.IndexOf("Widget<", StringComparison.Ordinal) >= 0 &&
+            widget.ImplementationType.IndexOf("Alpha", StringComparison.Ordinal) >= 0,
+            "generic installer must close Widget<Alpha>: " + widget.ImplementationType);
+        Require(
+            widget.ServiceTypes.Exists(s => s.IndexOf("IWidget", StringComparison.Ordinal) >= 0 &&
+                                           s.IndexOf("Alpha", StringComparison.Ordinal) >= 0),
+            "generic installer must register IWidget<Alpha>: " + string.Join(",", widget.ServiceTypes));
+        FindRegistration(graph, "NeedsWidget");
+    }
+
+    private static void TestGenericInstallerViaManifest() {
+        var shared = EmitStubs("GenericManifestStubs");
+        var libCompilation = Compile(GenericInstallerLibSource, "GenericLib", extra: new[] { shared }, includeStubs: false);
+        var libDocument = WalkDocument(libCompilation, harvest: false);
+        var libEmit = GraphEmitter.Emit(libDocument, libCompilation);
+        Require(libEmit.IndexOf("RegisterItem", StringComparison.Ordinal) >= 0,
+            "manifest must export generic installer:\n" + Head(libEmit));
+        var libReference = EmitAssembly(libCompilation, libEmit, "GenericLib");
+
+        var consumerCompilation = Compile(
+            GenericManifestConsumerSource,
+            "GenericConsumer",
+            extra: new[] { shared, libReference },
+            includeStubs: false);
+        var consumerDocument = WalkDocument(consumerCompilation, harvest: false);
+        ManifestReader.Merge(consumerDocument, consumerCompilation);
+        ManifestReader.ReportUnresolved(consumerDocument);
+        RequireNoDocument(consumerDocument, "CINGR002");
+
+        var references = ReferenceSymbols.Create(consumerCompilation);
+        Require(references != null, "consumer ReferenceSymbols");
+        var graph = EdgeResolver.ResolveByHint(consumerDocument, consumerCompilation, references!, "GenericManifestRoot");
+        Require(graph != null, "GenericManifestRoot missing; roots=" + Roots(consumerDocument));
+        RequireNo(graph!, "CINGR003");
+        var box = FindRegistration(graph!, "Box");
+        Require(
+            box.ImplementationType.IndexOf("Cargo", StringComparison.Ordinal) >= 0,
+            "manifest generic installer must close Box<Cargo>: " + box.ImplementationType);
+        FindRegistration(graph!, "Cargo");
+
+        var twoCompilation = Compile(
+            GenericManifestTwoConsumerSource,
+            "GenericTwoConsumer",
+            extra: new[] { shared, libReference },
+            includeStubs: false);
+        var twoDocument = WalkDocument(twoCompilation, harvest: false);
+        ManifestReader.Merge(twoDocument, twoCompilation);
+        var twoGraph = EdgeResolver.ResolveByHint(twoDocument, twoCompilation, references!, "GenericTwoRoot");
+        Require(twoGraph != null, "GenericTwoRoot missing");
+        RequireNo(twoGraph!, "CINGR003");
+        Require(
+            ScopeEmitter.TryEmit(twoGraph!, twoDocument, twoCompilation, references!, out _, out var twoSource),
+            "two instantiations must emit");
+        Require(
+            twoSource.IndexOf("Box<>", StringComparison.Ordinal) < 0,
+            "manifest service types must close, not leave Box<>:\n" + Head(twoSource, 2500));
+    }
+
+    private static void TestGenericInstallerReturnAs() {
+        var shared = EmitStubs("GenericAsStubs");
+        var libCompilation = Compile(GenericInstallerLibSource, "GenericAsLib", extra: new[] { shared }, includeStubs: false);
+        var libDocument = WalkDocument(libCompilation, harvest: false);
+        var libReference = EmitAssembly(libCompilation, GraphEmitter.Emit(libDocument, libCompilation), "GenericAsLib");
+
+        var consumerCompilation = Compile(
+            GenericReturnAsConsumerSource,
+            "GenericAsConsumer",
+            extra: new[] { shared, libReference },
+            includeStubs: false);
+        var consumerDocument = WalkDocument(consumerCompilation, harvest: false);
+        ManifestReader.Merge(consumerDocument, consumerCompilation);
+        var references = ReferenceSymbols.Create(consumerCompilation);
+        Require(references != null, "as-consumer ReferenceSymbols");
+        var graph = EdgeResolver.ResolveByHint(consumerDocument, consumerCompilation, references!, "GenericAsRoot");
+        Require(graph != null, "GenericAsRoot missing");
+        RequireNo(graph!, "CINGR003");
+        var cargo = graph!.Registrations.Find(r =>
+            r.ImplementationType.IndexOf("Cargo", StringComparison.Ordinal) >= 0 &&
+            r.ImplementationType.IndexOf("Box", StringComparison.Ordinal) < 0);
+        Require(cargo != null, "returned Register<T> must close to Cargo; have " +
+                               string.Join(",", graph.Registrations.ConvertAll(r => r.ImplementationType)));
+        Require(
+            cargo!.ServiceTypes.Exists(s => s.IndexOf("ICargo", StringComparison.Ordinal) >= 0),
+            ".As on returned installer registration must add ICargo; services=" +
+            string.Join(",", cargo.ServiceTypes) + " impl=" + cargo.ImplementationType);
+        FindRegistration(graph, "NeedsCargo");
+    }
+
+    private static void TestGenericInstallerNestedEmit() {
+        var emitted = EmitRoot(GenericNestedSource, "NestedGenericRoot", out var graph);
+        RequireNo(graph, "CINGR003");
+        Require(
+            emitted.IndexOf("<>", StringComparison.Ordinal) < 0,
+            "generated class must not use unbound generics:\n" + Head(emitted, 4000));
+        Require(
+            emitted.IndexOf("BackendProjection<", StringComparison.Ordinal) >= 0 &&
+            emitted.IndexOf("ProfileProjection", StringComparison.Ordinal) >= 0,
+            "must close BackendProjection<ProfileProjection>:\n" + Head(emitted, 2000));
+    }
+
+    private static void TestGenericRegisterCommandEmit() {
+        var emitted = EmitRoot(GenericRegisterCommandSource, "CommandRoot", out var graph);
+        RequireNo(graph, "CINGR003");
+        Console.WriteLine("      impls=" + string.Join(" | ", graph.Registrations.ConvertAll(r => r.ImplementationType)));
+        Require(
+            emitted.IndexOf("CommandResolver<", StringComparison.Ordinal) >= 0,
+            "must emit CommandResolver:\n" + Head(emitted, 2500));
+        Require(
+            emitted.IndexOf("CommandResolver<>", StringComparison.Ordinal) < 0,
+            "must not emit unbound CommandResolver<>:\n" + Head(emitted, 2500));
+        RequireCompiles(emitted, GenericRegisterCommandSource);
+    }
+
+    private static GraphDocument WalkBound(Compilation compilation) {
+        var document = WalkDocument(compilation, harvest: false);
+        var assets = EntityAssetIndex.Read(compilation);
+        EntityAssets.Bind(document, assets);
+        return document;
+    }
+
+    private static GraphMethod RequireRoot(GraphDocument document, string hint) {
+        GraphMethod? match = null;
+        for (var i = 0; i < document.Methods.Count; i++) {
+            var method = document.Methods[i];
+            if (method.IsRoot == false)
+                continue;
+            if (method.Id.IndexOf(hint, StringComparison.Ordinal) < 0)
+                continue;
+            if (match != null)
+                throw new Exception("ambiguous root " + hint + " " + match.Id + " vs " + method.Id);
+            match = method;
         }
 
-        private static void TestMissingRegistration() {
-            var graph = ResolveRoot(MissingSource, "MissingRoot");
-            var diagnostic = RequireDiagnostic(graph, "CINGR003");
-            Require(
-                diagnostic.Descriptor.DefaultSeverity == DiagnosticSeverity.Error,
-                "CINGR003 severity " + diagnostic.Descriptor.DefaultSeverity);
-            var message = diagnostic.ToDiagnostic().GetMessage();
-            Require(message.IndexOf("parameter 'dependency'", StringComparison.Ordinal) >= 0, "CINGR003 message: " + message);
-            Require(message.IndexOf("UnregisteredDependency", StringComparison.Ordinal) >= 0, "CINGR003 type: " + message);
-            Require(graph.Diagnostics.Count == 1, "expected one CINGR003, got " + graph.Diagnostics.Count);
-            Console.WriteLine("      " + message);
+        if (match == null)
+            throw new Exception("no root " + hint + "; roots=" + Roots(document));
+        return match;
+    }
+
+    private static string EmitRoot(string source, string hint, out ScopeGraph graph) {
+        var compilation = Compile(source);
+        var references = ReferenceSymbols.Create(compilation);
+        Require(references != null, "ReferenceSymbols.Create returned null");
+        var document = new GraphWalker(compilation, references!).Walk();
+        var resolved = EdgeResolver.ResolveByHint(document, compilation, references!, hint);
+        Require(resolved != null, "no root matching " + hint + "; roots: " + Roots(document));
+        graph = resolved!;
+        Require(ScopeEmitter.TryEmit(graph, document, compilation, references!, out var hintName, out var emitted),
+            "emit failed for " + hint + " diagnostics=" +
+            string.Join(", ", graph.Diagnostics.Select(d => d.Descriptor.Id + " " + d.ToDiagnostic().GetMessage())));
+        Require(string.IsNullOrEmpty(hintName) == false, "empty hint name");
+        return emitted;
+    }
+
+    private static void RequireCompiles(string generated, string fixture) {
+        var options = new CSharpParseOptions(LanguageVersion.Latest);
+        var trees = new[] {
+            CSharpSyntaxTree.ParseText(Stubs, options, "Stubs.cs"),
+            CSharpSyntaxTree.ParseText(fixture, options, "Fixture.cs"),
+            CSharpSyntaxTree.ParseText(generated, options, "Generated.cs"),
+        };
+        var compilation = CSharpCompilation.Create(
+            "VerifyEmitAssembly",
+            trees,
+            MetadataRefs(),
+            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+        var failures = compilation.GetDiagnostics()
+            .Where(d => d.Severity == DiagnosticSeverity.Error)
+            .Select(d => d.ToString())
+            .ToArray();
+        Require(failures.Length == 0, "generated class does not compile:\n" + string.Join("\n", failures) +
+                                      "\n--- generated ---\n" + generated);
+    }
+
+    private static string Head(string value) {
+        if (value.Length <= 800)
+            return value;
+        return value.Substring(0, 800);
+    }
+
+    private static void DumpEmit(ScopeGraph graph, string emitted) {
+        Dump(graph);
+        var lines = emitted.Split('\n');
+        var count = Math.Min(12, lines.Length);
+        for (var i = 0; i < count; i++)
+            Console.WriteLine("      | " + lines[i].TrimEnd());
+    }
+
+    private static ScopeGraph ResolveRoot(string source, string hint) {
+        var compilation = Compile(source);
+        var references = ReferenceSymbols.Create(compilation);
+        Require(references != null, "ReferenceSymbols.Create returned null");
+        var document = new GraphWalker(compilation, references!).Walk();
+        var graph = EdgeResolver.ResolveByHint(document, compilation, references!, hint);
+        Require(graph != null, "no root matching " + hint + "; roots: " + Roots(document));
+        return graph!;
+    }
+
+    private static string Roots(GraphDocument document) {
+        var ids = new List<string>();
+        for (var i = 0; i < document.Methods.Count; i++) {
+            if (document.Methods[i].IsRoot)
+                ids.Add(document.Methods[i].Id);
         }
 
-        private static void TestMissingInterface() {
-            var graph = ResolveRoot(MissingInterfaceSource, "MissingInterfaceRoot");
-            var diagnostic = RequireDiagnostic(graph, "CINGR003");
-            var message = diagnostic.ToDiagnostic().GetMessage();
-            Require(message.IndexOf("missing", StringComparison.Ordinal) >= 0, "CINGR003 parameter: " + message);
-            Require(message.IndexOf("IUnregisteredService", StringComparison.Ordinal) >= 0, "CINGR003 type: " + message);
-        }
-
-        private static void TestParentExportHole() {
-            var graph = ResolveRoot(ParentHitSource, "ChildRoot");
-            RequireNo(graph, "CINGR003");
-            var edge = RequireEdge(graph, "NeedsParent", "dep");
-            Require(edge.Kind == "Hole", "parent dep kind " + edge.Kind);
-            Require(edge.ParentRootId.IndexOf("ParentRoot", StringComparison.Ordinal) >= 0,
-                "parent source " + edge.ParentRootId);
-        }
-
-        private static void TestMissingOnSelfAndParent() {
-            var graph = ResolveRoot(ParentMissSource, "ChildMissRoot");
-            var diagnostic = RequireDiagnostic(graph, "CINGR003");
-            var message = diagnostic.ToDiagnostic().GetMessage();
-            Require(message.IndexOf("absent", StringComparison.Ordinal) >= 0, "CINGR003 parameter: " + message);
-            Require(message.IndexOf("IAbsent", StringComparison.Ordinal) >= 0, "CINGR003 type: " + message);
-        }
-
-        private static void TestParentViaManifest() {
-            var shared = EmitStubs("ParentHoleStubs");
-            var parentCompilation = Compile(ParentManifestLibSource, "ParentLib", extra: new[] { shared }, includeStubs: false);
-            var parentDocument = WalkDocument(parentCompilation, harvest: false);
-            ParentBinding.BindParents(parentDocument);
-            var parentEmit = GraphEmitter.Emit(parentDocument, parentCompilation);
-            var parentReference = EmitAssembly(parentCompilation, parentEmit, "ParentLib");
-
-            var childCompilation = Compile(
-                ParentManifestChildSource,
-                "ChildLib",
-                extra: new[] { shared, parentReference },
-                includeStubs: false);
-            var childDocument = WalkDocument(childCompilation, harvest: false);
-            ManifestReader.Merge(childDocument, childCompilation);
-            var references = ReferenceSymbols.Create(childCompilation);
-            Require(references != null, "child ReferenceSymbols");
-            var graph = EdgeResolver.ResolveByHint(childDocument, childCompilation, references!, "ChildManifestRoot");
-            Require(graph != null, "ChildManifestRoot missing; roots=" + Roots(childDocument));
-            RequireNo(graph!, "CINGR003");
-            var edge = RequireEdge(graph!, "NeedsExported", "dep");
-            Require(edge.Kind == "Hole", "manifest parent kind " + edge.Kind);
-            Require(edge.ParentRootId.IndexOf("ParentManifestRoot", StringComparison.Ordinal) >= 0,
-                "manifest parent source " + edge.ParentRootId);
-        }
-
-        private static void TestGeneratorDriverParentChain() {
-            var internalCompilation = Compile(DriverInternalSource, "Internal");
-            var internalRun = RunGenerator(internalCompilation, "Internal");
-            RequireNoId(internalRun.Diagnostics, "CINGR001");
-            RequireGeneratedContains(internalRun.Output, "[assembly: global::Internal.ContainerInstaller(");
-            RequireGeneratedContains(internalRun.Output, "OptionsContainer");
-
-            var globalCompilation = Compile(
-                DriverGlobalSource,
-                "Global",
-                extra: new[] { internalRun.Reference },
-                includeStubs: false);
-            var globalRun = RunGenerator(globalCompilation, "Global");
-            RequireNoId(globalRun.Diagnostics, "CINGR001");
-            RequireNoId(globalRun.Diagnostics, "CINGR003");
-            RequireNoId(globalRun.Diagnostics, "CINGR007");
-            RequireGeneratedContains(internalRun.Output, "OptionsContainerRegisterContainer");
-            RequireGeneratedContains(globalRun.Output, "Global.Setup.GlobalScopeExtensions.Construct");
-            RequireGeneratedContains(globalRun.Output, "[assembly: global::Internal.ContainerInstaller(");
-            RequireGeneratedMissing(globalRun.Output, "OptionsContainerRegisterContainer");
-
-            var menuCompilation = Compile(
-                DriverMenuSource,
-                "Menu",
-                extra: new[] { internalRun.Reference, globalRun.Reference },
-                includeStubs: false);
-            var menuRun = RunGenerator(menuCompilation, "Menu");
-            RequireNoId(menuRun.Diagnostics, "CINGR001");
-            RequireNoId(menuRun.Diagnostics, "CINGR003");
-            RequireNoId(menuRun.Diagnostics, "CINGR007");
-            RequireGeneratedContains(menuRun.Output, "MenuScopeExtensionsConstructContainer");
-            Console.WriteLine("      Internal→Global→Menu through ContainerGraphGenerator");
-        }
-
-        // The IDE (Rider) passes neighbouring projects as compilations: the symbols of their installers come
-        // with syntax trees of another compilation, not as metadata as in Unity.
-        private static void TestGeneratorDriverSourceReferences() {
-            var internalRun = RunGenerator(Compile(DriverInternalSource, "Internal"), "Internal");
-            var internalSource = internalRun.Output.ToMetadataReference();
-
-            var globalCompilation = Compile(
-                IdeGlobalSource,
-                "Global",
-                extra: new[] { internalSource },
-                includeStubs: false);
-            var globalRun = RunGenerator(globalCompilation, "Global");
-            RequireNoId(globalRun.Diagnostics, "CINGR001");
-            RequireGeneratedContains(globalRun.Output, "Global.Setup.GlobalScopeExtensions.Construct");
-
-            var menuCompilation = Compile(
-                IdeMenuSource,
-                "Menu",
-                extra: new[] { internalSource, globalRun.Output.ToMetadataReference() },
-                includeStubs: false);
-            var menuRun = RunGenerator(menuCompilation, "Menu");
-            RequireNoId(menuRun.Diagnostics, "CINGR001");
-            RequireNoId(menuRun.Diagnostics, "CINGR003");
-            RequireNoId(menuRun.Diagnostics, "CINGR007");
-            RequireGeneratedContains(menuRun.Output, "MenuScopeExtensionsConstructContainer");
-            RequireGeneratedContains(menuRun.Output, "global::Global.Setup.Clock");
-        }
-
-        // A module installer that only calls other installers of its assembly (AddUI = AddUIStateMachine +
-        // AddUINavigation), reached through an installer of the parent scope in a third assembly. The child scope gets
-        // the registrations of the callees; an assembly that references the parent but not the module reports nothing.
-        private static void TestGeneratorDriverCallsOnlyInstaller() {
-            var internalRun = RunGenerator(Compile(DriverInternalSource, "Internal"), "Internal");
-            var uiRun = RunGenerator(
-                Compile(CallsOnlyModuleSource, "Module.UI", extra: new[] { internalRun.Reference }, includeStubs: false),
-                "Module.UI");
-            RequireNoId(uiRun.Diagnostics, "CINGR002");
-
-            var globalRun = RunGenerator(
-                Compile(CallsOnlyGlobalSource, "Global", extra: new[] { internalRun.Reference, uiRun.Reference }, includeStubs: false),
-                "Global");
-            RequireNoId(globalRun.Diagnostics, "CINGR002");
-            RequireNoId(globalRun.Diagnostics, "CINGR003");
-
-            var playRun = RunGenerator(
-                Compile(
-                    CallsOnlyPlaySource,
-                    "Play",
-                    // The parent first: its manifest brings the call of AddUI before the module brings the body.
-                    extra: new[] { internalRun.Reference, globalRun.Reference, uiRun.Reference },
-                    includeStubs: false),
-                "Play");
-            RequireNoId(playRun.Diagnostics, "CINGR002");
-            RequireNoId(playRun.Diagnostics, "CINGR003");
-            RequireGeneratedContains(playRun.Output, "PlayScopeExtensionsConstructContainer");
-
-            var testsRun = RunGenerator(
-                Compile(CallsOnlyTestsSource, "Play.Tests", extra: new[] { internalRun.Reference, globalRun.Reference }, includeStubs: false),
-                "Play.Tests");
-            RequireNoId(testsRun.Diagnostics, "CINGR002");
-        }
-
-        private static void TestGeneratorDriverMissingParent() {
-            var internalCompilation = Compile(DriverInternalSource, "Internal");
-            var internalRun = RunGenerator(internalCompilation, "Internal");
-            var globalCompilation = Compile(
-                DriverGlobalSource,
-                "Global",
-                extra: new[] { internalRun.Reference },
-                includeStubs: false);
-            var globalBare = EmitPe(globalCompilation, "GlobalBare");
-
-            var menuCompilation = Compile(
-                DriverMenuSource,
-                "Menu",
-                extra: new[] { internalRun.Reference, globalBare },
-                includeStubs: false);
-            var menuRun = RunGenerator(menuCompilation, "MenuMissingParent", requireEmit: false);
-            var cingr007 = RequireId(menuRun.Diagnostics, "CINGR007");
-            var message = cingr007.GetMessage();
-            Require(message.IndexOf("Global.Setup.GlobalScopeExtensions.Construct", StringComparison.Ordinal) >= 0,
-                "CINGR007 parent id: " + message);
-            Require(message.IndexOf("Global", StringComparison.Ordinal) >= 0, "CINGR007 assembly: " + message);
-            RequireNoId(menuRun.Diagnostics, "CINGR003");
-            Console.WriteLine("      " + message);
-        }
-
-        private static void TestInjectAttribute() {
-            var emitted = EmitRoot(InjectAttributeSource, "InjectRoot", out var graph);
-            var plain = FindRegistration(graph, "PlainConstruct");
-            Require(plain.Dependencies.Count == 0, "Construct without [Inject] must not bind: " + plain.Dependencies.Count);
-            var named = FindRegistration(graph, "NamedInject");
-            Require(named.Dependencies.Count == 1 && named.Dependencies[0].Source == "Construct", "[Inject] method must bind as Construct edge");
-            Require(named.Dependencies[0].Method == "Setup", "edge must carry the [Inject] method name; got " + named.Dependencies[0].Method);
-            Require(emitted.IndexOf(".Setup(", StringComparison.Ordinal) >= 0, "emit must call the [Inject] method by its name:\n" + Head(emitted));
-            Require(emitted.IndexOf("plainConstruct.Construct(", StringComparison.Ordinal) < 0, "emit must not call un-attributed Construct");
-        }
-
-        private static void TestInjectableEmit() {
-            var emitted = EmitRoot(InjectableSource, "InjectableRoot", out _);
-            Require(emitted.IndexOf("if (target is global::Sample.PoolItem poolItem)", StringComparison.Ordinal) >= 0,
-                "Injectable must get an Inject case:\n" + emitted);
-            Require(emitted.IndexOf("poolItem.Setup(", StringComparison.Ordinal) >= 0, "Inject case must call the [Inject] method");
-            Require(emitted.IndexOf("emptyItem.Init();", StringComparison.Ordinal) >= 0,
-                "[Inject] without parameters must still be called:\n" + emitted);
-            Require(emitted.IndexOf("global::Sample.PoolItem _", StringComparison.Ordinal) < 0, "Injectable must not have a field");
-            Require(emitted.IndexOf("{ typeof(global::Sample.PoolItem),", StringComparison.Ordinal) < 0, "Injectable must not be exported");
-            Require(emitted.IndexOf("new global::Sample.PoolItem(", StringComparison.Ordinal) < 0, "Injectable must not be constructed");
-            RequireCompiles(emitted, InjectableSource);
-        }
-
-        private static void TestInjectEveryInstance() {
-            var emitted = EmitRoot(InjectEveryInstanceSource, "InjectEveryInstanceRoot", out _);
-            Require(emitted.IndexOf(".GetInjections<global::Sample.SceneButton>()", StringComparison.Ordinal) >= 0,
-                "builder.Inject must take every instance from the request:\n" + emitted);
-            Require(emitted.IndexOf(".Length; ", StringComparison.Ordinal) >= 0,
-                "[Inject] must be called in a loop over the instances:\n" + emitted);
-            Require(Occurrences(emitted, "].Setup(") == 1,
-                "one loop must call [Inject] on each array element:\n" + emitted);
-            // Two call sites of one type: GetInjections<T>() returns the instances of both, a second loop would
-            // call [Inject] twice on each of them.
-            Require(Occurrences(emitted, "_sceneButton2.Setup(") == 0 && Occurrences(emitted, "sceneButton2Injections") == 0,
-                "a repeated call site must not call [Inject] again:\n" + emitted);
-            Require(Occurrences(emitted, "GetInjections<") == 1, "one injections array per type:\n" + emitted);
-            RequireCompiles(emitted, InjectEveryInstanceSource);
-        }
-
-        private static void TestInjectableErrors() {
-            var graph = ResolveRoot(InjectableErrorsSource, "InjectableErrorsRoot");
-            var noInject = RequireDiagnostic(graph, "CINGR008");
-            Require(noInject.ToDiagnostic().GetMessage().IndexOf("NoInjectItem", StringComparison.Ordinal) >= 0,
-                "CINGR008 must name the type: " + noInject.ToDiagnostic().GetMessage());
-            Require(graph.Diagnostics.Count(d => d.Descriptor.Id == "CINGR008") == 1, "PoolItem has [Inject] and must not get CINGR008");
-            var missing = RequireDiagnostic(graph, "CINGR003");
-            Require(missing.ToDiagnostic().GetMessage().IndexOf("Consumer", StringComparison.Ordinal) >= 0,
-                "Injectable must not be resolvable: " + missing.ToDiagnostic().GetMessage());
-        }
-
-        private static void TestCycle() {
-            var graph = ResolveRoot(CycleSource, "CycleRoot");
-            var diagnostic = RequireDiagnostic(graph, "CINGR004");
-            Require(
-                diagnostic.Descriptor.DefaultSeverity == DiagnosticSeverity.Error,
-                "CINGR004 severity " + diagnostic.Descriptor.DefaultSeverity);
-            var message = diagnostic.ToDiagnostic().GetMessage();
-            Require(message.IndexOf("CycleA", StringComparison.Ordinal) >= 0, "path A: " + message);
-            Require(message.IndexOf("CycleB", StringComparison.Ordinal) >= 0, "path B: " + message);
-            Require(message.IndexOf("CycleC", StringComparison.Ordinal) >= 0, "path C: " + message);
-            Require(message.IndexOf("->", StringComparison.Ordinal) >= 0, "path arrows: " + message);
-            var first = message.IndexOf("CycleA", StringComparison.Ordinal);
-            var last = message.LastIndexOf("CycleA", StringComparison.Ordinal);
-            Require(last > first, "cycle path must start and close: " + message);
-            Console.WriteLine("      " + message);
-        }
-
-        private static void TestLoadGlobalEmit() {
-            var emitted = EmitRoot(LoadGlobalSource, "LoadGlobal", out var graph);
-            Require(emitted.IndexOf("Container", StringComparison.Ordinal) >= 0, "missing container class");
-            Require(emitted.IndexOf("LoadGlobalContainer", StringComparison.Ordinal) >= 0,
-                "class name must follow {RootType}{RootMethod}Container; got snippet:\n" + Head(emitted));
-            Require(emitted.IndexOf("internal sealed class GlobalScopeExtensionsLoadGlobalContainer", StringComparison.Ordinal) >= 0,
-                "expected GlobalScopeExtensionsLoadGlobalContainer:\n" + Head(emitted));
-            Require(emitted.IndexOf("request.IsRegistered(typeof(", StringComparison.Ordinal) >= 0, "alternative must be chosen by the registered implementation");
-            Require(emitted.IndexOf("PlatformLanguageDebugAPI", StringComparison.Ordinal) >= 0, "alternative true branch missing");
-            Require(emitted.IndexOf("PlatformLanguageExternAPI", StringComparison.Ordinal) >= 0, "alternative false branch missing");
-            Require(emitted.IndexOf("CreatePopup", StringComparison.Ordinal) < 0, "LoadGlobal has no transients");
-            Require(emitted.IndexOf("GeneratedScopes.Register", StringComparison.Ordinal) >= 0,
-                "generated class must register with GeneratedScopes:\n" + Head(emitted));
-            Require(emitted.IndexOf("LoadGlobal+Construct", StringComparison.Ordinal) >= 0,
-                "GeneratedScopes.Register rootId must contain LoadGlobal+Construct:\n" + Head(emitted, 2000));
-            Require(emitted.IndexOf("_parent != null ? _parent.Diagnostics : null", StringComparison.Ordinal) >= 0,
-                "diagnostics must link to the parent container:\n" + Head(emitted, 4000));
-            Require(emitted.IndexOf("new global::Internal.RegistrationInfo(0, typeof(", StringComparison.Ordinal) >= 0,
-                "diagnostics must list registrations with types:\n" + Head(emitted, 4000));
-            RequireCompiles(emitted, LoadGlobalSource);
-            DumpEmit(graph, emitted);
-        }
-
-        private static void TestMarkerOrderEmit() {
-            var emitted = EmitRoot(CollectionSource, "CollectionRoot", out _);
-            var marker = emitted.IndexOf("new global::Sample.IAchievementTier[]", StringComparison.Ordinal);
-            Require(marker >= 0, "missing IAchievementTier marker array:\n" + emitted);
-            var bronze = emitted.IndexOf("BronzeTier", marker, StringComparison.Ordinal);
-            var gold = emitted.IndexOf("GoldTier", marker, StringComparison.Ordinal);
-            Require(bronze >= 0 && gold > bronze, "marker order must be Bronze then Gold");
-            RequireCompiles(emitted, CollectionSource);
-        }
-
-        private static void TestTransientEmit() {
-            var emitted = EmitRoot(TransientSource, "TransientRoot", out _);
-            Require(emitted.IndexOf("CreatePopup", StringComparison.Ordinal) >= 0, "missing CreatePopup method:\n" + Head(emitted));
-            Require(emitted.IndexOf("private readonly global::Sample.Popup _popup", StringComparison.Ordinal) < 0,
-                "Transient must not have a field");
-            RequireCompiles(emitted, TransientSource);
-        }
-
-        private static void TestTransientMarkerEmit() {
-            var emitted = EmitRoot(TransientMarkerSource, "TransientMarkerRoot", out _);
-            Require(emitted.IndexOf("new global::Sample.IStep[] { _firstStep, CreateSecondStep(), _thirdStep }", StringComparison.Ordinal) >= 0,
-                "IStep list must keep registration order and create the transient:\n" + emitted);
-            Require(emitted.IndexOf("new global::Sample.ISolo[] { CreateSoloStep() }", StringComparison.Ordinal) >= 0,
-                "single transient ISolo must still be listed:\n" + emitted);
-            Require(emitted.IndexOf("global::Sample.IStep[] _", StringComparison.Ordinal) < 0,
-                "list with a transient must not be a field:\n" + emitted);
-            Require(Occurrences(emitted, "if (type == typeof(global::Sample.IStep))") == 0,
-                "IStep resolves through the exported singleton:\n" + emitted);
-            Require(Occurrences(emitted, "if (type == typeof(global::Sample.SecondStep))") == 2,
-                "one SecondStep branch in Resolve and one in TryResolve:\n" + emitted);
-            RequireCompiles(emitted, TransientMarkerSource);
-        }
-
-        private static int Occurrences(string text, string fragment) {
-            var count = 0;
-            for (var index = text.IndexOf(fragment, StringComparison.Ordinal); index >= 0;
-                 index = text.IndexOf(fragment, index + fragment.Length, StringComparison.Ordinal))
-                count++;
-            return count;
-        }
-
-        private static void TestMissingDoesNotEmit() {
-            var compilation = Compile(MissingSource);
-            var references = ReferenceSymbols.Create(compilation);
-            Require(references != null, "ReferenceSymbols.Create returned null");
-            var document = new GraphWalker(compilation, references!).Walk();
-            var graph = EdgeResolver.ResolveByHint(document, compilation, references!, "MissingRoot");
-            Require(graph != null, "no MissingRoot");
-            var emitted = ScopeEmitter.TryEmit(graph!, document, compilation, references!, out _, out var source);
-            Require(emitted == false, "CINGR003 scope must not emit; got:\n" + source);
-        }
-
-        private static void TestCollectionTypeKey() {
-            var graph = ResolveRoot(CollectionSource, "CollectionRoot");
-            RequireNo(graph, "CINGR003");
-            var edge = RequireEdge(graph, "AchievementRow", "tiers");
-            Require(edge.Kind == "Collection", "tiers kind " + edge.Kind);
-            Require(edge.CollectionIndices.Count == 2, "tiers count " + edge.CollectionIndices.Count);
-            Require(
-                graph.Registrations[edge.CollectionIndices[0]].ImplementationType.IndexOf("BronzeTier", StringComparison.Ordinal) >= 0,
-                "first collection item must follow registration order");
-            Require(
-                graph.Registrations[edge.CollectionIndices[1]].ImplementationType.IndexOf("GoldTier", StringComparison.Ordinal) >= 0,
-                "second collection item must follow registration order");
-        }
-
-        private static void TestUncoveredSyntax() {
-            var compilation = Compile(UncoveredSource);
-            var references = ReferenceSymbols.Create(compilation);
-            Require(references != null, "ReferenceSymbols.Create returned null");
-            var document = new GraphWalker(compilation, references!).Walk();
-            var diagnostic = RequireDocumentDiagnostic(document, "CINGR001");
-            Require(
-                diagnostic.Descriptor.DefaultSeverity == DiagnosticSeverity.Error,
-                "CINGR001 severity " + diagnostic.Descriptor.DefaultSeverity);
-            var message = diagnostic.ToDiagnostic().GetMessage();
-            Require(message.IndexOf("LockStatement", StringComparison.Ordinal) >= 0, "CINGR001 message: " + message);
-            Console.WriteLine("      " + message);
-        }
-
-        // An IBuilder parameter makes a method an installer, but the container registry itself registers nothing.
-        private static void TestRegistryAttachIsNotInstaller() {
-            var compilation = Compile(RegistryAttachSource, "InternalLib");
-            var document = WalkDocument(compilation);
-            foreach (var method in document.Methods) {
-                Require(method.Id.IndexOf("AttachBuilder", StringComparison.Ordinal) < 0,
-                    "IContainerRegistry.AttachBuilder must not be walked as installer: " + method.Id);
-            }
-        }
-
-        private static void TestCrossAssemblyManifest() {
-            var shared = EmitStubs("ContainerStubs");
-            var libCompilation = Compile(ManifestLibSource, "InternalLib", extra: new[] { shared }, includeStubs: false);
-            var libDocument = WalkDocument(libCompilation);
-            var libEmit = GraphEmitter.Emit(libDocument, libCompilation);
-            var libReference = EmitAssembly(libCompilation, libEmit, "InternalLib");
-
-            var consumerCompilation = Compile(
-                ManifestConsumerSource,
-                "FeatureLib",
-                extra: new[] { shared, libReference },
-                includeStubs: false);
-            var consumerDocument = WalkDocument(consumerCompilation, harvest: false);
-            ManifestReader.Merge(consumerDocument, consumerCompilation);
-            ManifestReader.ReportUnresolved(consumerDocument);
-            RequireNoDocument(consumerDocument, "CINGR002");
-
-            var connection = FindMethod(consumerDocument, "AddNetworkConnection");
-            Require(connection.Registrations.Count >= 2, "manifest must carry AddNetworkConnection registrations: " +
-                                                         connection.Registrations.Count);
-            Require(
-                connection.Registrations[0].ImplementationType.IndexOf("NetworkConnection", StringComparison.Ordinal) >= 0,
-                "first registration " + connection.Registrations[0].ImplementationType);
-            Require(
-                connection.Registrations[1].ImplementationType.IndexOf("NetworkCommandsCollection", StringComparison.Ordinal) >= 0,
-                "second registration " + connection.Registrations[1].ImplementationType);
-
-            var remote = FindMethod(consumerDocument, "AddRemoteEntity");
-            Require(remote.Registrations.Count >= 1, "manifest must carry AddRemoteEntity");
-            Require(
-                remote.Registrations[0].ImplementationType.IndexOf("NetworkEntity", StringComparison.Ordinal) >= 0,
-                "AddRemoteEntity impl " + remote.Registrations[0].ImplementationType);
-
-            var references = ReferenceSymbols.Create(consumerCompilation);
-            Require(references != null, "consumer ReferenceSymbols");
-            var graph = EdgeResolver.ResolveByHint(consumerDocument, consumerCompilation, references!, "FeatureScopeExtensions");
-            Require(graph != null, "consumer root missing");
-            RequireNo(graph!, "CINGR002");
-            FindRegistration(graph!, "NetworkConnection");
-            FindRegistration(graph!, "NetworkObjectsCollection");
-            FindRegistration(graph!, "SessionConnection");
-            FindRegistration(graph!, "FeatureLoop");
-            var actor = EdgeResolver.ResolveByHint(consumerDocument, consumerCompilation, references!, "ActorFactory");
-            Require(actor != null, "ActorFactory root missing");
-            FindRegistration(actor!, "NetworkEntity");
-        }
-
-        private static void TestHarvestLocalFunctionOrder() {
-            var compilation = Compile(ManifestLibSource, "InternalLib");
-            var document = WalkDocument(compilation);
-            var session = FindMethod(document, "AddSessionServices");
-            Require(session.Registrations.Count >= 3, "harvested AddSessionServices registrations: " +
-                                                      session.Registrations.Count + " ids=" +
-                                                      string.Join(",", session.Registrations.ConvertAll(r => Short(r.ImplementationType))));
-            Require(
-                session.Registrations[0].ImplementationType.IndexOf("NetworkObjectsCollection", StringComparison.Ordinal) >= 0,
-                "first harvested registration " + session.Registrations[0].ImplementationType);
-            Require(
-                session.Registrations[session.Registrations.Count - 1].ImplementationType.IndexOf("SessionConnection", StringComparison.Ordinal) >= 0,
-                "last harvested registration " + session.Registrations[session.Registrations.Count - 1].ImplementationType);
-            Require(session.Calls.Exists(c => c.IndexOf("AddNetworkConnection", StringComparison.Ordinal) >= 0),
-                "inlined AddSessionServices must still call AddNetworkConnection; calls=" +
-                string.Join(",", session.Calls));
-        }
-
-        // An installer whose local functions call RegisterCommand<T> several times. The harvest merge
-        // compared the calls by id only and kept the first one: the other commands were silently lost.
-        private static void TestHarvestRepeatedGenericInstaller() {
-            var shared = EmitStubs("HarvestGenericStubs");
-            var compilation = Compile(HarvestGenericLibSource, "HarvestGenericLib", extra: new[] { shared }, includeStubs: false);
-            var document = WalkDocument(compilation, harvest: true);
-            var installer = FindMethod(document, "AddCommands");
-            var calls = installer.Calls.FindAll(c => c.IndexOf("RegisterItem", StringComparison.Ordinal) >= 0).Count;
-            Require(calls == 3, "harvest must keep every RegisterItem<T> call; got " + calls + " calls=" + string.Join(",", installer.Calls));
-        }
-
-        private static void TestMarkerCollectionOrder() {
-            var graph = ResolveRoot(MarkerSource, "MarkerRoot");
-            RequireNo(graph, "CINGR003");
-            var edge = RequireEdge(graph, "MarkerConsumer", "setups");
-            Require(edge.Kind == "Collection", "setups kind " + edge.Kind);
-            Require(edge.CollectionIndices.Count == 3, "setups count " + edge.CollectionIndices.Count);
-            Require(
-                graph.Registrations[edge.CollectionIndices[0]].ImplementationType.IndexOf("MarkerFirst", StringComparison.Ordinal) >= 0,
-                "first marker must follow registration order");
-            Require(
-                graph.Registrations[edge.CollectionIndices[1]].ImplementationType.IndexOf("MarkerSecond", StringComparison.Ordinal) >= 0,
-                "second marker must follow registration order");
-            Require(
-                graph.Registrations[edge.CollectionIndices[2]].ImplementationType.IndexOf("MarkerThird", StringComparison.Ordinal) >= 0,
-                "third marker must follow registration order");
-        }
-
-        private static void TestEntityItemVariants() {
-            var compilation = Compile(EntityItemSource, extraSource: EntityItemAssets);
-            var document = WalkBound(compilation);
-            var local = RequireRoot(document, "+Local");
-            var remote = RequireRoot(document, "+Remote");
-            Require(local.ViewType.IndexOf("ItemLocalScopeEntity", StringComparison.Ordinal) >= 0, "local view " + local.ViewType);
-            Require(remote.ViewType.IndexOf("ItemRemoteScopeEntity", StringComparison.Ordinal) >= 0, "remote view " + remote.ViewType);
-            for (var i = 0; i < document.Methods.Count; i++) {
-                if (document.Methods[i].Id.IndexOf("ItemPointerHandler.Register", StringComparison.Ordinal) < 0)
-                    continue;
-                Require(document.Methods[i].IsRoot == false,
-                    "IEntityComponent.Register must not be a root: " + document.Methods[i].Id);
-            }
-
-            Require(local.Calls.Exists(c => c.IndexOf("ItemPointerHandler.Register", StringComparison.Ordinal) >= 0),
-                "local must call ItemPointerHandler.Register; calls=" + string.Join(",", local.Calls));
-            Require(remote.Calls.Exists(c => c.IndexOf("ItemPointerHandler.Register", StringComparison.Ordinal) >= 0) == false,
-                "remote must not include ItemPointerHandler");
-            Require(remote.Calls.Exists(c => c.IndexOf("ItemRevealView.Register", StringComparison.Ordinal) >= 0),
-                "remote must call ItemRevealView.Register; calls=" + string.Join(",", remote.Calls));
-
-            var references = ReferenceSymbols.Create(compilation);
-            var localGraph = EdgeResolver.ResolveRoot(document, local, compilation, references!);
-            var remoteGraph = EdgeResolver.ResolveRoot(document, remote, compilation, references!);
-            RequireNo(localGraph, "CINGR003");
-            RequireNo(remoteGraph, "CINGR003");
-            FindRegistration(localGraph, "LocalItem");
-            FindRegistration(localGraph, "ItemPointerHandler");
-            FindRegistration(remoteGraph, "RemoteItem");
-            FindRegistration(remoteGraph, "ItemRevealView");
-            Require(
-                localGraph.Registrations.Exists(r => r.ImplementationType.IndexOf("RemoteItem", StringComparison.Ordinal) >= 0) == false,
-                "local graph must not contain RemoteItem");
-        }
-
-        private static void TestEntityItemEmit() {
-            var compilation = Compile(EntityItemSource, extraSource: EntityItemAssets);
-            var document = WalkBound(compilation);
-            var references = ReferenceSymbols.Create(compilation);
-            Require(references != null, "references");
-            var emitted = new List<string>();
-            var graphs = EdgeResolver.Resolve(document, compilation, references!);
-            var localClass = "";
-            var remoteClass = "";
-            for (var i = 0; i < graphs.Count; i++) {
-                if (ScopeEmitter.TryEmit(graphs[i], document, compilation, references!, out _, out var source) == false)
-                    continue;
-                emitted.Add(source);
-                if (source.IndexOf("ItemFactoryBuildLocalContainer", StringComparison.Ordinal) >= 0)
-                    localClass = source;
-                if (source.IndexOf("ItemFactoryBuildRemoteContainer", StringComparison.Ordinal) >= 0)
-                    remoteClass = source;
-            }
-
-            Require(string.IsNullOrEmpty(localClass) == false, "missing ItemFactoryBuildLocalContainer; got " + emitted.Count);
-            Require(string.IsNullOrEmpty(remoteClass) == false, "missing ItemFactoryBuildRemoteContainer");
-            Require(localClass.IndexOf("ItemPointerHandler", StringComparison.Ordinal) >= 0, "local class missing ItemPointerHandler");
-            Require(remoteClass.IndexOf("ItemRevealView", StringComparison.Ordinal) >= 0, "remote class missing ItemRevealView");
-            Require(localClass.IndexOf("GeneratedScopes.Register", StringComparison.Ordinal) >= 0, "local must register");
-            Require(localClass.IndexOf("GeneratedScopes.RegisterVariant(", StringComparison.Ordinal) >= 0, "local must register as a variant");
-            Require(ViewTypeOf(localClass).IndexOf("Local", StringComparison.Ordinal) >= 0, "local variant must key on its view type: " + ViewTypeOf(localClass));
-            Require(ViewTypeOf(remoteClass).IndexOf("Remote", StringComparison.Ordinal) >= 0, "remote variant must key on its view type: " + ViewTypeOf(remoteClass));
-        }
-
-        private static void TestEntityItemSplitEmit() {
-            var compilation = Compile(EntityItemSplitSource, extraSource: EntityItemAssets);
-            var document = WalkBound(compilation);
-            var references = ReferenceSymbols.Create(compilation);
-            Require(references != null, "references");
-            var hints = new HashSet<string>(StringComparer.Ordinal);
-            var classes = new List<string>();
-            foreach (var graph in EdgeResolver.Resolve(document, compilation, references!)) {
-                if (ScopeEmitter.TryEmit(graph, document, compilation, references!, out var hint, out _) == false)
-                    continue;
-                Require(hints.Add(hint), "duplicate hint " + hint);
-                classes.Add(hint);
-            }
-
-            Require(hints.Contains("Feature.Items.ItemFactoryBuildLocalContainer.g.cs"), "missing BuildLocal class; got " + string.Join(", ", classes));
-            Require(hints.Contains("Feature.Items.ItemFactoryBuildRemoteContainer.g.cs"), "missing BuildRemote class; got " + string.Join(", ", classes));
-        }
-
-        private static string ViewTypeOf(string source) {
-            var anchor = source.IndexOf("RegisterVariant(", StringComparison.Ordinal);
-            if (anchor < 0)
-                return "";
-            var start = source.IndexOf("typeof(global::", anchor, StringComparison.Ordinal);
-            if (start < 0)
-                return "";
-            var end = source.IndexOf(')', start);
-            return end < 0 ? "" : source.Substring(start, end - start);
-        }
-
-        private static void TestEntityActorStrippedPanel() {
-            var compilation = Compile(EntityActorSource, extraSource: EntityActorAssets);
-            var document = WalkBound(compilation);
-            var local = RequireRoot(document, "+Local");
-            Require(local.ViewType.IndexOf("LocalActorView", StringComparison.Ordinal) >= 0, "actor view " + local.ViewType);
-            Require(local.Calls.Exists(c => c.IndexOf("Panel.Register", StringComparison.Ordinal) >= 0),
-                "LocalActorView must bind stripped Panel.Register; calls=" + string.Join(",", local.Calls));
-            Require(local.Calls.Exists(c => c.IndexOf("TrayView.Register", StringComparison.Ordinal) >= 0),
-                "LocalActorView must bind TrayView.Register");
-            var references = ReferenceSymbols.Create(compilation);
-            var graph = EdgeResolver.ResolveRoot(document, local, compilation, references!);
-            FindRegistration(graph, "Panel");
-            FindRegistration(graph, "TrayView");
-        }
-
-        private static void TestCingr006DuplicateView() {
-            var compilation = Compile(Cingr006Source);
-            var index = EntityAssetIndex.Read(compilation);
-            var diagnostic = index.Diagnostics.Find(d => d.Descriptor.Id == "CINGR006");
-            Require(diagnostic != null, "expected CINGR006; got " +
-                                        string.Join(", ", index.Diagnostics.ConvertAll(d => d.Descriptor.Id)));
-            var message = diagnostic!.ToDiagnostic().GetMessage();
-            Require(message.IndexOf("Assets/A.prefab", StringComparison.Ordinal) >= 0, "CINGR006 first path: " + message);
-            Require(message.IndexOf("Assets/B.prefab", StringComparison.Ordinal) >= 0, "CINGR006 second path: " + message);
-            Require(message.IndexOf("subtype", StringComparison.OrdinalIgnoreCase) >= 0, "CINGR006 must say to create a subtype: " + message);
-        }
-
-        private static void TestCingr006BaseViewSkipped() {
-            var compilation = Compile(Cingr006BaseSource);
-            var index = EntityAssetIndex.Read(compilation);
-            for (var i = 0; i < index.Diagnostics.Count; i++) {
-                if (index.Diagnostics[i].Descriptor.Id == "CINGR006")
-                    throw new Exception("base view type must not raise CINGR006: " +
-                                        index.Diagnostics[i].ToDiagnostic().GetMessage());
-            }
-        }
-
-        private static void TestCingr006SceneFactorySkipped() {
-            var compilation = Compile(Cingr006SceneFactorySource);
-            var index = EntityAssetIndex.Read(compilation);
-            for (var i = 0; i < index.Diagnostics.Count; i++) {
-                if (index.Diagnostics[i].Descriptor.Id == "CINGR006")
-                    throw new Exception("SceneServicesFactory must not raise CINGR006: " +
-                                        index.Diagnostics[i].ToDiagnostic().GetMessage());
-            }
-        }
-
-        private static void TestCingr005Unenumerable() {
-            var compilation = Compile(Cingr005Source);
-            var document = WalkBound(compilation);
-            var diagnostic = RequireDocumentDiagnostic(document, "CINGR005");
-            var message = diagnostic.ToDiagnostic().GetMessage();
-            Require(message.IndexOf("itemId", StringComparison.Ordinal) >= 0, "CINGR005 condition: " + message);
-            Require(message.IndexOf("Simplify the condition", StringComparison.Ordinal) >= 0, "CINGR005 must say what to do: " + message);
-        }
-
-        private static void TestGenericInstallerSameAssembly() {
-            var graph = ResolveRoot(GenericLocalSource, "GenericLocalRoot");
-            RequireNo(graph, "CINGR003");
-            var widget = FindRegistration(graph, "Widget");
-            Require(
-                widget.ImplementationType.IndexOf("Widget<", StringComparison.Ordinal) >= 0 &&
-                widget.ImplementationType.IndexOf("Alpha", StringComparison.Ordinal) >= 0,
-                "generic installer must close Widget<Alpha>: " + widget.ImplementationType);
-            Require(
-                widget.ServiceTypes.Exists(s => s.IndexOf("IWidget", StringComparison.Ordinal) >= 0 &&
-                                               s.IndexOf("Alpha", StringComparison.Ordinal) >= 0),
-                "generic installer must register IWidget<Alpha>: " + string.Join(",", widget.ServiceTypes));
-            FindRegistration(graph, "NeedsWidget");
-        }
-
-        private static void TestGenericInstallerViaManifest() {
-            var shared = EmitStubs("GenericManifestStubs");
-            var libCompilation = Compile(GenericInstallerLibSource, "GenericLib", extra: new[] { shared }, includeStubs: false);
-            var libDocument = WalkDocument(libCompilation, harvest: false);
-            var libEmit = GraphEmitter.Emit(libDocument, libCompilation);
-            Require(libEmit.IndexOf("RegisterItem", StringComparison.Ordinal) >= 0,
-                "manifest must export generic installer:\n" + Head(libEmit));
-            var libReference = EmitAssembly(libCompilation, libEmit, "GenericLib");
-
-            var consumerCompilation = Compile(
-                GenericManifestConsumerSource,
-                "GenericConsumer",
-                extra: new[] { shared, libReference },
-                includeStubs: false);
-            var consumerDocument = WalkDocument(consumerCompilation, harvest: false);
-            ManifestReader.Merge(consumerDocument, consumerCompilation);
-            ManifestReader.ReportUnresolved(consumerDocument);
-            RequireNoDocument(consumerDocument, "CINGR002");
-
-            var references = ReferenceSymbols.Create(consumerCompilation);
-            Require(references != null, "consumer ReferenceSymbols");
-            var graph = EdgeResolver.ResolveByHint(consumerDocument, consumerCompilation, references!, "GenericManifestRoot");
-            Require(graph != null, "GenericManifestRoot missing; roots=" + Roots(consumerDocument));
-            RequireNo(graph!, "CINGR003");
-            var box = FindRegistration(graph!, "Box");
-            Require(
-                box.ImplementationType.IndexOf("Cargo", StringComparison.Ordinal) >= 0,
-                "manifest generic installer must close Box<Cargo>: " + box.ImplementationType);
-            FindRegistration(graph!, "Cargo");
-
-            var twoCompilation = Compile(
-                GenericManifestTwoConsumerSource,
-                "GenericTwoConsumer",
-                extra: new[] { shared, libReference },
-                includeStubs: false);
-            var twoDocument = WalkDocument(twoCompilation, harvest: false);
-            ManifestReader.Merge(twoDocument, twoCompilation);
-            var twoGraph = EdgeResolver.ResolveByHint(twoDocument, twoCompilation, references!, "GenericTwoRoot");
-            Require(twoGraph != null, "GenericTwoRoot missing");
-            RequireNo(twoGraph!, "CINGR003");
-            Require(
-                ScopeEmitter.TryEmit(twoGraph!, twoDocument, twoCompilation, references!, out _, out var twoSource),
-                "two instantiations must emit");
-            Require(
-                twoSource.IndexOf("Box<>", StringComparison.Ordinal) < 0,
-                "manifest service types must close, not leave Box<>:\n" + Head(twoSource, 2500));
-        }
-
-        private static void TestGenericInstallerReturnAs() {
-            var shared = EmitStubs("GenericAsStubs");
-            var libCompilation = Compile(GenericInstallerLibSource, "GenericAsLib", extra: new[] { shared }, includeStubs: false);
-            var libDocument = WalkDocument(libCompilation, harvest: false);
-            var libReference = EmitAssembly(libCompilation, GraphEmitter.Emit(libDocument, libCompilation), "GenericAsLib");
-
-            var consumerCompilation = Compile(
-                GenericReturnAsConsumerSource,
-                "GenericAsConsumer",
-                extra: new[] { shared, libReference },
-                includeStubs: false);
-            var consumerDocument = WalkDocument(consumerCompilation, harvest: false);
-            ManifestReader.Merge(consumerDocument, consumerCompilation);
-            var references = ReferenceSymbols.Create(consumerCompilation);
-            Require(references != null, "as-consumer ReferenceSymbols");
-            var graph = EdgeResolver.ResolveByHint(consumerDocument, consumerCompilation, references!, "GenericAsRoot");
-            Require(graph != null, "GenericAsRoot missing");
-            RequireNo(graph!, "CINGR003");
-            var cargo = graph!.Registrations.Find(r =>
-                r.ImplementationType.IndexOf("Cargo", StringComparison.Ordinal) >= 0 &&
-                r.ImplementationType.IndexOf("Box", StringComparison.Ordinal) < 0);
-            Require(cargo != null, "returned Register<T> must close to Cargo; have " +
-                                   string.Join(",", graph.Registrations.ConvertAll(r => r.ImplementationType)));
-            Require(
-                cargo!.ServiceTypes.Exists(s => s.IndexOf("ICargo", StringComparison.Ordinal) >= 0),
-                ".As on returned installer registration must add ICargo; services=" +
-                string.Join(",", cargo.ServiceTypes) + " impl=" + cargo.ImplementationType);
-            FindRegistration(graph, "NeedsCargo");
-        }
-
-        private static void TestGenericInstallerNestedEmit() {
-            var emitted = EmitRoot(GenericNestedSource, "NestedGenericRoot", out var graph);
-            RequireNo(graph, "CINGR003");
-            Require(
-                emitted.IndexOf("<>", StringComparison.Ordinal) < 0,
-                "generated class must not use unbound generics:\n" + Head(emitted, 4000));
-            Require(
-                emitted.IndexOf("BackendProjection<", StringComparison.Ordinal) >= 0 &&
-                emitted.IndexOf("ProfileProjection", StringComparison.Ordinal) >= 0,
-                "must close BackendProjection<ProfileProjection>:\n" + Head(emitted, 2000));
-        }
-
-        private static void TestGenericRegisterCommandEmit() {
-            var emitted = EmitRoot(GenericRegisterCommandSource, "CommandRoot", out var graph);
-            RequireNo(graph, "CINGR003");
-            Console.WriteLine("      impls=" + string.Join(" | ", graph.Registrations.ConvertAll(r => r.ImplementationType)));
-            Require(
-                emitted.IndexOf("CommandResolver<", StringComparison.Ordinal) >= 0,
-                "must emit CommandResolver:\n" + Head(emitted, 2500));
-            Require(
-                emitted.IndexOf("CommandResolver<>", StringComparison.Ordinal) < 0,
-                "must not emit unbound CommandResolver<>:\n" + Head(emitted, 2500));
-            RequireCompiles(emitted, GenericRegisterCommandSource);
-        }
-
-        private static GraphDocument WalkBound(Compilation compilation) {
-            var document = WalkDocument(compilation, harvest: false);
-            var assets = EntityAssetIndex.Read(compilation);
-            EntityAssets.Bind(document, assets);
-            return document;
-        }
-
-        private static GraphMethod RequireRoot(GraphDocument document, string hint) {
-            GraphMethod? match = null;
-            for (var i = 0; i < document.Methods.Count; i++) {
-                var method = document.Methods[i];
-                if (method.IsRoot == false)
-                    continue;
-                if (method.Id.IndexOf(hint, StringComparison.Ordinal) < 0)
-                    continue;
-                if (match != null)
-                    throw new Exception("ambiguous root " + hint + " " + match.Id + " vs " + method.Id);
-                match = method;
-            }
-
-            if (match == null)
-                throw new Exception("no root " + hint + "; roots=" + Roots(document));
-            return match;
-        }
-
-        private static string EmitRoot(string source, string hint, out ScopeGraph graph) {
-            var compilation = Compile(source);
-            var references = ReferenceSymbols.Create(compilation);
-            Require(references != null, "ReferenceSymbols.Create returned null");
-            var document = new GraphWalker(compilation, references!).Walk();
-            var resolved = EdgeResolver.ResolveByHint(document, compilation, references!, hint);
-            Require(resolved != null, "no root matching " + hint + "; roots: " + Roots(document));
-            graph = resolved!;
-            Require(ScopeEmitter.TryEmit(graph, document, compilation, references!, out var hintName, out var emitted),
-                "emit failed for " + hint + " diagnostics=" +
-                string.Join(", ", graph.Diagnostics.Select(d => d.Descriptor.Id + " " + d.ToDiagnostic().GetMessage())));
-            Require(string.IsNullOrEmpty(hintName) == false, "empty hint name");
-            return emitted;
-        }
-
-        private static void RequireCompiles(string generated, string fixture) {
-            var options = new CSharpParseOptions(LanguageVersion.Latest);
-            var trees = new[] {
-                CSharpSyntaxTree.ParseText(Stubs, options, "Stubs.cs"),
-                CSharpSyntaxTree.ParseText(fixture, options, "Fixture.cs"),
-                CSharpSyntaxTree.ParseText(generated, options, "Generated.cs"),
-            };
-            var compilation = CSharpCompilation.Create(
-                "VerifyEmitAssembly",
-                trees,
-                MetadataRefs(),
-                new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
-            var failures = compilation.GetDiagnostics()
+        return string.Join(", ", ids);
+    }
+
+    private static MetadataReference EmitStubs(string assemblyName) {
+        var options = new CSharpParseOptions(LanguageVersion.Latest);
+        var compilation = CSharpCompilation.Create(
+            assemblyName,
+            new[] { CSharpSyntaxTree.ParseText(Stubs, options, "Stubs.cs") },
+            MetadataRefs(),
+            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+        var failures = compilation.GetDiagnostics()
+            .Where(d => d.Severity == DiagnosticSeverity.Error)
+            .Select(d => d.ToString())
+            .ToArray();
+        Require(failures.Length == 0, assemblyName + " stubs do not compile:\n" + string.Join("\n", failures));
+        var stream = new MemoryStream();
+        var result = compilation.Emit(stream);
+        Require(result.Success, assemblyName + " stubs emit failed");
+        stream.Position = 0;
+        return MetadataReference.CreateFromStream(stream);
+    }
+
+    private sealed class GeneratorRun {
+        public MetadataReference Reference = null!;
+        public Compilation Output = null!;
+        public Diagnostic[] Diagnostics = Array.Empty<Diagnostic>();
+    }
+
+    private static GeneratorRun RunGenerator(
+        Compilation compilation,
+        string assemblyName,
+        bool requireEmit = true) {
+        var parse = compilation.SyntaxTrees.First().Options as CSharpParseOptions
+                    ?? new CSharpParseOptions(LanguageVersion.Latest);
+        var driver = CSharpGeneratorDriver.Create(
+            new[] { new ContainerGraphGenerator().AsSourceGenerator() },
+            parseOptions: parse);
+        driver.RunGeneratorsAndUpdateCompilation(compilation, out var output, out var generatorDiagnostics);
+        var diagnostics = generatorDiagnostics
+            .Concat(output.GetDiagnostics())
+            .ToArray();
+        var stream = new MemoryStream();
+        var emit = output.Emit(stream);
+        if (requireEmit) {
+            var failures = emit.Diagnostics
                 .Where(d => d.Severity == DiagnosticSeverity.Error)
                 .Select(d => d.ToString())
+                .Concat(diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error).Select(d => d.ToString()))
                 .ToArray();
-            Require(failures.Length == 0, "generated class does not compile:\n" + string.Join("\n", failures) +
-                                          "\n--- generated ---\n" + generated);
+            Require(emit.Success, assemblyName + " generator emit failed:\n" + string.Join("\n", failures));
         }
 
-        private static string Head(string value) {
-            if (value.Length <= 800)
-                return value;
-            return value.Substring(0, 800);
+        return new GeneratorRun {
+            Reference = MetadataReference.CreateFromImage(stream.ToArray()),
+            Output = output,
+            Diagnostics = diagnostics,
+        };
+    }
+
+    private static MetadataReference EmitPe(Compilation compilation, string assemblyName) {
+        var stream = new MemoryStream();
+        var result = compilation.Emit(stream);
+        Require(result.Success, assemblyName + " emit failed:\n" +
+                                string.Join("\n", result.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error)));
+        return MetadataReference.CreateFromImage(stream.ToArray());
+    }
+
+    private static void RequireGeneratedMissing(Compilation compilation, string fragment) {
+        foreach (var tree in compilation.SyntaxTrees) {
+            if (tree.FilePath != null && tree.FilePath.IndexOf("ContainerGraph", StringComparison.Ordinal) < 0 &&
+                tree.FilePath.EndsWith(".g.cs", StringComparison.Ordinal) == false)
+                continue;
+            var text = tree.GetText().ToString();
+            if (text.IndexOf(fragment, StringComparison.Ordinal) >= 0)
+                throw new Exception("generated source must not contain '" + fragment + "'; tree=" + tree.FilePath);
+        }
+    }
+
+    private static void RequireGeneratedContains(Compilation compilation, string fragment) {
+        foreach (var tree in compilation.SyntaxTrees) {
+            if (tree.FilePath != null && tree.FilePath.IndexOf("ContainerGraph", StringComparison.Ordinal) < 0 &&
+                tree.FilePath.EndsWith(".g.cs", StringComparison.Ordinal) == false)
+                continue;
+            if (tree.GetText().ToString().IndexOf(fragment, StringComparison.Ordinal) >= 0)
+                return;
         }
 
-        private static void DumpEmit(ScopeGraph graph, string emitted) {
-            Dump(graph);
-            var lines = emitted.Split('\n');
-            var count = Math.Min(12, lines.Length);
-            for (var i = 0; i < count; i++)
-                Console.WriteLine("      | " + lines[i].TrimEnd());
+        var names = string.Join(", ", compilation.SyntaxTrees.Select(t => t.FilePath));
+        throw new Exception("generated source missing '" + fragment + "'; trees=" + names);
+    }
+
+    private static void RequireNoId(IEnumerable<Diagnostic> diagnostics, string id) {
+        foreach (var diagnostic in diagnostics) {
+            if (diagnostic.Id == id)
+                throw new Exception("unexpected " + id + ": " + diagnostic.GetMessage());
+        }
+    }
+
+    private static Diagnostic RequireId(IEnumerable<Diagnostic> diagnostics, string id) {
+        foreach (var diagnostic in diagnostics) {
+            if (diagnostic.Id == id)
+                return diagnostic;
         }
 
-        private static ScopeGraph ResolveRoot(string source, string hint) {
-            var compilation = Compile(source);
-            var references = ReferenceSymbols.Create(compilation);
-            Require(references != null, "ReferenceSymbols.Create returned null");
-            var document = new GraphWalker(compilation, references!).Walk();
-            var graph = EdgeResolver.ResolveByHint(document, compilation, references!, hint);
-            Require(graph != null, "no root matching " + hint + "; roots: " + Roots(document));
-            return graph!;
-        }
+        throw new Exception("missing " + id + "; diagnostics: " +
+                            string.Join(", ", diagnostics.Select(d => d.Id + " " + d.GetMessage())));
+    }
 
-        private static string Roots(GraphDocument document) {
-            var ids = new List<string>();
-            for (var i = 0; i < document.Methods.Count; i++) {
-                if (document.Methods[i].IsRoot)
-                    ids.Add(document.Methods[i].Id);
-            }
+    private static Compilation Compile(
+        string source,
+        string assemblyName = "VerifyAssembly",
+        IReadOnlyList<MetadataReference>? extra = null,
+        string? extraSource = null,
+        bool includeStubs = true) {
+        var options = new CSharpParseOptions(LanguageVersion.Latest);
+        var trees = new List<SyntaxTree>();
+        if (includeStubs)
+            trees.Add(CSharpSyntaxTree.ParseText(Stubs, options, "Stubs.cs"));
+        trees.Add(CSharpSyntaxTree.ParseText(source, options, "Fixture.cs"));
+        if (string.IsNullOrEmpty(extraSource) == false)
+            trees.Add(CSharpSyntaxTree.ParseText(extraSource, options, "Extra.cs"));
 
-            return string.Join(", ", ids);
-        }
+        var refs = new List<MetadataReference>(MetadataRefs());
+        if (extra != null)
+            refs.AddRange(extra);
 
-        private static MetadataReference EmitStubs(string assemblyName) {
-            var options = new CSharpParseOptions(LanguageVersion.Latest);
-            var compilation = CSharpCompilation.Create(
-                assemblyName,
-                new[] { CSharpSyntaxTree.ParseText(Stubs, options, "Stubs.cs") },
-                MetadataRefs(),
-                new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
-            var failures = compilation.GetDiagnostics()
-                .Where(d => d.Severity == DiagnosticSeverity.Error)
-                .Select(d => d.ToString())
-                .ToArray();
-            Require(failures.Length == 0, assemblyName + " stubs do not compile:\n" + string.Join("\n", failures));
-            var stream = new MemoryStream();
-            var result = compilation.Emit(stream);
-            Require(result.Success, assemblyName + " stubs emit failed");
-            stream.Position = 0;
-            return MetadataReference.CreateFromStream(stream);
-        }
+        var compilation = CSharpCompilation.Create(
+            assemblyName,
+            trees,
+            refs,
+            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+        var failures = compilation.GetDiagnostics()
+            .Where(d => d.Severity == DiagnosticSeverity.Error)
+            .Select(d => d.ToString())
+            .ToArray();
+        Require(failures.Length == 0, assemblyName + " does not compile:\n" + string.Join("\n", failures));
+        return compilation;
+    }
 
-        private sealed class GeneratorRun {
-            public MetadataReference Reference = null!;
-            public Compilation Output = null!;
-            public Diagnostic[] Diagnostics = Array.Empty<Diagnostic>();
-        }
-
-        private static GeneratorRun RunGenerator(
-            Compilation compilation,
-            string assemblyName,
-            bool requireEmit = true) {
-            var parse = compilation.SyntaxTrees.First().Options as CSharpParseOptions
-                        ?? new CSharpParseOptions(LanguageVersion.Latest);
-            var driver = CSharpGeneratorDriver.Create(
-                new[] { new ContainerGraphGenerator().AsSourceGenerator() },
-                parseOptions: parse);
-            driver.RunGeneratorsAndUpdateCompilation(compilation, out var output, out var generatorDiagnostics);
-            var diagnostics = generatorDiagnostics
-                .Concat(output.GetDiagnostics())
-                .ToArray();
-            var stream = new MemoryStream();
-            var emit = output.Emit(stream);
-            if (requireEmit) {
-                var failures = emit.Diagnostics
-                    .Where(d => d.Severity == DiagnosticSeverity.Error)
-                    .Select(d => d.ToString())
-                    .Concat(diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error).Select(d => d.ToString()))
-                    .ToArray();
-                Require(emit.Success, assemblyName + " generator emit failed:\n" + string.Join("\n", failures));
-            }
-
-            return new GeneratorRun {
-                Reference = MetadataReference.CreateFromImage(stream.ToArray()),
-                Output = output,
-                Diagnostics = diagnostics,
-            };
-        }
-
-        private static MetadataReference EmitPe(Compilation compilation, string assemblyName) {
-            var stream = new MemoryStream();
-            var result = compilation.Emit(stream);
-            Require(result.Success, assemblyName + " emit failed:\n" +
-                                    string.Join("\n", result.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error)));
-            return MetadataReference.CreateFromImage(stream.ToArray());
-        }
-
-        private static void RequireGeneratedMissing(Compilation compilation, string fragment) {
-            foreach (var tree in compilation.SyntaxTrees) {
-                if (tree.FilePath != null && tree.FilePath.IndexOf("ContainerGraph", StringComparison.Ordinal) < 0 &&
-                    tree.FilePath.EndsWith(".g.cs", StringComparison.Ordinal) == false)
-                    continue;
-                var text = tree.GetText().ToString();
-                if (text.IndexOf(fragment, StringComparison.Ordinal) >= 0)
-                    throw new Exception("generated source must not contain '" + fragment + "'; tree=" + tree.FilePath);
+    private static GraphDocument WalkDocument(Compilation compilation, bool harvest = true) {
+        var references = ReferenceSymbols.Create(compilation);
+        Require(references != null, "ReferenceSymbols.Create returned null");
+        ManifestHarvest? harvested = null;
+        var walkCompilation = compilation;
+        var walkReferences = references!;
+        if (harvest) {
+            harvested = ManifestHarvest.TryBuild(compilation, references!);
+            if (harvested != null && string.IsNullOrEmpty(harvested.Source) == false) {
+                var parse = compilation.SyntaxTrees.First().Options as CSharpParseOptions
+                            ?? new CSharpParseOptions(LanguageVersion.Latest);
+                walkCompilation = compilation.AddSyntaxTrees(
+                    CSharpSyntaxTree.ParseText(harvested.Source, parse, path: ManifestHarvest.Path));
+                walkReferences = ReferenceSymbols.Create(walkCompilation) ?? references!;
             }
         }
 
-        private static void RequireGeneratedContains(Compilation compilation, string fragment) {
-            foreach (var tree in compilation.SyntaxTrees) {
-                if (tree.FilePath != null && tree.FilePath.IndexOf("ContainerGraph", StringComparison.Ordinal) < 0 &&
-                    tree.FilePath.EndsWith(".g.cs", StringComparison.Ordinal) == false)
-                    continue;
-                if (tree.GetText().ToString().IndexOf(fragment, StringComparison.Ordinal) >= 0)
-                    return;
-            }
+        var document = new GraphWalker(walkCompilation, walkReferences).Walk();
+        if (harvest)
+            ManifestHarvest.Remap(document, harvested);
+        return document;
+    }
 
-            var names = string.Join(", ", compilation.SyntaxTrees.Select(t => t.FilePath));
-            throw new Exception("generated source missing '" + fragment + "'; trees=" + names);
+    private static MetadataReference EmitAssembly(Compilation compilation, string generated, string assemblyName) {
+        var trees = new List<SyntaxTree> {
+            CSharpSyntaxTree.ParseText(generated, path: "ContainerGraph.g.cs"),
+        };
+        var withGenerated = compilation.AddSyntaxTrees(trees);
+        var failures = withGenerated.GetDiagnostics()
+            .Where(d => d.Severity == DiagnosticSeverity.Error)
+            .Select(d => d.ToString())
+            .ToArray();
+        Require(failures.Length == 0, assemblyName + " generated source does not compile:\n" +
+                                      string.Join("\n", failures) + "\n---\n" + Head(generated, 2000));
+        var stream = new MemoryStream();
+        var result = withGenerated.Emit(stream);
+        Require(result.Success, assemblyName + " emit failed:\n" +
+                                string.Join("\n", result.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error)));
+        stream.Position = 0;
+        return MetadataReference.CreateFromStream(stream);
+    }
+
+    private static GraphMethod FindMethod(GraphDocument document, string hint) {
+        GraphMethod? match = null;
+        for (var i = 0; i < document.Methods.Count; i++) {
+            if (document.Methods[i].Id.IndexOf(hint, StringComparison.Ordinal) < 0)
+                continue;
+            if (match != null)
+                throw new Exception("ambiguous method " + hint);
+            match = document.Methods[i];
         }
 
-        private static void RequireNoId(IEnumerable<Diagnostic> diagnostics, string id) {
-            foreach (var diagnostic in diagnostics) {
-                if (diagnostic.Id == id)
-                    throw new Exception("unexpected " + id + ": " + diagnostic.GetMessage());
-            }
+        if (match == null)
+            throw new Exception("no method " + hint + "; have " +
+                                string.Join(", ", document.Methods.ConvertAll(m => m.Id)));
+        return match;
+    }
+
+    private static void RequireNoDocument(GraphDocument document, string id) {
+        for (var i = 0; i < document.Diagnostics.Count; i++) {
+            if (document.Diagnostics[i].Descriptor.Id == id)
+                throw new Exception("unexpected " + id + ": " + document.Diagnostics[i].ToDiagnostic().GetMessage());
+        }
+    }
+
+    private static string Head(string value, int length) {
+        if (value.Length <= length)
+            return value;
+        return value.Substring(0, length);
+    }
+
+    private static IReadOnlyList<MetadataReference> MetadataRefs() {
+        var list = new List<MetadataReference>();
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        Add(typeof(object).Assembly);
+        Add(typeof(Console).Assembly);
+        Add(typeof(List<>).Assembly);
+        Add(typeof(Enumerable).Assembly);
+        var runtime = Path.Combine(Path.GetDirectoryName(typeof(object).Assembly.Location) ?? "", "System.Runtime.dll");
+        if (File.Exists(runtime) && seen.Add(runtime))
+            list.Add(MetadataReference.CreateFromFile(runtime));
+        return list;
+
+        void Add(Assembly assembly) {
+            if (string.IsNullOrEmpty(assembly.Location))
+                return;
+            if (seen.Add(assembly.Location) == false)
+                return;
+            list.Add(MetadataReference.CreateFromFile(assembly.Location));
+        }
+    }
+
+    private static GraphEdge RequireEdge(ScopeGraph graph, string implementation, string parameter) {
+        var registration = FindRegistration(graph, implementation);
+        for (var i = 0; i < registration.Dependencies.Count; i++) {
+            if (registration.Dependencies[i].ParameterName == parameter)
+                return registration.Dependencies[i];
         }
 
-        private static Diagnostic RequireId(IEnumerable<Diagnostic> diagnostics, string id) {
-            foreach (var diagnostic in diagnostics) {
-                if (diagnostic.Id == id)
-                    return diagnostic;
-            }
+        var names = string.Join(", ", registration.Dependencies.Select(e => e.ParameterName + ":" + e.Kind));
+        throw new Exception(implementation + " has no parameter '" + parameter + "'; have [" + names + "]");
+    }
 
-            throw new Exception("missing " + id + "; diagnostics: " +
-                                string.Join(", ", diagnostics.Select(d => d.Id + " " + d.GetMessage())));
+    private static GraphRegistration FindRegistration(ScopeGraph graph, string implementation) {
+        for (var i = 0; i < graph.Registrations.Count; i++) {
+            if (graph.Registrations[i].ImplementationType.IndexOf(implementation, StringComparison.Ordinal) >= 0)
+                return graph.Registrations[i];
         }
 
-        private static Compilation Compile(
-            string source,
-            string assemblyName = "VerifyAssembly",
-            IReadOnlyList<MetadataReference>? extra = null,
-            string? extraSource = null,
-            bool includeStubs = true) {
-            var options = new CSharpParseOptions(LanguageVersion.Latest);
-            var trees = new List<SyntaxTree>();
-            if (includeStubs)
-                trees.Add(CSharpSyntaxTree.ParseText(Stubs, options, "Stubs.cs"));
-            trees.Add(CSharpSyntaxTree.ParseText(source, options, "Fixture.cs"));
-            if (string.IsNullOrEmpty(extraSource) == false)
-                trees.Add(CSharpSyntaxTree.ParseText(extraSource, options, "Extra.cs"));
+        throw new Exception("no registration " + implementation + " in " + graph.RootId);
+    }
 
-            var refs = new List<MetadataReference>(MetadataRefs());
-            if (extra != null)
-                refs.AddRange(extra);
-
-            var compilation = CSharpCompilation.Create(
-                assemblyName,
-                trees,
-                refs,
-                new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
-            var failures = compilation.GetDiagnostics()
-                .Where(d => d.Severity == DiagnosticSeverity.Error)
-                .Select(d => d.ToString())
-                .ToArray();
-            Require(failures.Length == 0, assemblyName + " does not compile:\n" + string.Join("\n", failures));
-            return compilation;
+    private static DiagnosticInfo RequireDiagnostic(ScopeGraph graph, string id) {
+        for (var i = 0; i < graph.Diagnostics.Count; i++) {
+            if (graph.Diagnostics[i].Descriptor.Id == id)
+                return graph.Diagnostics[i];
         }
 
-        private static GraphDocument WalkDocument(Compilation compilation, bool harvest = true) {
-            var references = ReferenceSymbols.Create(compilation);
-            Require(references != null, "ReferenceSymbols.Create returned null");
-            ManifestHarvest? harvested = null;
-            var walkCompilation = compilation;
-            var walkReferences = references!;
-            if (harvest) {
-                harvested = ManifestHarvest.TryBuild(compilation, references!);
-                if (harvested != null && string.IsNullOrEmpty(harvested.Source) == false) {
-                    var parse = compilation.SyntaxTrees.First().Options as CSharpParseOptions
-                                ?? new CSharpParseOptions(LanguageVersion.Latest);
-                    walkCompilation = compilation.AddSyntaxTrees(
-                        CSharpSyntaxTree.ParseText(harvested.Source, parse, path: ManifestHarvest.Path));
-                    walkReferences = ReferenceSymbols.Create(walkCompilation) ?? references!;
-                }
-            }
+        throw new Exception("missing " + id + "; diagnostics: " +
+                            string.Join(", ", graph.Diagnostics.Select(d => d.Descriptor.Id + " " + d.ToDiagnostic().GetMessage())));
+    }
 
-            var document = new GraphWalker(walkCompilation, walkReferences).Walk();
-            if (harvest)
-                ManifestHarvest.Remap(document, harvested);
-            return document;
+    private static DiagnosticInfo RequireDocumentDiagnostic(GraphDocument document, string id) {
+        for (var i = 0; i < document.Diagnostics.Count; i++) {
+            if (document.Diagnostics[i].Descriptor.Id == id)
+                return document.Diagnostics[i];
         }
 
-        private static MetadataReference EmitAssembly(Compilation compilation, string generated, string assemblyName) {
-            var trees = new List<SyntaxTree> {
-                CSharpSyntaxTree.ParseText(generated, path: "ContainerGraph.g.cs"),
-            };
-            var withGenerated = compilation.AddSyntaxTrees(trees);
-            var failures = withGenerated.GetDiagnostics()
-                .Where(d => d.Severity == DiagnosticSeverity.Error)
-                .Select(d => d.ToString())
-                .ToArray();
-            Require(failures.Length == 0, assemblyName + " generated source does not compile:\n" +
-                                          string.Join("\n", failures) + "\n---\n" + Head(generated, 2000));
-            var stream = new MemoryStream();
-            var result = withGenerated.Emit(stream);
-            Require(result.Success, assemblyName + " emit failed:\n" +
-                                    string.Join("\n", result.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error)));
-            stream.Position = 0;
-            return MetadataReference.CreateFromStream(stream);
+        throw new Exception("missing " + id + "; diagnostics: " +
+                            string.Join(", ", document.Diagnostics.Select(d => d.Descriptor.Id + " " + d.ToDiagnostic().GetMessage())));
+    }
+
+    private static void RequireNo(ScopeGraph graph, string id) {
+        for (var i = 0; i < graph.Diagnostics.Count; i++) {
+            if (graph.Diagnostics[i].Descriptor.Id == id)
+                throw new Exception("unexpected " + id + ": " + graph.Diagnostics[i].ToDiagnostic().GetMessage());
         }
+    }
 
-        private static GraphMethod FindMethod(GraphDocument document, string hint) {
-            GraphMethod? match = null;
-            for (var i = 0; i < document.Methods.Count; i++) {
-                if (document.Methods[i].Id.IndexOf(hint, StringComparison.Ordinal) < 0)
-                    continue;
-                if (match != null)
-                    throw new Exception("ambiguous method " + hint);
-                match = document.Methods[i];
-            }
+    private static void RequireOrder(ScopeGraph graph, string first, string second) {
+        var a = graph.Registrations.FindIndex(r => r.ImplementationType.IndexOf(first, StringComparison.Ordinal) >= 0);
+        var b = graph.Registrations.FindIndex(r => r.ImplementationType.IndexOf(second, StringComparison.Ordinal) >= 0);
+        Require(a >= 0 && b >= 0, "order types missing " + first + "/" + second);
+        var ia = graph.ConstructionOrder.IndexOf(a);
+        var ib = graph.ConstructionOrder.IndexOf(b);
+        Require(ia >= 0 && ib >= 0 && ia < ib, first + " must construct before " + second + " (" + ia + "," + ib + ")");
+    }
 
-            if (match == null)
-                throw new Exception("no method " + hint + "; have " +
-                                    string.Join(", ", document.Methods.ConvertAll(m => m.Id)));
-            return match;
+    private static void Require(bool condition, string message) {
+        if (condition == false)
+            throw new Exception(message);
+    }
+
+    private static void Dump(ScopeGraph graph) {
+        var edges = 0;
+        for (var i = 0; i < graph.Registrations.Count; i++)
+            edges += graph.Registrations[i].Dependencies.Count;
+        Console.WriteLine("      root=" + graph.RootId + " regs=" + graph.Registrations.Count +
+                          " edges=" + edges + " order=" + graph.ConstructionOrder.Count);
+        for (var i = 0; i < graph.Registrations.Count; i++) {
+            var registration = graph.Registrations[i];
+            var deps = string.Join(", ", registration.Dependencies.Select(Describe));
+            Console.WriteLine("      [" + i + "] " + Short(registration.ImplementationType) +
+                              " " + registration.Origin + (deps.Length == 0 ? "" : " <- " + deps));
         }
+    }
 
-        private static void RequireNoDocument(GraphDocument document, string id) {
-            for (var i = 0; i < document.Diagnostics.Count; i++) {
-                if (document.Diagnostics[i].Descriptor.Id == id)
-                    throw new Exception("unexpected " + id + ": " + document.Diagnostics[i].ToDiagnostic().GetMessage());
-            }
-        }
+    private static string Describe(GraphEdge edge) {
+        var target = edge.Kind == "Collection"
+            ? string.Join("|", edge.CollectionIndices)
+            : edge.TargetIndex.ToString();
+        return edge.ParameterName + ":" + edge.Kind + (edge.Kind == "Registration" || edge.Kind == "Collection" ? "#" + target : "");
+    }
 
-        private static string Head(string value, int length) {
-            if (value.Length <= length)
-                return value;
-            return value.Substring(0, length);
-        }
+    private static string Short(string type) {
+        if (string.IsNullOrEmpty(type))
+            return "(none)";
+        var last = type.LastIndexOf('.');
+        return last < 0 ? type : type.Substring(last + 1);
+    }
 
-        private static IReadOnlyList<MetadataReference> MetadataRefs() {
-            var list = new List<MetadataReference>();
-            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            Add(typeof(object).Assembly);
-            Add(typeof(Console).Assembly);
-            Add(typeof(List<>).Assembly);
-            Add(typeof(Enumerable).Assembly);
-            var runtime = Path.Combine(Path.GetDirectoryName(typeof(object).Assembly.Location) ?? "", "System.Runtime.dll");
-            if (File.Exists(runtime) && seen.Add(runtime))
-                list.Add(MetadataReference.CreateFromFile(runtime));
-            return list;
-
-            void Add(Assembly assembly) {
-                if (string.IsNullOrEmpty(assembly.Location))
-                    return;
-                if (seen.Add(assembly.Location) == false)
-                    return;
-                list.Add(MetadataReference.CreateFromFile(assembly.Location));
-            }
-        }
-
-        private static GraphEdge RequireEdge(ScopeGraph graph, string implementation, string parameter) {
-            var registration = FindRegistration(graph, implementation);
-            for (var i = 0; i < registration.Dependencies.Count; i++) {
-                if (registration.Dependencies[i].ParameterName == parameter)
-                    return registration.Dependencies[i];
-            }
-
-            var names = string.Join(", ", registration.Dependencies.Select(e => e.ParameterName + ":" + e.Kind));
-            throw new Exception(implementation + " has no parameter '" + parameter + "'; have [" + names + "]");
-        }
-
-        private static GraphRegistration FindRegistration(ScopeGraph graph, string implementation) {
-            for (var i = 0; i < graph.Registrations.Count; i++) {
-                if (graph.Registrations[i].ImplementationType.IndexOf(implementation, StringComparison.Ordinal) >= 0)
-                    return graph.Registrations[i];
-            }
-
-            throw new Exception("no registration " + implementation + " in " + graph.RootId);
-        }
-
-        private static DiagnosticInfo RequireDiagnostic(ScopeGraph graph, string id) {
-            for (var i = 0; i < graph.Diagnostics.Count; i++) {
-                if (graph.Diagnostics[i].Descriptor.Id == id)
-                    return graph.Diagnostics[i];
-            }
-
-            throw new Exception("missing " + id + "; diagnostics: " +
-                                string.Join(", ", graph.Diagnostics.Select(d => d.Descriptor.Id + " " + d.ToDiagnostic().GetMessage())));
-        }
-
-        private static DiagnosticInfo RequireDocumentDiagnostic(GraphDocument document, string id) {
-            for (var i = 0; i < document.Diagnostics.Count; i++) {
-                if (document.Diagnostics[i].Descriptor.Id == id)
-                    return document.Diagnostics[i];
-            }
-
-            throw new Exception("missing " + id + "; diagnostics: " +
-                                string.Join(", ", document.Diagnostics.Select(d => d.Descriptor.Id + " " + d.ToDiagnostic().GetMessage())));
-        }
-
-        private static void RequireNo(ScopeGraph graph, string id) {
-            for (var i = 0; i < graph.Diagnostics.Count; i++) {
-                if (graph.Diagnostics[i].Descriptor.Id == id)
-                    throw new Exception("unexpected " + id + ": " + graph.Diagnostics[i].ToDiagnostic().GetMessage());
-            }
-        }
-
-        private static void RequireOrder(ScopeGraph graph, string first, string second) {
-            var a = graph.Registrations.FindIndex(r => r.ImplementationType.IndexOf(first, StringComparison.Ordinal) >= 0);
-            var b = graph.Registrations.FindIndex(r => r.ImplementationType.IndexOf(second, StringComparison.Ordinal) >= 0);
-            Require(a >= 0 && b >= 0, "order types missing " + first + "/" + second);
-            var ia = graph.ConstructionOrder.IndexOf(a);
-            var ib = graph.ConstructionOrder.IndexOf(b);
-            Require(ia >= 0 && ib >= 0 && ia < ib, first + " must construct before " + second + " (" + ia + "," + ib + ")");
-        }
-
-        private static void Require(bool condition, string message) {
-            if (condition == false)
-                throw new Exception(message);
-        }
-
-        private static void Dump(ScopeGraph graph) {
-            var edges = 0;
-            for (var i = 0; i < graph.Registrations.Count; i++)
-                edges += graph.Registrations[i].Dependencies.Count;
-            Console.WriteLine("      root=" + graph.RootId + " regs=" + graph.Registrations.Count +
-                              " edges=" + edges + " order=" + graph.ConstructionOrder.Count);
-            for (var i = 0; i < graph.Registrations.Count; i++) {
-                var registration = graph.Registrations[i];
-                var deps = string.Join(", ", registration.Dependencies.Select(Describe));
-                Console.WriteLine("      [" + i + "] " + Short(registration.ImplementationType) +
-                                  " " + registration.Origin + (deps.Length == 0 ? "" : " <- " + deps));
-            }
-        }
-
-        private static string Describe(GraphEdge edge) {
-            var target = edge.Kind == "Collection"
-                ? string.Join("|", edge.CollectionIndices)
-                : edge.TargetIndex.ToString();
-            return edge.ParameterName + ":" + edge.Kind + (edge.Kind == "Registration" || edge.Kind == "Collection" ? "#" + target : "");
-        }
-
-        private static string Short(string type) {
-            if (string.IsNullOrEmpty(type))
-                return "(none)";
-            var last = type.LastIndexOf('.');
-            return last < 0 ? type : type.Substring(last + 1);
-        }
-
-        private const string Stubs = @"
+    private const string Stubs = @"
 using System;
 using System.Collections.Generic;
 
@@ -1458,28 +1459,28 @@ namespace UnityEngine {
 }
 ";
 
-        private static void TestPrimitiveByAttribute() {
-            var graph = ResolveRoot(PrimitiveRenamedSource, "PrimitiveRenamedRoot");
-            RequireNo(graph, "CINGR001");
-            RequireNo(graph, "CINGR003");
-            var service = graph.Registrations.FindIndex(r => r.ImplementationType.IndexOf("RenamedService", StringComparison.Ordinal) >= 0);
-            var consumer = graph.Registrations.FindIndex(r => r.ImplementationType.IndexOf("RenamedConsumer", StringComparison.Ordinal) >= 0);
-            Require(service >= 0, "Bind<RenamedService>() must be a registration");
-            Require(consumer >= 0, "Bind<RenamedConsumer>() must be a registration");
-            var edge = RequireEdge(graph, "RenamedConsumer", "service");
-            Require(edge.Kind == "Registration", "RenamedConsumer.service kind " + edge.Kind);
-            Require(edge.TargetIndex == service, "RenamedConsumer.service must bind IRenamedService registered via Expose<>");
-        }
+    private static void TestPrimitiveByAttribute() {
+        var graph = ResolveRoot(PrimitiveRenamedSource, "PrimitiveRenamedRoot");
+        RequireNo(graph, "CINGR001");
+        RequireNo(graph, "CINGR003");
+        var service = graph.Registrations.FindIndex(r => r.ImplementationType.IndexOf("RenamedService", StringComparison.Ordinal) >= 0);
+        var consumer = graph.Registrations.FindIndex(r => r.ImplementationType.IndexOf("RenamedConsumer", StringComparison.Ordinal) >= 0);
+        Require(service >= 0, "Bind<RenamedService>() must be a registration");
+        Require(consumer >= 0, "Bind<RenamedConsumer>() must be a registration");
+        var edge = RequireEdge(graph, "RenamedConsumer", "service");
+        Require(edge.Kind == "Registration", "RenamedConsumer.service kind " + edge.Kind);
+        Require(edge.TargetIndex == service, "RenamedConsumer.service must bind IRenamedService registered via Expose<>");
+    }
 
-        private static void TestUnmarkedRegisterIsNotPrimitive() {
-            var graph = ResolveRoot(UnmarkedRegisterSource, "UnmarkedRegisterRoot");
-            var fake = graph.Registrations.FindIndex(r => r.ImplementationType.IndexOf("NotRegistered", StringComparison.Ordinal) >= 0);
-            Require(fake < 0, "an unmarked Register<T> in a class named BuilderExtensions must not register T");
-            var real = graph.Registrations.FindIndex(r => r.ImplementationType.IndexOf("InsideHelper", StringComparison.Ordinal) >= 0);
-            Require(real >= 0, "the unmarked Register<T> is walked as an installer and its body registers InsideHelper");
-        }
+    private static void TestUnmarkedRegisterIsNotPrimitive() {
+        var graph = ResolveRoot(UnmarkedRegisterSource, "UnmarkedRegisterRoot");
+        var fake = graph.Registrations.FindIndex(r => r.ImplementationType.IndexOf("NotRegistered", StringComparison.Ordinal) >= 0);
+        Require(fake < 0, "an unmarked Register<T> in a class named BuilderExtensions must not register T");
+        var real = graph.Registrations.FindIndex(r => r.ImplementationType.IndexOf("InsideHelper", StringComparison.Ordinal) >= 0);
+        Require(real >= 0, "the unmarked Register<T> is walked as an installer and its body registers InsideHelper");
+    }
 
-        private const string PrimitiveRenamedSource = @"
+    private const string PrimitiveRenamedSource = @"
 namespace Internal {
     public static class RenamedBuilderApi {
         [ContainerPrimitive(ContainerPrimitive.Register)]
@@ -1503,7 +1504,7 @@ namespace Test {
 }
 ";
 
-        private const string UnmarkedRegisterSource = @"
+    private const string UnmarkedRegisterSource = @"
 namespace Test.Fake {
     using Internal;
     public class InsideHelper {}
@@ -1526,7 +1527,7 @@ namespace Test {
 }
 ";
 
-        private const string LoadGlobalSource = @"
+    private const string LoadGlobalSource = @"
 using Internal;
 
 namespace Global {
@@ -1644,7 +1645,7 @@ namespace Global.Setup {
 }
 ";
 
-        private const string ItemFactorySource = @"
+    private const string ItemFactorySource = @"
 using Internal;
 
 namespace Feature.Items {
@@ -1727,7 +1728,7 @@ namespace Feature.Items {
 }
 ";
 
-        private const string MissingInterfaceSource = @"
+    private const string MissingInterfaceSource = @"
 using Internal;
 
 namespace Sample {
@@ -1743,7 +1744,7 @@ namespace Sample {
 }
 ";
 
-        private const string ParentHitSource = @"
+    private const string ParentHitSource = @"
 using Internal;
 
 namespace Sample {
@@ -1766,7 +1767,7 @@ namespace Sample {
 }
 ";
 
-        private const string ParentMissSource = @"
+    private const string ParentMissSource = @"
 using Internal;
 
 namespace Sample {
@@ -1787,7 +1788,7 @@ namespace Sample {
 }
 ";
 
-        private const string ParentManifestLibSource = @"
+    private const string ParentManifestLibSource = @"
 using Internal;
 
 namespace ParentLib {
@@ -1801,7 +1802,7 @@ namespace ParentLib {
 }
 ";
 
-        private const string ParentManifestChildSource = @"
+    private const string ParentManifestChildSource = @"
 using Internal;
 using ParentLib;
 
@@ -1818,7 +1819,7 @@ namespace ChildLib {
 }
 ";
 
-        private const string DriverInternalSource = @"
+    private const string DriverInternalSource = @"
 namespace Internal {
     public class BackendOptions {}
     public class OptionsContainer {
@@ -1830,7 +1831,7 @@ namespace Internal {
 }
 ";
 
-        private const string CallsOnlyModuleSource = @"
+    private const string CallsOnlyModuleSource = @"
 using Internal;
 
 namespace Module.UI {
@@ -1858,7 +1859,7 @@ namespace Module.UI {
 }
 ";
 
-        private const string CallsOnlyGlobalSource = @"
+    private const string CallsOnlyGlobalSource = @"
 using Internal;
 using Module.UI;
 
@@ -1878,7 +1879,7 @@ namespace Global.Setup {
 }
 ";
 
-        private const string CallsOnlyPlaySource = @"
+    private const string CallsOnlyPlaySource = @"
 using Internal;
 using Global.Setup;
 using Module.UI;
@@ -1896,7 +1897,7 @@ namespace Play {
 }
 ";
 
-        private const string CallsOnlyTestsSource = @"
+    private const string CallsOnlyTestsSource = @"
 namespace Play.Tests {
     public class Probe {
         public System.Type Global => typeof(Global.Setup.GlobalScopeExtensions);
@@ -1904,7 +1905,7 @@ namespace Play.Tests {
 }
 ";
 
-        private const string DriverGlobalSource = @"
+    private const string DriverGlobalSource = @"
 using Internal;
 
 namespace Global.Setup {
@@ -1919,7 +1920,7 @@ namespace Global.Setup {
 }
 ";
 
-        private const string DriverMenuSource = @"
+    private const string DriverMenuSource = @"
 using Internal;
 using Global.Setup;
 
@@ -1936,7 +1937,7 @@ namespace Menu.Common {
 }
 ";
 
-        private const string IdeGlobalSource = DriverGlobalSource + @"
+    private const string IdeGlobalSource = DriverGlobalSource + @"
 namespace Global.Setup {
     public interface IClock {}
     public class Clock : IClock {}
@@ -1949,7 +1950,7 @@ namespace Global.Setup {
 }
 ";
 
-        private const string IdeMenuSource = @"
+    private const string IdeMenuSource = @"
 using Internal;
 using Global.Setup;
 
@@ -1967,7 +1968,7 @@ namespace Menu.Common {
 }
 ";
 
-        private const string MissingSource = @"
+    private const string MissingSource = @"
 using Internal;
 
 namespace Sample {
@@ -1983,7 +1984,7 @@ namespace Sample {
 }
 ";
 
-        private const string InjectAttributeSource = @"
+    private const string InjectAttributeSource = @"
 using Internal;
 
 namespace Sample {
@@ -2001,7 +2002,7 @@ namespace Sample {
 }
 ";
 
-        private const string InjectableSource = @"
+    private const string InjectableSource = @"
 using Internal;
 
 namespace Sample {
@@ -2019,7 +2020,7 @@ namespace Sample {
 }
 ";
 
-        private const string InjectEveryInstanceSource = @"
+    private const string InjectEveryInstanceSource = @"
 using Internal;
 
 namespace Sample {
@@ -2036,7 +2037,7 @@ namespace Sample {
 }
 ";
 
-        private const string InjectableErrorsSource = @"
+    private const string InjectableErrorsSource = @"
 using Internal;
 
 namespace Sample {
@@ -2053,7 +2054,7 @@ namespace Sample {
 }
 ";
 
-        private const string CycleSource = @"
+    private const string CycleSource = @"
 using Internal;
 
 namespace Sample {
@@ -2070,7 +2071,7 @@ namespace Sample {
 }
 ";
 
-        private const string RegistryAttachSource = @"
+    private const string RegistryAttachSource = @"
 using Internal;
 
 namespace Sample {
@@ -2084,7 +2085,7 @@ namespace Sample {
 }
 ";
 
-        private const string GenericRegisterCommandSource = @"
+    private const string GenericRegisterCommandSource = @"
 using Internal;
 
 namespace Internal {
@@ -2115,7 +2116,7 @@ namespace Remote {
 }
 ";
 
-        private const string GenericNestedSource = @"
+    private const string GenericNestedSource = @"
 using Internal;
 
 namespace Shared {
@@ -2150,7 +2151,7 @@ namespace Remote {
 }
 ";
 
-        private const string GenericLocalSource = @"
+    private const string GenericLocalSource = @"
 using Internal;
 
 namespace Sample {
@@ -2175,7 +2176,7 @@ namespace Sample {
 }
 ";
 
-        private const string HarvestGenericLibSource = @"
+    private const string HarvestGenericLibSource = @"
 using Internal;
 
 namespace HarvestGeneric {
@@ -2210,7 +2211,7 @@ namespace HarvestGeneric {
 }
 ";
 
-        private const string GenericInstallerLibSource = @"
+    private const string GenericInstallerLibSource = @"
 using Internal;
 
 namespace GenericLib {
@@ -2226,7 +2227,7 @@ namespace GenericLib {
 }
 ";
 
-        private const string GenericManifestTwoConsumerSource = @"
+    private const string GenericManifestTwoConsumerSource = @"
 using Internal;
 using GenericLib;
 
@@ -2242,7 +2243,7 @@ namespace Sample {
 }
 ";
 
-        private const string GenericManifestConsumerSource = @"
+    private const string GenericManifestConsumerSource = @"
 using Internal;
 using GenericLib;
 
@@ -2256,7 +2257,7 @@ namespace Sample {
 }
 ";
 
-        private const string GenericReturnAsConsumerSource = @"
+    private const string GenericReturnAsConsumerSource = @"
 using Internal;
 using GenericLib;
 
@@ -2275,7 +2276,7 @@ namespace Sample {
 }
 ";
 
-        private const string ManifestLibSource = @"
+    private const string ManifestLibSource = @"
 using Internal;
 
 namespace Internal {
@@ -2339,7 +2340,7 @@ namespace Internal {
 }
 ";
 
-        private const string ManifestConsumerSource = @"
+    private const string ManifestConsumerSource = @"
 using Internal;
 
 namespace Feature.Loop {
@@ -2360,7 +2361,7 @@ namespace Feature.Loop {
 }
 ";
 
-        private const string TransientMarkerSource = @"
+    private const string TransientMarkerSource = @"
 using Internal;
 
 namespace Sample {
@@ -2381,7 +2382,7 @@ namespace Sample {
 }
 ";
 
-        private const string TransientSource = @"
+    private const string TransientSource = @"
 using Internal;
 
 namespace Sample {
@@ -2398,7 +2399,7 @@ namespace Sample {
 }
 ";
 
-        private const string CollectionSource = @"
+    private const string CollectionSource = @"
 using Internal;
 
 namespace Sample {
@@ -2418,7 +2419,7 @@ namespace Sample {
 }
 ";
 
-        private const string UncoveredSource = @"
+    private const string UncoveredSource = @"
 using Internal;
 
 namespace Sample {
@@ -2433,7 +2434,7 @@ namespace Sample {
 }
 ";
 
-        private const string MarkerSource = @"
+    private const string MarkerSource = @"
 using Internal;
 
 namespace Sample {
@@ -2455,7 +2456,7 @@ namespace Sample {
 }
 ";
 
-        private const string EntityItemSplitSource = @"
+    private const string EntityItemSplitSource = @"
 using Internal;
 
 namespace Feature.Items {
@@ -2494,7 +2495,7 @@ namespace Feature.Items {
 }
 ";
 
-        private const string EntityItemSource = @"
+    private const string EntityItemSource = @"
 using Internal;
 
 namespace Feature.Items {
@@ -2532,7 +2533,7 @@ namespace Feature.Items {
 }
 ";
 
-        private const string EntityItemAssets = @"
+    private const string EntityItemAssets = @"
 [assembly: Internal.ContainerGraphAsset(
     ""Assets/Item_Local.prefab"",
     ""Feature.Items.ItemLocalScopeEntity"",
@@ -2543,7 +2544,7 @@ namespace Feature.Items {
     new string[] { ""Feature.Items.ItemRevealView"" })]
 ";
 
-        private const string EntityActorSource = @"
+    private const string EntityActorSource = @"
 using Internal;
 
 namespace Feature.Actors {
@@ -2583,7 +2584,7 @@ namespace Feature.Actors {
 }
 ";
 
-        private const string EntityActorAssets = @"
+    private const string EntityActorAssets = @"
 [assembly: Internal.ContainerGraphAsset(
     ""Assets/Game_Field.unity"",
     ""Feature.Actors.LocalActorView"",
@@ -2594,7 +2595,7 @@ namespace Feature.Actors {
     new string[] { ""Feature.Panels.Panel"", ""Feature.Items.TrayView"" })]
 ";
 
-        private const string Cingr006Source = @"
+    private const string Cingr006Source = @"
 using Internal;
 
 [assembly: Internal.ContainerGraphAsset(""Assets/A.prefab"", ""Sample.LeafView"", new string[] {})]
@@ -2605,7 +2606,7 @@ namespace Sample {
 }
 ";
 
-        private const string Cingr006BaseSource = @"
+    private const string Cingr006BaseSource = @"
 using Internal;
 
 [assembly: Internal.ContainerGraphAsset(""Assets/A.prefab"", ""Sample.BaseView"", new string[] {})]
@@ -2617,14 +2618,14 @@ namespace Sample {
 }
 ";
 
-        private const string Cingr006SceneFactorySource = @"
+    private const string Cingr006SceneFactorySource = @"
 using Internal;
 
 [assembly: Internal.ContainerGraphAsset(""Assets/A.unity"", ""Internal.SceneServicesFactory"", new string[] {})]
 [assembly: Internal.ContainerGraphAsset(""Assets/B.unity"", ""Internal.SceneServicesFactory"", new string[] {})]
 ";
 
-        private const string Cingr005Source = @"
+    private const string Cingr005Source = @"
 using Internal;
 
 namespace Feature.Items {
@@ -2647,5 +2648,4 @@ namespace Feature.Items {
     }
 }
 ";
-    }
 }

@@ -10,6 +10,6 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\ContainerGenerator\ContainerGenerator.csproj" />
-    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" VersionOverride="4.3.0" />
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" VersionOverride="5.0.0" />
   </ItemGroup>
 </Project>

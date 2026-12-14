@@ -1,18 +1,18 @@
-namespace ContainerGenerator.Verify {
-    // A root in a nested type: the id of the runtime is the type with dots, so the generated class takes its namespace
-    // from the symbol. Each scenario builds the scope through GeneratedScopes, the lookup the runtime makes.
-    internal static partial class Program {
-        private static void RunNestedRootCases() {
-            Run("root in a nested type builds its scope", () => RunScenario(NestedRoot));
-            Run("root in a type nested twice builds its scope", () => RunScenario(TwiceNestedRoot));
-            Run("roots of one type name in two outer types have two scopes", () => RunScenario(NestedRootsOfOneName));
-            Run("local function root in a nested type builds its scope", () => RunScenario(NestedLocalRoot));
-            Run("root in a nested type is a parent scope", () => RunScenario(NestedParentRoot));
-            Run("root in a nested type and a top level type of a similar name have two scopes", () => RunScenario(NestedRootNextToSimilarName));
-            Run("root in a type nested in the global namespace builds its scope", () => RunScenario(NestedRootWithoutNamespace));
-        }
+namespace ContainerGenerator.Verify; 
+// A root in a nested type: the id of the runtime is the type with dots, so the generated class takes its namespace
+// from the symbol. Each scenario builds the scope through GeneratedScopes, the lookup the runtime makes.
+internal static partial class Program {
+    private static void RunNestedRootCases() {
+        Run("root in a nested type builds its scope", () => RunScenario(NestedRoot));
+        Run("root in a type nested twice builds its scope", () => RunScenario(TwiceNestedRoot));
+        Run("roots of one type name in two outer types have two scopes", () => RunScenario(NestedRootsOfOneName));
+        Run("local function root in a nested type builds its scope", () => RunScenario(NestedLocalRoot));
+        Run("root in a nested type is a parent scope", () => RunScenario(NestedParentRoot));
+        Run("root in a nested type and a top level type of a similar name have two scopes", () => RunScenario(NestedRootNextToSimilarName));
+        Run("root in a type nested in the global namespace builds its scope", () => RunScenario(NestedRootWithoutNamespace));
+    }
 
-        private const string NestedRoot = Usings + @"
+    private const string NestedRoot = Usings + @"
 namespace Sample {
     public class Service {}
     public static class O1 {
@@ -27,7 +27,7 @@ namespace Sample {
     }
 }";
 
-        private const string TwiceNestedRoot = Usings + @"
+    private const string TwiceNestedRoot = Usings + @"
 namespace Sample.Deep {
     public class Service {}
     public class O1 {
@@ -46,7 +46,7 @@ namespace Sample {
     }
 }";
 
-        private const string NestedRootsOfOneName = Usings + @"
+    private const string NestedRootsOfOneName = Usings + @"
 namespace Sample {
     public class First {}
     public class Second {}
@@ -68,7 +68,7 @@ namespace Sample {
     }
 }";
 
-        private const string NestedLocalRoot = Usings + @"
+    private const string NestedLocalRoot = Usings + @"
 namespace Sample {
     public class Service {}
     public static class O1 {
@@ -87,7 +87,7 @@ namespace Sample {
     }
 }";
 
-        private const string NestedParentRoot = Usings + @"
+    private const string NestedParentRoot = Usings + @"
 namespace Sample {
     public class Service {}
     public class Needs { public readonly Service Value; public Needs(Service value) { Value = value; } }
@@ -108,7 +108,7 @@ namespace Sample {
     }
 }";
 
-        private const string NestedRootNextToSimilarName = Usings + @"
+    private const string NestedRootNextToSimilarName = Usings + @"
 namespace Sample {
     public class First {}
     public class Second {}
@@ -128,7 +128,7 @@ namespace Sample {
     }
 }";
 
-        private const string NestedRootWithoutNamespace = Usings + @"
+    private const string NestedRootWithoutNamespace = Usings + @"
 public class GlobalService {}
 public static class GlobalOuter {
     public static class Root {
@@ -142,5 +142,4 @@ namespace Sample {
         }
     }
 }";
-    }
 }

@@ -23,7 +23,7 @@ a check next to a Unity that tests the same tree must use it. A new analyzer und
 script compilation; while it is pending `EditorApplication.isCompiling` stays true, the UniTask loop of the editor stops
 and every test that awaits a frame or a timeout ends only by the 180 s timeout of the test framework.
 
-Pin is `Microsoft.CodeAnalysis.CSharp` **4.3.0** (Unity-compatible 4.x), target `netstandard2.0`.
+Pin is `Microsoft.CodeAnalysis.CSharp` **5.0.0** (compatible with local .NET 10 SDK Roslyn 5.0.0 and Unity 7000 Roslyn 5.6.0, supports C# 14 `extension(...)` blocks), target `netstandard2.0`.
 
 ## Verify harness
 

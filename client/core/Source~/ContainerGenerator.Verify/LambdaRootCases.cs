@@ -2,48 +2,48 @@ using System;
 using System.Linq;
 using Microsoft.CodeAnalysis;
 
-namespace ContainerGenerator.Verify {
-    // A root of a scope is a method group or a local function: the runtime finds the generated class by the name of the
-    // method (GeneratedScopes.RootId), a lambda has none and fails every load of its scope.
-    internal static partial class Program {
-        private static void RunLambdaRootCases() {
-            Run("CINGR017 lambda given as the root of a scope", () => RequireLambdaRootError(LambdaRoot, "LoadRoot"));
-            Run("CINGR017 lambda given to the constructor of the load options", () => RequireLambdaRootError(LambdaOptionsRoot, "ScopeLoadOptions"));
-            Run("CINGR017 anonymous method given as the root of a scope", () => RequireLambdaRootError(AnonymousMethodRoot, "LoadRoot"));
-            Run("CINGR017 lambda kept in a variable of the root type", () => RequireLambdaRootError(LambdaVariableRoot, "Func<IScopeBuilder, UniTask>"));
-            Run("CINGR017 lambda given as the root of an entity", () => RequireLambdaRootError(LambdaEntityRoot, "Load"));
-            Run("a local function that closes over a value is a root", TestClosureLocalRoot);
-            Run("a lambda of an inline installer is not a root", TestInlineInstallerLambda);
-        }
+namespace ContainerGenerator.Verify; 
+// A root of a scope is a method group or a local function: the runtime finds the generated class by the name of the
+// method (GeneratedScopes.RootId), a lambda has none and fails every load of its scope.
+internal static partial class Program {
+    private static void RunLambdaRootCases() {
+        Run("CINGR017 lambda given as the root of a scope", () => RequireLambdaRootError(LambdaRoot, "LoadRoot"));
+        Run("CINGR017 lambda given to the constructor of the load options", () => RequireLambdaRootError(LambdaOptionsRoot, "ScopeLoadOptions"));
+        Run("CINGR017 anonymous method given as the root of a scope", () => RequireLambdaRootError(AnonymousMethodRoot, "LoadRoot"));
+        Run("CINGR017 lambda kept in a variable of the root type", () => RequireLambdaRootError(LambdaVariableRoot, "Func<IScopeBuilder, UniTask>"));
+        Run("CINGR017 lambda given as the root of an entity", () => RequireLambdaRootError(LambdaEntityRoot, "Load"));
+        Run("a local function that closes over a value is a root", TestClosureLocalRoot);
+        Run("a lambda of an inline installer is not a root", TestInlineInstallerLambda);
+    }
 
-        private static void RequireLambdaRootError(string source, string target) {
-            var run = GenerateWithRuntime(source);
-            var errors = run.Diagnostics.Where(d => d.Id == "CINGR017").ToArray();
-            Require(errors.Length == 1, "one CINGR017 expected:\n" + AllErrors(run));
-            var error = errors[0];
-            Require(error.Severity == DiagnosticSeverity.Error, "CINGR017 severity " + error.Severity);
-            Require(error.Location != Location.None, "CINGR017 must point at the lambda");
-            var message = error.GetMessage();
-            Require(message.IndexOf("'" + target + "'", StringComparison.Ordinal) >= 0, "CINGR017 must name " + target + ": " + message);
-            Require(message.IndexOf("local function", StringComparison.Ordinal) >= 0, "CINGR017 must say what to do: " + message);
-            var others = run.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error && d.Id != "CINGR017").ToArray();
-            Require(others.Length == 0, "only CINGR017 expected:\n" + string.Join("\n", others.Select(d => d.ToString())));
-            RequireGeneratedContains(run.Output, "class HealthyRootConstructContainer");
-        }
+    private static void RequireLambdaRootError(string source, string target) {
+        var run = GenerateWithRuntime(source);
+        var errors = run.Diagnostics.Where(d => d.Id == "CINGR017").ToArray();
+        Require(errors.Length == 1, "one CINGR017 expected:\n" + AllErrors(run));
+        var error = errors[0];
+        Require(error.Severity == DiagnosticSeverity.Error, "CINGR017 severity " + error.Severity);
+        Require(error.Location != Location.None, "CINGR017 must point at the lambda");
+        var message = error.GetMessage();
+        Require(message.IndexOf("'" + target + "'", StringComparison.Ordinal) >= 0, "CINGR017 must name " + target + ": " + message);
+        Require(message.IndexOf("local function", StringComparison.Ordinal) >= 0, "CINGR017 must say what to do: " + message);
+        var others = run.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error && d.Id != "CINGR017").ToArray();
+        Require(others.Length == 0, "only CINGR017 expected:\n" + string.Join("\n", others.Select(d => d.ToString())));
+        RequireGeneratedContains(run.Output, "class HealthyRootConstructContainer");
+    }
 
-        private static void TestClosureLocalRoot() {
-            var run = GenerateWithRuntime(ClosureLocalRoot);
-            RequireNoGeneratorErrors(run);
-            RequireGeneratedContains(run.Output, "Sample.Loads.LoadInternal+Construct");
-        }
+    private static void TestClosureLocalRoot() {
+        var run = GenerateWithRuntime(ClosureLocalRoot);
+        RequireNoGeneratorErrors(run);
+        RequireGeneratedContains(run.Output, "Sample.Loads.LoadInternal+Construct");
+    }
 
-        private static void TestInlineInstallerLambda() {
-            var run = GenerateWithRuntime(InlineInstallerLambda);
-            RequireNoGeneratorErrors(run);
-        }
+    private static void TestInlineInstallerLambda() {
+        var run = GenerateWithRuntime(InlineInstallerLambda);
+        RequireNoGeneratorErrors(run);
+    }
 
-        // The entries of a scope root as the core has them (Runtime/Scopes), reduced to their signatures.
-        private const string RootEntries = @"
+    // The entries of a scope root as the core has them (Runtime/Scopes), reduced to their signatures.
+    private const string RootEntries = @"
 namespace Cysharp.Threading.Tasks {
     public struct UniTask { public static UniTask CompletedTask => default; }
 }
@@ -73,7 +73,7 @@ namespace Sample {
 }
 ";
 
-        private const string LambdaRoot = Usings + RootEntries + @"
+    private const string LambdaRoot = Usings + RootEntries + @"
 namespace Sample {
     using Cysharp.Threading.Tasks;
     public static class Loads {
@@ -83,7 +83,7 @@ namespace Sample {
     }
 }";
 
-        private const string LambdaOptionsRoot = Usings + RootEntries + @"
+    private const string LambdaOptionsRoot = Usings + RootEntries + @"
 namespace Sample {
     using Cysharp.Threading.Tasks;
     public static class Loads {
@@ -93,7 +93,7 @@ namespace Sample {
     }
 }";
 
-        private const string AnonymousMethodRoot = Usings + RootEntries + @"
+    private const string AnonymousMethodRoot = Usings + RootEntries + @"
 namespace Sample {
     using Cysharp.Threading.Tasks;
     public static class Loads {
@@ -103,7 +103,7 @@ namespace Sample {
     }
 }";
 
-        private const string LambdaVariableRoot = Usings + RootEntries + @"
+    private const string LambdaVariableRoot = Usings + RootEntries + @"
 namespace Sample {
     using Cysharp.Threading.Tasks;
     public static class Loads {
@@ -114,7 +114,7 @@ namespace Sample {
     }
 }";
 
-        private const string LambdaEntityRoot = Usings + RootEntries + @"
+    private const string LambdaEntityRoot = Usings + RootEntries + @"
 namespace Sample {
     public class Loads {
         private readonly IEntityScopeLoader _loader;
@@ -124,7 +124,7 @@ namespace Sample {
     }
 }";
 
-        private const string ClosureLocalRoot = Usings + RootEntries + @"
+    private const string ClosureLocalRoot = Usings + RootEntries + @"
 namespace Sample {
     using Cysharp.Threading.Tasks;
     public static class Loads {
@@ -136,7 +136,7 @@ namespace Sample {
     }
 }";
 
-        private const string InlineInstallerLambda = Usings + RootEntries + @"
+    private const string InlineInstallerLambda = Usings + RootEntries + @"
 namespace Sample {
     public static class Inline {
         public static void Each(this IScopeBuilder builder, Action<IScopeBuilder> install) { install(builder); }
@@ -147,5 +147,4 @@ namespace Sample {
         }
     }
 }";
-    }
 }

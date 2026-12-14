@@ -1,50 +1,49 @@
 using System.Collections.Generic;
 
-namespace ContainerGenerator {
-    internal static class ExportTableWriter {
-        // Type -> the number of the instance in GetExport. The table is static, shared by every instance of the class:
-        // the instances are in the fields anyway, and a scope does not pay for a dictionary of its own (340-790 bytes).
-        public static void WriteExportTable(CodeWriter writer, ScopePlan plan, string indent) {
-            var values = ExportValues(plan);
-            writer.AppendLine(indent + "private static readonly global::System.Collections.Generic.Dictionary<global::System.Type, int> _exports =");
-            writer.AppendLine(indent + "    new global::System.Collections.Generic.Dictionary<global::System.Type, int>(" +
-                              plan.Exports.Count.ToString() + ") {");
-            for (var i = 0; i < plan.Exports.Count; i++) {
-                var export = plan.Exports[i];
-                var index = values.IndexOf(ExportValue(export));
-                var comma = i + 1 < plan.Exports.Count ? "," : "";
-                writer.AppendLine(indent + "        { typeof(" + export.ServiceType + "), " + index.ToString() + " }" + comma);
-            }
-
-            writer.AppendLine(indent + "    };");
+namespace ContainerGenerator; 
+internal static class ExportTableWriter {
+    // Type -> the number of the instance in GetExport. The table is static, shared by every instance of the class:
+    // the instances are in the fields anyway, and a scope does not pay for a dictionary of its own (340-790 bytes).
+    public static void WriteExportTable(CodeWriter writer, ScopePlan plan, string indent) {
+        var values = ExportValues(plan);
+        writer.AppendLine(indent + "private static readonly global::System.Collections.Generic.Dictionary<global::System.Type, int> _exports =");
+        writer.AppendLine(indent + "    new global::System.Collections.Generic.Dictionary<global::System.Type, int>(" +
+                          plan.Exports.Count.ToString() + ") {");
+        for (var i = 0; i < plan.Exports.Count; i++) {
+            var export = plan.Exports[i];
+            var index = values.IndexOf(ExportValue(export));
+            var comma = i + 1 < plan.Exports.Count ? "," : "";
+            writer.AppendLine(indent + "        { typeof(" + export.ServiceType + "), " + index.ToString() + " }" + comma);
         }
 
-        public static void WriteGetExport(CodeWriter writer, ScopePlan plan, string indent, string body) {
-            var values = ExportValues(plan);
-            writer.AppendLine(indent + "private object GetExport(int index) {");
-            writer.AppendLine(body + "switch (index) {");
-            for (var i = 0; i < values.Count; i++)
-                writer.AppendLine(body + "    case " + i.ToString() + ": return " + values[i] + ";");
-            writer.AppendLine(body + "    default: return null;");
-            writer.AppendLine(body + "}");
-            writer.AppendLine(indent + "}");
-            writer.AppendLine();
+        writer.AppendLine(indent + "    };");
+    }
+
+    public static void WriteGetExport(CodeWriter writer, ScopePlan plan, string indent, string body) {
+        var values = ExportValues(plan);
+        writer.AppendLine(indent + "private object GetExport(int index) {");
+        writer.AppendLine(body + "switch (index) {");
+        for (var i = 0; i < values.Count; i++)
+            writer.AppendLine(body + "    case " + i.ToString() + ": return " + values[i] + ";");
+        writer.AppendLine(body + "    default: return null;");
+        writer.AppendLine(body + "}");
+        writer.AppendLine(indent + "}");
+        writer.AppendLine();
+    }
+
+    // Several service types of one instance share one case.
+    private static List<string> ExportValues(ScopePlan plan) {
+        var values = new List<string>();
+        for (var i = 0; i < plan.Exports.Count; i++) {
+            var value = ExportValue(plan.Exports[i]);
+            if (values.Contains(value) == false)
+                values.Add(value);
         }
 
-        // Several service types of one instance share one case.
-        private static List<string> ExportValues(ScopePlan plan) {
-            var values = new List<string>();
-            for (var i = 0; i < plan.Exports.Count; i++) {
-                var value = ExportValue(plan.Exports[i]);
-                if (values.Contains(value) == false)
-                    values.Add(value);
-            }
+        return values;
+    }
 
-            return values;
-        }
-
-        private static string ExportValue(ScopePlan.Export export) {
-            return string.IsNullOrEmpty(export.Value) ? "this" : export.Value;
-        }
+    private static string ExportValue(ScopePlan.Export export) {
+        return string.IsNullOrEmpty(export.Value) ? "this" : export.Value;
     }
 }

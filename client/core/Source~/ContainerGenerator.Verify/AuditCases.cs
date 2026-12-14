@@ -2,236 +2,236 @@ using System;
 using System.Linq;
 using Microsoft.CodeAnalysis;
 
-namespace ContainerGenerator.Verify {
-    // Cases of docs/audits/2026-11-01_client.md, G1-G10. Written before the fixes. "guard" cases pinned what already
-    // worked and the fixes must keep; the others failed for the reason of the finding.
-    internal static partial class Program {
-        private static void RunAuditCases() {
-            Run("G1 two independent ifs that both ran create both objects", () => RunScenario(G1Independent));
-            Run("G1 guard: two independent ifs, one ran, the consumer takes it", () => RunScenario(G1IndependentOneRan));
-            Run("G1 two registrations inside one branch are both created", () => RunScenario(G1OneBranch));
-            Run("G1 guard: if / else if / else builds only the chosen branch", () => RunScenario(G1ElseIf));
-            Run("G1 guard: switch sections build only the chosen one", () => RunScenario(G1Switch));
-            Run("G1 a plain registration stays when a later if did not run", () => RunScenario(G1PlainThenIf));
+namespace ContainerGenerator.Verify; 
+// Cases of docs/audits/2026-11-01_client.md, G1-G10. Written before the fixes. "guard" cases pinned what already
+// worked and the fixes must keep; the others failed for the reason of the finding.
+internal static partial class Program {
+    private static void RunAuditCases() {
+        Run("G1 two independent ifs that both ran create both objects", () => RunScenario(G1Independent));
+        Run("G1 guard: two independent ifs, one ran, the consumer takes it", () => RunScenario(G1IndependentOneRan));
+        Run("G1 two registrations inside one branch are both created", () => RunScenario(G1OneBranch));
+        Run("G1 guard: if / else if / else builds only the chosen branch", () => RunScenario(G1ElseIf));
+        Run("G1 guard: switch sections build only the chosen one", () => RunScenario(G1Switch));
+        Run("G1 a plain registration stays when a later if did not run", () => RunScenario(G1PlainThenIf));
 
-            Run("G2 [Inject] only on the first branch is called", () => RunScenario(G2InjectFirst));
-            Run("G2 [Inject] only on the last branch is called", () => RunScenario(G2InjectLast));
-            Run("G2 IDisposable only on the first branch is disposed", () => RunScenario(G2DisposeFirst));
-            Run("G2 IDisposable only on the last branch does not break the other", () => RunScenario(G2DisposeLast));
-            Run("G2 a service of one branch resolves from a child scope", () => RunScenario(G2ChildScope));
-            Run("G2 a service of one branch is taken by a consumer of the scope", () => RunScenario(G2ConsumerOfOneBranch));
-            Run("G2 a dependency of the first branch is built before the group", () => RunScenario(G2DependencyOrder));
+        Run("G2 [Inject] only on the first branch is called", () => RunScenario(G2InjectFirst));
+        Run("G2 [Inject] only on the last branch is called", () => RunScenario(G2InjectLast));
+        Run("G2 IDisposable only on the first branch is disposed", () => RunScenario(G2DisposeFirst));
+        Run("G2 IDisposable only on the last branch does not break the other", () => RunScenario(G2DisposeLast));
+        Run("G2 a service of one branch resolves from a child scope", () => RunScenario(G2ChildScope));
+        Run("G2 a service of one branch is taken by a consumer of the scope", () => RunScenario(G2ConsumerOfOneBranch));
+        Run("G2 a dependency of the first branch is built before the group", () => RunScenario(G2DependencyOrder));
 
-            Run("G3 transient alternative: a parameter takes the branch that ran", () => RunScenario(G3Parameter));
-            Run("G3 transient alternative: Resolve creates the branch that ran", () => RunScenario(G3Resolve));
-            Run("G3 transient alternative: ResolveAll creates only the branch that ran", () => RunScenario(G3ResolveAll));
-            Run("G3 singleton and transient branches of one if", () => RunScenario(G3Mixed));
+        Run("G3 transient alternative: a parameter takes the branch that ran", () => RunScenario(G3Parameter));
+        Run("G3 transient alternative: Resolve creates the branch that ran", () => RunScenario(G3Resolve));
+        Run("G3 transient alternative: ResolveAll creates only the branch that ran", () => RunScenario(G3ResolveAll));
+        Run("G3 singleton and transient branches of one if", () => RunScenario(G3Mixed));
 
-            Run("G4 As through a local goes to its registration", () => RunScenario(G4AsLocal));
-            Run("G4 WithParameter through a local goes to its registration", () => RunScenario(G4ParameterLocal));
-            Run("G4 As through a local of an installer call", () => RunScenario(G4AsCallLocal));
-            Run("G4 local function call keeps its place in the scope order", () => RunScenario(G4LocalFunctionOrder));
-            Run("G4 local function call keeps its place in an installer", () => RunScenario(G4LocalFunctionInstallerOrder));
+        Run("G4 As through a local goes to its registration", () => RunScenario(G4AsLocal));
+        Run("G4 WithParameter through a local goes to its registration", () => RunScenario(G4ParameterLocal));
+        Run("G4 As through a local of an installer call", () => RunScenario(G4AsCallLocal));
+        Run("G4 local function call keeps its place in the scope order", () => RunScenario(G4LocalFunctionOrder));
+        Run("G4 local function call keeps its place in an installer", () => RunScenario(G4LocalFunctionInstallerOrder));
 
-            Run("G5 WithParameter wins over a registration of the type", () => RunScenario(G5Wins));
-            Run("G5 WithParameter on an installer call wins over a registration", () => RunScenario(G5OnCall));
-            Run("G5 WithParameter of a collection is not replaced by an empty list", () => RunScenario(G5Collection));
-            Run("G5 WithParameter from another assembly wins over a registration", () => RunScenario(G5ForeignInstaller, G5ForeignRoot));
-            Run("G5 WithParameter of a generic installer wins over a registration", () => RunScenario(G5Generic));
-            Run("G5 WithParameter in an if branch", () => RunScenario(G5Branch));
-            Run("G5 WithParameter wins for a transient too", () => RunScenario(G5Transient));
-            Run("G5 CINGR003 for a parameter WithParameter does not give", TestG5Unresolved);
-            Run("G5 WithParameter of a lifetime is what the class gets", () => RunScenario(G5Lifetime));
-            Run("G5 WithParameter of a read-only lifetime is what the class gets", () => RunScenario(G5ReadOnlyLifetime));
-            Run("G5 WithParameter of ILifetime goes to a parameter of IReadOnlyLifetime", () => RunScenario(G5LifetimeToReadOnly));
-            Run("G5 WithParameter of a class goes to a parameter of its interface over a registration", () => RunScenario(G5ClassToInterface));
-            Run("G5 WithParameter of a list goes to a parameter of IReadOnlyList", () => RunScenario(G5ListToReadOnlyList));
-            Run("G5 WithParameter of an array goes to a parameter of IReadOnlyList", () => RunScenario(G5ArrayToReadOnlyList));
-            Run("G5 WithParameter of a switch arm goes to a parameter of its interface", () => RunScenario(G5ArmAssignable));
-            Run("G5 guard: the exact type wins over an assignable one", () => RunScenario(G5ExactWins));
-            Run("G5 CINGR014 for two WithParameter assignable to one parameter", TestG5Ambiguous);
-            Run("G5 CINGR015 warning for a WithParameter no parameter can take", TestG5Unused);
-            Run("G5 CINGR015 warning for a WithParameter of a switch arm no parameter can take", TestG5UnusedArm);
-            Run("G5 guard: no CINGR015 for a WithParameter a parameter takes", TestG5UsedNoWarning);
-            Run("G5 no CINGR015 for switch arms with parameters of their own types", TestG5ArmsOwnTypes);
-            Run("G5 guard: no CINGR015 for a WithParameter taken by [Inject]", TestG5InjectNoWarning);
-            Run("G5 WithParameter of a container is what the class gets", () => RunScenario(G5Container));
-            Run("G5 guard: without WithParameter the class gets the lifetime and the container of the scope", () => RunScenario(G5ImplicitStays));
-            Run("G5 WithParameter of a lifetime wins over a registration of the type", () => RunScenario(G5LifetimeOverRegistration));
-            Run("G5 guard: WithParameter wins over a registration written after it", () => RunScenario(G5RegistrationAfter));
-            Run("G5 WithParameter of a switch arm wins over a registration written after the switch", () => RunScenario(G8SwitchInstaller, G5ArmRegisteredAfterRoot));
-            Run("G5 guard: WithParameter of a lifetime on a switch arm", () => RunScenario(G5ArmLifetime));
+        Run("G5 WithParameter wins over a registration of the type", () => RunScenario(G5Wins));
+        Run("G5 WithParameter on an installer call wins over a registration", () => RunScenario(G5OnCall));
+        Run("G5 WithParameter of a collection is not replaced by an empty list", () => RunScenario(G5Collection));
+        Run("G5 WithParameter from another assembly wins over a registration", () => RunScenario(G5ForeignInstaller, G5ForeignRoot));
+        Run("G5 WithParameter of a generic installer wins over a registration", () => RunScenario(G5Generic));
+        Run("G5 WithParameter in an if branch", () => RunScenario(G5Branch));
+        Run("G5 WithParameter wins for a transient too", () => RunScenario(G5Transient));
+        Run("G5 CINGR003 for a parameter WithParameter does not give", TestG5Unresolved);
+        Run("G5 WithParameter of a lifetime is what the class gets", () => RunScenario(G5Lifetime));
+        Run("G5 WithParameter of a read-only lifetime is what the class gets", () => RunScenario(G5ReadOnlyLifetime));
+        Run("G5 WithParameter of ILifetime goes to a parameter of IReadOnlyLifetime", () => RunScenario(G5LifetimeToReadOnly));
+        Run("G5 WithParameter of a class goes to a parameter of its interface over a registration", () => RunScenario(G5ClassToInterface));
+        Run("G5 WithParameter of a list goes to a parameter of IReadOnlyList", () => RunScenario(G5ListToReadOnlyList));
+        Run("G5 WithParameter of an array goes to a parameter of IReadOnlyList", () => RunScenario(G5ArrayToReadOnlyList));
+        Run("G5 WithParameter of a switch arm goes to a parameter of its interface", () => RunScenario(G5ArmAssignable));
+        Run("G5 guard: the exact type wins over an assignable one", () => RunScenario(G5ExactWins));
+        Run("G5 CINGR014 for two WithParameter assignable to one parameter", TestG5Ambiguous);
+        Run("G5 CINGR015 warning for a WithParameter no parameter can take", TestG5Unused);
+        Run("G5 CINGR015 warning for a WithParameter of a switch arm no parameter can take", TestG5UnusedArm);
+        Run("G5 guard: no CINGR015 for a WithParameter a parameter takes", TestG5UsedNoWarning);
+        Run("G5 no CINGR015 for switch arms with parameters of their own types", TestG5ArmsOwnTypes);
+        Run("G5 guard: no CINGR015 for a WithParameter taken by [Inject]", TestG5InjectNoWarning);
+        Run("G5 WithParameter of a container is what the class gets", () => RunScenario(G5Container));
+        Run("G5 guard: without WithParameter the class gets the lifetime and the container of the scope", () => RunScenario(G5ImplicitStays));
+        Run("G5 WithParameter of a lifetime wins over a registration of the type", () => RunScenario(G5LifetimeOverRegistration));
+        Run("G5 guard: WithParameter wins over a registration written after it", () => RunScenario(G5RegistrationAfter));
+        Run("G5 WithParameter of a switch arm wins over a registration written after the switch", () => RunScenario(G8SwitchInstaller, G5ArmRegisteredAfterRoot));
+        Run("G5 guard: WithParameter of a lifetime on a switch arm", () => RunScenario(G5ArmLifetime));
 
-            Run("G6 a const variable gives the lifetime", () => RunScenario(G6ConstVariable));
-            Run("G6 a static call of the extension gives the lifetime", () => RunScenario(G6StaticCall));
-            Run("G6 guard: a named argument gives the lifetime", () => RunScenario(G6Named));
-            Run("G6 the text of the argument does not give the lifetime", () => RunScenario(G6Text));
-            Run("G6 CINGR001 for a lifetime in a variable", () => RequireLifetimeError(G6Variable, "ServiceLifetime"));
-            Run("G6 CINGR001 for a lifetime in a parameter of an installer", () => RequireLifetimeError(G6Parameter, "lifetime"));
-            Run("G6 CINGR001 for a transient switch arm", () => RequireLifetimeError(G6TransientArm, "switch"));
-            Run("G6 guard: a singleton switch arm is accepted", () => RunScenario(G6SingletonArm));
+        Run("G6 a const variable gives the lifetime", () => RunScenario(G6ConstVariable));
+        Run("G6 a static call of the extension gives the lifetime", () => RunScenario(G6StaticCall));
+        Run("G6 guard: a named argument gives the lifetime", () => RunScenario(G6Named));
+        Run("G6 the text of the argument does not give the lifetime", () => RunScenario(G6Text));
+        Run("G6 CINGR001 for a lifetime in a variable", () => RequireLifetimeError(G6Variable, "ServiceLifetime"));
+        Run("G6 CINGR001 for a lifetime in a parameter of an installer", () => RequireLifetimeError(G6Parameter, "lifetime"));
+        Run("G6 CINGR001 for a transient switch arm", () => RequireLifetimeError(G6TransientArm, "switch"));
+        Run("G6 guard: a singleton switch arm is accepted", () => RunScenario(G6SingletonArm));
 
-            Run("G7 overloads of an installer keep their own bodies", () => RunScenario(G7Overloads));
-            Run("G7 a forwarding overload is not a call of itself", () => RunScenario(G7Forwarding));
-            Run("G7 overloads called from another assembly", () => RunScenario(G7ForeignInstaller, G7ForeignRoot));
-            Run("G7 a public overload forwarding to a private one from another assembly", () => RunScenario(G7PrivateInstaller, G7PrivateRoot));
-            Run("G7 generic overloads keep their own bodies", () => RunScenario(G7Generic));
-            Run("G7 an attributed root with an installer overload", () => RunScenario(G7RootAndInstaller));
-            Run("G7 CINGR013 for an overloaded root", TestG7OverloadedRoot);
-            Run("G7 CINGR013 for an overloaded entity root", TestG7OverloadedEntityRoot);
+        Run("G7 overloads of an installer keep their own bodies", () => RunScenario(G7Overloads));
+        Run("G7 a forwarding overload is not a call of itself", () => RunScenario(G7Forwarding));
+        Run("G7 overloads called from another assembly", () => RunScenario(G7ForeignInstaller, G7ForeignRoot));
+        Run("G7 a public overload forwarding to a private one from another assembly", () => RunScenario(G7PrivateInstaller, G7PrivateRoot));
+        Run("G7 generic overloads keep their own bodies", () => RunScenario(G7Generic));
+        Run("G7 an attributed root with an installer overload", () => RunScenario(G7RootAndInstaller));
+        Run("G7 CINGR013 for an overloaded root", TestG7OverloadedRoot);
+        Run("G7 CINGR013 for an overloaded entity root", TestG7OverloadedEntityRoot);
 
-            Run("G8 IEnumerable parameter with no registration", () => RunScenario(G8EnumerableEmpty));
-            Run("G8 IEnumerable parameter with registrations", () => RunScenario(G8EnumerableFull));
-            Run("G8 IReadOnlyCollection parameter", () => RunScenario(G8ReadOnlyCollection));
-            Run("G8 guard: WithParameter of a switch arm in one assembly", () => RunScenario(G8SwitchInstaller + G8SwitchRoot.Replace(Usings, "")));
-            Run("G8 WithParameter of a switch arm from another assembly", () => RunScenario(G8SwitchInstaller, G8SwitchRoot));
-            Run("G8 WithParameter of a switch arm wins over a registration from another assembly", () => RunScenario(G8SwitchInstaller, G8SwitchRegisteredRoot));
+        Run("G8 IEnumerable parameter with no registration", () => RunScenario(G8EnumerableEmpty));
+        Run("G8 IEnumerable parameter with registrations", () => RunScenario(G8EnumerableFull));
+        Run("G8 IReadOnlyCollection parameter", () => RunScenario(G8ReadOnlyCollection));
+        Run("G8 guard: WithParameter of a switch arm in one assembly", () => RunScenario(G8SwitchInstaller + G8SwitchRoot.Replace(Usings, "")));
+        Run("G8 WithParameter of a switch arm from another assembly", () => RunScenario(G8SwitchInstaller, G8SwitchRoot));
+        Run("G8 WithParameter of a switch arm wins over a registration from another assembly", () => RunScenario(G8SwitchInstaller, G8SwitchRegisteredRoot));
 
-            Run("G9a a game assembly named Systems.Battle is generated", () => TestG9Assembly("Systems.Battle", true));
-            Run("G9a a game assembly named UnityRunner is generated", () => TestG9Assembly("UnityRunner", true));
-            Run("G9a a game assembly named MicrosoftFlight is generated", () => TestG9Assembly("MicrosoftFlight", true));
-            Run("G9a guard: System.Foo is still skipped", () => TestG9Assembly("System.Foo", false));
-            Run("G9b two view types with Local in the name both get a class", TestG9Variants);
-            Run("G9b guard: Local and Remote keep their names", TestG9VariantNames);
-            Run("G9c ScopePlan throws on a root missing from the document", TestG9UnknownRoot);
-            Run("G9d a manifest of another blob version is reported", TestG9BlobVersion);
-            Run("G9e CINGR010 for an internal [Inject] of another assembly", () => TestG9HiddenInject(G9InternalInject));
-            Run("G9e CINGR010 for an internal [Inject] on a base class of another assembly", () => TestG9HiddenInject(G9BaseInternalInject));
-            Run("G9e guard: a public [Inject] of another assembly is called", () => RunScenario(G9PublicInject, G9InjectRoot));
+        Run("G9a a game assembly named Systems.Battle is generated", () => TestG9Assembly("Systems.Battle", true));
+        Run("G9a a game assembly named UnityRunner is generated", () => TestG9Assembly("UnityRunner", true));
+        Run("G9a a game assembly named MicrosoftFlight is generated", () => TestG9Assembly("MicrosoftFlight", true));
+        Run("G9a guard: System.Foo is still skipped", () => TestG9Assembly("System.Foo", false));
+        Run("G9b two view types with Local in the name both get a class", TestG9Variants);
+        Run("G9b guard: Local and Remote keep their names", TestG9VariantNames);
+        Run("G9c ScopePlan throws on a root missing from the document", TestG9UnknownRoot);
+        Run("G9d a manifest of another blob version is reported", TestG9BlobVersion);
+        Run("G9e CINGR010 for an internal [Inject] of another assembly", () => TestG9HiddenInject(G9InternalInject));
+        Run("G9e CINGR010 for an internal [Inject] on a base class of another assembly", () => TestG9HiddenInject(G9BaseInternalInject));
+        Run("G9e guard: a public [Inject] of another assembly is called", () => RunScenario(G9PublicInject, G9InjectRoot));
 
-            Run("G10 a foreign AddSnapshotHandler is an ordinary installer", () => RunG10("AddSnapshotHandler"));
-            Run("G10 a foreign AddCardActionSyncResolver is an ordinary installer", () => RunG10("AddCardActionSyncResolver"));
-            Run("G10 guard: AddSnapshotHandler in one assembly", () => RunScenario(G10Installer.Replace("NAME", "AddSnapshotHandler") + G10Root.Replace(Usings, "").Replace("NAME", "AddSnapshotHandler")));
-        }
+        Run("G10 a foreign AddSnapshotHandler is an ordinary installer", () => RunG10("AddSnapshotHandler"));
+        Run("G10 a foreign AddCardActionSyncResolver is an ordinary installer", () => RunG10("AddCardActionSyncResolver"));
+        Run("G10 guard: AddSnapshotHandler in one assembly", () => RunScenario(G10Installer.Replace("NAME", "AddSnapshotHandler") + G10Root.Replace(Usings, "").Replace("NAME", "AddSnapshotHandler")));
+    }
 
-        private static void TestG5Unresolved() {
-            var run = GenerateWithRuntime(G5Unresolved);
-            var error = RequireId(run.Diagnostics, "CINGR003");
-            Require(error.GetMessage().IndexOf("Config", StringComparison.Ordinal) >= 0, "CINGR003 must name the parameter: " + error.GetMessage());
-        }
+    private static void TestG5Unresolved() {
+        var run = GenerateWithRuntime(G5Unresolved);
+        var error = RequireId(run.Diagnostics, "CINGR003");
+        Require(error.GetMessage().IndexOf("Config", StringComparison.Ordinal) >= 0, "CINGR003 must name the parameter: " + error.GetMessage());
+    }
 
-        private static void RequireLifetimeError(string source, string fragment) {
+    private static void RequireLifetimeError(string source, string fragment) {
+        var run = GenerateWithRuntime(source);
+        var error = RequireId(run.Diagnostics, "CINGR001");
+        Require(error.GetMessage().IndexOf(fragment, StringComparison.Ordinal) >= 0, "CINGR001 must contain '" + fragment + "': " + error.GetMessage());
+    }
+
+    private static void TestG5Ambiguous() {
+        var run = GenerateWithRuntime(G5Ambiguous);
+        var error = RequireId(run.Diagnostics, "CINGR014");
+        Require(error.Severity == DiagnosticSeverity.Error, "CINGR014 severity " + error.Severity);
+    }
+
+    private static void TestG5Unused() {
+        var run = GenerateWithRuntime(G5Unused);
+        var warning = RequireId(run.Diagnostics, "CINGR015");
+        Require(warning.Severity == DiagnosticSeverity.Warning, "CINGR015 severity " + warning.Severity);
+        Require(warning.GetMessage().IndexOf("Sample.Foo", StringComparison.Ordinal) >= 0 &&
+                warning.GetMessage().IndexOf("Sample.Other", StringComparison.Ordinal) >= 0,
+            "CINGR015 must name the class and the type: " + warning.GetMessage());
+        Require(run.Diagnostics.All(d => d.Severity != DiagnosticSeverity.Error), "a warning only");
+    }
+
+    private static void TestG5UnusedArm() {
+        var run = GenerateWithRuntime(G5UnusedArm);
+        var warning = RequireId(run.Diagnostics, "CINGR015");
+        Require(warning.Severity == DiagnosticSeverity.Warning, "CINGR015 severity " + warning.Severity);
+        Require(warning.GetMessage().IndexOf("Sample.A", StringComparison.Ordinal) >= 0, "CINGR015 must name the arm: " + warning.GetMessage());
+        Require(run.Diagnostics.Count(d => d.Id == "CINGR015") == 1, "only the arm that cannot take it");
+    }
+
+    private static void TestG5ArmsOwnTypes() {
+        var run = GenerateWithRuntime(G5ArmsOwnTypes);
+        Require(run.Diagnostics.All(d => d.Id != "CINGR015"), "each arm takes its own value: " +
+            string.Join("; ", run.Diagnostics.Where(d => d.Id == "CINGR015").Select(d => d.GetMessage())));
+    }
+
+    private static void TestG5UsedNoWarning() {
+        foreach (var source in new[] { G5LifetimeToReadOnly, G5ClassToInterface, G5ArrayToReadOnlyList, G5ArmAssignable, G8SwitchInstaller + G8SwitchRoot.Replace(Usings, "") }) {
             var run = GenerateWithRuntime(source);
-            var error = RequireId(run.Diagnostics, "CINGR001");
-            Require(error.GetMessage().IndexOf(fragment, StringComparison.Ordinal) >= 0, "CINGR001 must contain '" + fragment + "': " + error.GetMessage());
+            Require(run.Diagnostics.All(d => d.Id != "CINGR015"), "a taken value is not reported");
+        }
+    }
+
+    private static void TestG5InjectNoWarning() {
+        var run = GenerateWithRuntime(G5TakenByInject);
+        Require(run.Diagnostics.All(d => d.Id != "CINGR015"), "a value taken by [Inject] is not reported");
+    }
+
+    private static void TestG7OverloadedRoot() {
+        var run = GenerateWithRuntime(G7OverloadedRoot);
+        var error = RequireId(run.Diagnostics, "CINGR013");
+        Require(error.Severity == DiagnosticSeverity.Error, "CINGR013 severity " + error.Severity);
+        Require(error.GetMessage().IndexOf("Sample.OverloadedRoot.Construct", StringComparison.Ordinal) >= 0, "CINGR013 must name the root: " + error.GetMessage());
+    }
+
+    private static void TestG7OverloadedEntityRoot() {
+        var run = GenerateWithRuntime(G7OverloadedEntityRoot);
+        RequireId(run.Diagnostics, "CINGR013");
+    }
+
+    private static void TestG9Assembly(string assembly, bool generated) {
+        var run = GenerateWithRuntime(G9Assembly, assembly);
+        var has = run.Output.SyntaxTrees.Any(t => t.GetText().ToString().IndexOf("class PlainRootConstructContainer", StringComparison.Ordinal) >= 0);
+        Require(has == generated, assembly + (generated ? " must get a generated class" : " must be skipped"));
+    }
+
+    private static void TestG9Variants() {
+        var run = GenerateWithRuntime(G9Variants);
+        RequireNoGeneratorErrors(run);
+        RequireGeneratedContains(run.Output, "typeof(global::Sample.LocalPlayerView)");
+        RequireGeneratedContains(run.Output, "typeof(global::Sample.LocalEnemyView)");
+        EmitImage(run.Output, "G9Variants");
+    }
+
+    private static void TestG9VariantNames() {
+        var run = GenerateWithRuntime(G9VariantNames);
+        RequireNoGeneratorErrors(run);
+        RequireGeneratedContains(run.Output, "class VariantFactoryLocalLocalContainer");
+        RequireGeneratedContains(run.Output, "class VariantFactoryRemoteRemoteContainer");
+    }
+
+    private static void TestG9UnknownRoot() {
+        var compilation = Compile(G9Assembly, "Scenario", new[] { RuntimeReference() }, includeStubs: false);
+        var references = ReferenceSymbols.Create(compilation)!;
+        var document = new GraphWalker(compilation, references).Walk();
+        var thrown = false;
+        try {
+            ScopePlanBuilder.Build(new ScopeGraph { RootId = "Sample.Unknown.Construct" }, document, compilation, references);
+        }
+        catch (InvalidOperationException) {
+            thrown = true;
         }
 
-        private static void TestG5Ambiguous() {
-            var run = GenerateWithRuntime(G5Ambiguous);
-            var error = RequireId(run.Diagnostics, "CINGR014");
-            Require(error.Severity == DiagnosticSeverity.Error, "CINGR014 severity " + error.Severity);
-        }
+        Require(thrown, "a root that is not in the document must throw, not skip the scope silently");
+    }
 
-        private static void TestG5Unused() {
-            var run = GenerateWithRuntime(G5Unused);
-            var warning = RequireId(run.Diagnostics, "CINGR015");
-            Require(warning.Severity == DiagnosticSeverity.Warning, "CINGR015 severity " + warning.Severity);
-            Require(warning.GetMessage().IndexOf("Sample.Foo", StringComparison.Ordinal) >= 0 &&
-                    warning.GetMessage().IndexOf("Sample.Other", StringComparison.Ordinal) >= 0,
-                "CINGR015 must name the class and the type: " + warning.GetMessage());
-            Require(run.Diagnostics.All(d => d.Severity != DiagnosticSeverity.Error), "a warning only");
-        }
+    private static void TestG9BlobVersion() {
+        var foreign = EmitPe(Compile(G9OldManifest, "OldManifest", new[] { RuntimeReference() }, includeStubs: false), "OldManifest");
+        var run = GenerateWithRuntime(G9OldManifestRoot, "Scenario", foreign);
+        var error = RequireId(run.Diagnostics, "CINGR001");
+        Require(error.GetMessage().IndexOf("OldManifest", StringComparison.Ordinal) >= 0, "CINGR001 must name the assembly: " + error.GetMessage());
+    }
 
-        private static void TestG5UnusedArm() {
-            var run = GenerateWithRuntime(G5UnusedArm);
-            var warning = RequireId(run.Diagnostics, "CINGR015");
-            Require(warning.Severity == DiagnosticSeverity.Warning, "CINGR015 severity " + warning.Severity);
-            Require(warning.GetMessage().IndexOf("Sample.A", StringComparison.Ordinal) >= 0, "CINGR015 must name the arm: " + warning.GetMessage());
-            Require(run.Diagnostics.Count(d => d.Id == "CINGR015") == 1, "only the arm that cannot take it");
-        }
+    private static void TestG9HiddenInject(string foreignSource) {
+        var foreign = RunGenerator(Compile(foreignSource, "Foreign", new[] { RuntimeReference() }, includeStubs: false), "Foreign");
+        var run = GenerateWithRuntime(G9InjectRoot, "Scenario", foreign.Reference);
+        var error = RequireId(run.Diagnostics, "CINGR010");
+        Require(error.GetMessage().IndexOf("Setup", StringComparison.Ordinal) >= 0, "CINGR010 must name the method: " + error.GetMessage());
+    }
 
-        private static void TestG5ArmsOwnTypes() {
-            var run = GenerateWithRuntime(G5ArmsOwnTypes);
-            Require(run.Diagnostics.All(d => d.Id != "CINGR015"), "each arm takes its own value: " +
-                string.Join("; ", run.Diagnostics.Where(d => d.Id == "CINGR015").Select(d => d.GetMessage())));
-        }
+    private static void RunG10(string name) {
+        RunScenario(G10Installer.Replace("NAME", name), G10Root.Replace("NAME", name));
+    }
 
-        private static void TestG5UsedNoWarning() {
-            foreach (var source in new[] { G5LifetimeToReadOnly, G5ClassToInterface, G5ArrayToReadOnlyList, G5ArmAssignable, G8SwitchInstaller + G8SwitchRoot.Replace(Usings, "") }) {
-                var run = GenerateWithRuntime(source);
-                Require(run.Diagnostics.All(d => d.Id != "CINGR015"), "a taken value is not reported");
-            }
-        }
-
-        private static void TestG5InjectNoWarning() {
-            var run = GenerateWithRuntime(G5TakenByInject);
-            Require(run.Diagnostics.All(d => d.Id != "CINGR015"), "a value taken by [Inject] is not reported");
-        }
-
-        private static void TestG7OverloadedRoot() {
-            var run = GenerateWithRuntime(G7OverloadedRoot);
-            var error = RequireId(run.Diagnostics, "CINGR013");
-            Require(error.Severity == DiagnosticSeverity.Error, "CINGR013 severity " + error.Severity);
-            Require(error.GetMessage().IndexOf("Sample.OverloadedRoot.Construct", StringComparison.Ordinal) >= 0, "CINGR013 must name the root: " + error.GetMessage());
-        }
-
-        private static void TestG7OverloadedEntityRoot() {
-            var run = GenerateWithRuntime(G7OverloadedEntityRoot);
-            RequireId(run.Diagnostics, "CINGR013");
-        }
-
-        private static void TestG9Assembly(string assembly, bool generated) {
-            var run = GenerateWithRuntime(G9Assembly, assembly);
-            var has = run.Output.SyntaxTrees.Any(t => t.GetText().ToString().IndexOf("class PlainRootConstructContainer", StringComparison.Ordinal) >= 0);
-            Require(has == generated, assembly + (generated ? " must get a generated class" : " must be skipped"));
-        }
-
-        private static void TestG9Variants() {
-            var run = GenerateWithRuntime(G9Variants);
-            RequireNoGeneratorErrors(run);
-            RequireGeneratedContains(run.Output, "typeof(global::Sample.LocalPlayerView)");
-            RequireGeneratedContains(run.Output, "typeof(global::Sample.LocalEnemyView)");
-            EmitImage(run.Output, "G9Variants");
-        }
-
-        private static void TestG9VariantNames() {
-            var run = GenerateWithRuntime(G9VariantNames);
-            RequireNoGeneratorErrors(run);
-            RequireGeneratedContains(run.Output, "class VariantFactoryLocalLocalContainer");
-            RequireGeneratedContains(run.Output, "class VariantFactoryRemoteRemoteContainer");
-        }
-
-        private static void TestG9UnknownRoot() {
-            var compilation = Compile(G9Assembly, "Scenario", new[] { RuntimeReference() }, includeStubs: false);
-            var references = ReferenceSymbols.Create(compilation)!;
-            var document = new GraphWalker(compilation, references).Walk();
-            var thrown = false;
-            try {
-                ScopePlanBuilder.Build(new ScopeGraph { RootId = "Sample.Unknown.Construct" }, document, compilation, references);
-            }
-            catch (InvalidOperationException) {
-                thrown = true;
-            }
-
-            Require(thrown, "a root that is not in the document must throw, not skip the scope silently");
-        }
-
-        private static void TestG9BlobVersion() {
-            var foreign = EmitPe(Compile(G9OldManifest, "OldManifest", new[] { RuntimeReference() }, includeStubs: false), "OldManifest");
-            var run = GenerateWithRuntime(G9OldManifestRoot, "Scenario", foreign);
-            var error = RequireId(run.Diagnostics, "CINGR001");
-            Require(error.GetMessage().IndexOf("OldManifest", StringComparison.Ordinal) >= 0, "CINGR001 must name the assembly: " + error.GetMessage());
-        }
-
-        private static void TestG9HiddenInject(string foreignSource) {
-            var foreign = RunGenerator(Compile(foreignSource, "Foreign", new[] { RuntimeReference() }, includeStubs: false), "Foreign");
-            var run = GenerateWithRuntime(G9InjectRoot, "Scenario", foreign.Reference);
-            var error = RequireId(run.Diagnostics, "CINGR010");
-            Require(error.GetMessage().IndexOf("Setup", StringComparison.Ordinal) >= 0, "CINGR010 must name the method: " + error.GetMessage());
-        }
-
-        private static void RunG10(string name) {
-            RunScenario(G10Installer.Replace("NAME", name), G10Root.Replace("NAME", name));
-        }
-
-        private const string Usings = @"
+    private const string Usings = @"
 using Internal;
 using System;
 using System.Collections.Generic;
 using System.Linq;
 ";
 
-        private const string G1Independent = Usings + @"
+    private const string G1Independent = Usings + @"
 namespace Sample {
     public class A : IScopeSetup { public A() { Trace.Add(""A""); } public void OnSetup(IReadOnlyLifetime lifetime) {} }
     public class B : IScopeSetup { public B() { Trace.Add(""B""); } public void OnSetup(IReadOnlyLifetime lifetime) {} }
@@ -252,7 +252,7 @@ namespace Sample {
     }
 }";
 
-        private const string G1IndependentOneRan = Usings + @"
+    private const string G1IndependentOneRan = Usings + @"
 namespace Sample {
     public interface IService {}
     public class A : IService {}
@@ -280,7 +280,7 @@ namespace Sample {
     }
 }";
 
-        private const string G1OneBranch = Usings + @"
+    private const string G1OneBranch = Usings + @"
 namespace Sample {
     public class A : IScopeSetup { public A() { Trace.Add(""A""); } public void OnSetup(IReadOnlyLifetime lifetime) {} }
     public class B : IScopeSetup { public B() { Trace.Add(""B""); } public void OnSetup(IReadOnlyLifetime lifetime) {} }
@@ -302,7 +302,7 @@ namespace Sample {
     }
 }";
 
-        private const string G1ElseIf = Usings + @"
+    private const string G1ElseIf = Usings + @"
 namespace Sample {
     public interface IService {}
     public class A : IService { public A() { Trace.Add(""A""); } }
@@ -327,7 +327,7 @@ namespace Sample {
     }
 }";
 
-        private const string G1Switch = Usings + @"
+    private const string G1Switch = Usings + @"
 namespace Sample {
     public interface IService {}
     public class A : IService { public A() { Trace.Add(""A""); } }
@@ -351,7 +351,7 @@ namespace Sample {
     }
 }";
 
-        private const string G1PlainThenIf = Usings + @"
+    private const string G1PlainThenIf = Usings + @"
 namespace Sample {
     public interface IService {}
     public class Plain : IService {}
@@ -378,7 +378,7 @@ namespace Sample {
     }
 }";
 
-        private const string G2InjectFirst = Usings + @"
+    private const string G2InjectFirst = Usings + @"
 namespace Sample {
     public class Dep {}
     public interface IService {}
@@ -401,7 +401,7 @@ namespace Sample {
     }
 }";
 
-        private const string G2InjectLast = Usings + @"
+    private const string G2InjectLast = Usings + @"
 namespace Sample {
     public class Dep {}
     public interface IService {}
@@ -428,7 +428,7 @@ namespace Sample {
     }
 }";
 
-        private const string G2DisposeFirst = Usings + @"
+    private const string G2DisposeFirst = Usings + @"
 namespace Sample {
     public interface IService {}
     public class First : IService, IDisposable { public void Dispose() { Trace.Add(""First.Dispose""); } }
@@ -449,7 +449,7 @@ namespace Sample {
     }
 }";
 
-        private const string G2DisposeLast = Usings + @"
+    private const string G2DisposeLast = Usings + @"
 namespace Sample {
     public interface IService {}
     public class First : IService {}
@@ -473,7 +473,7 @@ namespace Sample {
     }
 }";
 
-        private const string G2ChildScope = Usings + @"
+    private const string G2ChildScope = Usings + @"
 namespace Sample {
     public interface IShared {}
     public interface IOnlyFirst {}
@@ -505,7 +505,7 @@ namespace Sample {
     }
 }";
 
-        private const string G2ConsumerOfOneBranch = Usings + @"
+    private const string G2ConsumerOfOneBranch = Usings + @"
 namespace Sample {
     public interface IShared {}
     public interface IOnlyFirst {}
@@ -536,8 +536,8 @@ namespace Sample {
     }
 }";
 
-        // The consumer is registered first: its target (the last branch) used to be built before the dependency of the first one.
-        private const string G2DependencyOrder = Usings + @"
+    // The consumer is registered first: its target (the last branch) used to be built before the dependency of the first one.
+    private const string G2DependencyOrder = Usings + @"
 namespace Sample {
     public interface IService {}
     public class Dep {}
@@ -562,7 +562,7 @@ namespace Sample {
     }
 }";
 
-        private const string G3Common = @"
+    private const string G3Common = @"
     public interface IService {}
     public class DebugService : IService { public DebugService() { Trace.Add(""Debug""); } }
     public class PlainService : IService { public PlainService() { Trace.Add(""Plain""); } }
@@ -576,7 +576,7 @@ namespace Sample {
     }
 ";
 
-        private const string G3Parameter = Usings + "namespace Sample {" + G3Common + @"
+    private const string G3Parameter = Usings + "namespace Sample {" + G3Common + @"
     public class Consumer { public readonly IService Service; public Consumer(IService service) { Service = service; } }
     public static class Scenario {
         public static void Run() {
@@ -588,7 +588,7 @@ namespace Sample {
     }
 }";
 
-        private const string G3Resolve = Usings + "namespace Sample {" + G3Common + @"
+    private const string G3Resolve = Usings + "namespace Sample {" + G3Common + @"
     public class Consumer {}
     public static class Scenario {
         public static void Run() {
@@ -601,7 +601,7 @@ namespace Sample {
     }
 }";
 
-        private const string G3ResolveAll = Usings + "namespace Sample {" + G3Common + @"
+    private const string G3ResolveAll = Usings + "namespace Sample {" + G3Common + @"
     public class Consumer {}
     public static class Scenario {
         public static void Run() {
@@ -614,7 +614,7 @@ namespace Sample {
     }
 }";
 
-        private const string G3Mixed = Usings + @"
+    private const string G3Mixed = Usings + @"
 namespace Sample {
     public interface IService {}
     public class Single : IService { public Single() { Trace.Add(""Single""); } }
@@ -642,7 +642,7 @@ namespace Sample {
     }
 }";
 
-        private const string G4AsLocal = Usings + @"
+    private const string G4AsLocal = Usings + @"
 namespace Sample {
     public interface IService {}
     public class A : IService {}
@@ -665,7 +665,7 @@ namespace Sample {
     }
 }";
 
-        private const string G4ParameterLocal = Usings + @"
+    private const string G4ParameterLocal = Usings + @"
 namespace Sample {
     public class Config {}
     public class A { public readonly Config Config; public A(Config config) { Config = config; } }
@@ -685,7 +685,7 @@ namespace Sample {
     }
 }";
 
-        private const string G4AsCallLocal = Usings + @"
+    private const string G4AsCallLocal = Usings + @"
 namespace Sample {
     public interface IService {}
     public class A : IService {}
@@ -709,7 +709,7 @@ namespace Sample {
     }
 }";
 
-        private const string G4OrderListeners = @"
+    private const string G4OrderListeners = @"
     public abstract class Listener : IScopeSetup { public void OnSetup(IReadOnlyLifetime lifetime) {} }
     public class A : Listener {}
     public class B : Listener {}
@@ -720,7 +720,7 @@ namespace Sample {
     }
 ";
 
-        private const string G4LocalFunctionOrder = Usings + "namespace Sample {" + G4OrderListeners + @"
+    private const string G4LocalFunctionOrder = Usings + "namespace Sample {" + G4OrderListeners + @"
     public static class Root {
         public static void Construct(IScopeBuilder builder) {
             builder.Register<A>().As<IScopeSetup>();
@@ -738,7 +738,7 @@ namespace Sample {
     }
 }";
 
-        private const string G4LocalFunctionInstallerOrder = Usings + "namespace Sample {" + G4OrderListeners + @"
+    private const string G4LocalFunctionInstallerOrder = Usings + "namespace Sample {" + G4OrderListeners + @"
     public static class Installer {
         public static void AddAll(this IScopeBuilder builder) {
             builder.Register<A>().As<IScopeSetup>();
@@ -759,12 +759,12 @@ namespace Sample {
     }
 }";
 
-        private const string G5Types = @"
+    private const string G5Types = @"
     public class Config { public readonly string Name; public Config(string name) { Name = name; } }
     public class Foo { public readonly Config Config; public Foo(Config config) { Config = config; } }
 ";
 
-        private const string G5Wins = Usings + "namespace Sample {" + G5Types + @"
+    private const string G5Wins = Usings + "namespace Sample {" + G5Types + @"
     public static class Root {
         public static void Construct(IScopeBuilder builder) {
             builder.RegisterInstance(new Config(""global""));
@@ -778,7 +778,7 @@ namespace Sample {
     }
 }";
 
-        private const string G5OnCall = Usings + "namespace Sample {" + G5Types + @"
+    private const string G5OnCall = Usings + "namespace Sample {" + G5Types + @"
     public static class Installer {
         public static ServiceRegistration AddFoo(this IScopeBuilder builder) { return builder.Register<Foo>(); }
     }
@@ -795,7 +795,7 @@ namespace Sample {
     }
 }";
 
-        private const string G5Collection = Usings + @"
+    private const string G5Collection = Usings + @"
 namespace Sample {
     public class Item {}
     public class Foo { public readonly IReadOnlyList<Item> Items; public Foo(IReadOnlyList<Item> items) { Items = items; } }
@@ -811,13 +811,13 @@ namespace Sample {
     }
 }";
 
-        private const string G5ForeignInstaller = Usings + "namespace Sample {" + G5Types + @"
+    private const string G5ForeignInstaller = Usings + "namespace Sample {" + G5Types + @"
     public static class Installer {
         public static void AddFoo(this IScopeBuilder builder, Config config) { builder.Register<Foo>().WithParameter(config); }
     }
 }";
 
-        private const string G5ForeignRoot = Usings + @"
+    private const string G5ForeignRoot = Usings + @"
 namespace Sample {
     public static class Root {
         public static void Construct(IScopeBuilder builder) {
@@ -832,7 +832,7 @@ namespace Sample {
     }
 }";
 
-        private const string G5Generic = Usings + @"
+    private const string G5Generic = Usings + @"
 namespace Sample {
     public class Config { public readonly string Name; public Config(string name) { Name = name; } }
     public class Holder<T> { public readonly T Value; public Holder(T value) { Value = value; } }
@@ -852,7 +852,7 @@ namespace Sample {
     }
 }";
 
-        private const string G5Branch = Usings + "namespace Sample {" + G5Types + @"
+    private const string G5Branch = Usings + "namespace Sample {" + G5Types + @"
     public class Bar {}
     public static class Root {
         public static bool Flag;
@@ -871,7 +871,7 @@ namespace Sample {
     }
 }";
 
-        private const string G5Transient = Usings + "namespace Sample {" + G5Types + @"
+    private const string G5Transient = Usings + "namespace Sample {" + G5Types + @"
     public static class Root {
         public static void Construct(IScopeBuilder builder) {
             builder.RegisterInstance(new Config(""global""));
@@ -885,7 +885,7 @@ namespace Sample {
     }
 }";
 
-        private const string G5Unresolved = Usings + @"
+    private const string G5Unresolved = Usings + @"
 namespace Sample {
     public class Config {}
     public class Foo { public Foo(Config config, int number) {} }
@@ -896,8 +896,8 @@ namespace Sample {
     }
 }";
 
-        // Entity roots of the games pass builder.ScopeLifetime and terminate what they get: the lifetime of the container.
-        private const string G5Lifetime = Usings + @"
+    // Entity roots of the games pass builder.ScopeLifetime and terminate what they get: the lifetime of the container.
+    private const string G5Lifetime = Usings + @"
 namespace Sample {
     public class Foo { public readonly ILifetime Lifetime; public Foo(ILifetime lifetime) { Lifetime = lifetime; } }
     public static class Root {
@@ -915,7 +915,7 @@ namespace Sample {
     }
 }";
 
-        private const string G5ReadOnlyLifetime = Usings + @"
+    private const string G5ReadOnlyLifetime = Usings + @"
 namespace Sample {
     public class Foo { public readonly IReadOnlyLifetime Lifetime; public Foo(IReadOnlyLifetime lifetime) { Lifetime = lifetime; } }
     public static class Root {
@@ -931,7 +931,7 @@ namespace Sample {
     }
 }";
 
-        private const string G5LifetimeToReadOnly = Usings + @"
+    private const string G5LifetimeToReadOnly = Usings + @"
 namespace Sample {
     public class Foo { public readonly IReadOnlyLifetime Lifetime; public Foo(IReadOnlyLifetime lifetime) { Lifetime = lifetime; } }
     public static class Root {
@@ -947,7 +947,7 @@ namespace Sample {
     }
 }";
 
-        private const string G5ClassToInterface = Usings + @"
+    private const string G5ClassToInterface = Usings + @"
 namespace Sample {
     public interface IConfig { string Name { get; } }
     public class Config : IConfig { public string Name { get; } public Config(string name) { Name = name; } }
@@ -965,7 +965,7 @@ namespace Sample {
     }
 }";
 
-        private const string G5ListToReadOnlyList = Usings + @"
+    private const string G5ListToReadOnlyList = Usings + @"
 namespace Sample {
     public class Foo { public readonly IReadOnlyList<string> Names; public Foo(IReadOnlyList<string> names) { Names = names; } }
     public static class Root {
@@ -980,7 +980,7 @@ namespace Sample {
     }
 }";
 
-        private const string G5ArrayToReadOnlyList = Usings + @"
+    private const string G5ArrayToReadOnlyList = Usings + @"
 namespace Sample {
     public class Foo { public readonly IReadOnlyList<string> Names; public Foo(IReadOnlyList<string> names) { Names = names; } }
     public static class Root {
@@ -995,7 +995,7 @@ namespace Sample {
     }
 }";
 
-        private const string G5ArmAssignable = Usings + @"
+    private const string G5ArmAssignable = Usings + @"
 namespace Sample {
     public enum Kind { First, Second }
     public interface IService { IReadOnlyLifetime Lifetime { get; } }
@@ -1026,7 +1026,7 @@ namespace Sample {
     }
 }";
 
-        private const string G5ExactWins = Usings + @"
+    private const string G5ExactWins = Usings + @"
 namespace Sample {
     public class Foo { public readonly IReadOnlyLifetime Lifetime; public Foo(IReadOnlyLifetime lifetime) { Lifetime = lifetime; } }
     public static class Root {
@@ -1043,7 +1043,7 @@ namespace Sample {
     }
 }";
 
-        private const string G5Ambiguous = Usings + @"
+    private const string G5Ambiguous = Usings + @"
 namespace Sample {
     public interface IConfig {}
     public class First : IConfig {}
@@ -1056,7 +1056,7 @@ namespace Sample {
     }
 }";
 
-        private const string G5Unused = Usings + @"
+    private const string G5Unused = Usings + @"
 namespace Sample {
     public class Other {}
     public class Foo {}
@@ -1067,7 +1067,7 @@ namespace Sample {
     }
 }";
 
-        private const string G5UnusedArm = Usings + @"
+    private const string G5UnusedArm = Usings + @"
 namespace Sample {
     public enum Kind { First, Second }
     public class Other {}
@@ -1093,7 +1093,7 @@ namespace Sample {
     }
 }";
 
-        private const string G5ArmsOwnTypes = Usings + @"
+    private const string G5ArmsOwnTypes = Usings + @"
 namespace Sample {
     public enum Kind { First, Second }
     public class ForA {}
@@ -1120,7 +1120,7 @@ namespace Sample {
     }
 }";
 
-        private const string G5TakenByInject = Usings + @"
+    private const string G5TakenByInject = Usings + @"
 namespace Sample {
     public class Other {}
     public class Foo { [Inject] public void Construct(Other other) {} }
@@ -1131,7 +1131,7 @@ namespace Sample {
     }
 }";
 
-        private const string G5Container = Usings + @"
+    private const string G5Container = Usings + @"
 namespace Sample {
     public class Foo { public readonly IContainer Container; public Foo(IContainer container) { Container = container; } }
     public static class Other {
@@ -1154,7 +1154,7 @@ namespace Sample {
     }
 }";
 
-        private const string G5ImplicitStays = Usings + @"
+    private const string G5ImplicitStays = Usings + @"
 namespace Sample {
     public class Given { public readonly ILifetime Lifetime; public Given(ILifetime lifetime) { Lifetime = lifetime; } }
     public class Plain {
@@ -1181,7 +1181,7 @@ namespace Sample {
     }
 }";
 
-        private const string G5LifetimeOverRegistration = Usings + @"
+    private const string G5LifetimeOverRegistration = Usings + @"
 namespace Sample {
     public class Foo { public readonly ILifetime Lifetime; public Foo(ILifetime lifetime) { Lifetime = lifetime; } }
     public class Plain { public readonly ILifetime Lifetime; public Plain(ILifetime lifetime) { Lifetime = lifetime; } }
@@ -1203,7 +1203,7 @@ namespace Sample {
     }
 }";
 
-        private const string G5RegistrationAfter = Usings + @"
+    private const string G5RegistrationAfter = Usings + @"
 namespace Sample {
     public class Config { public readonly string Name; public Config(string name) { Name = name; } }
     public class Foo { public readonly Config Config; public Foo(Config config) { Config = config; } }
@@ -1220,7 +1220,7 @@ namespace Sample {
     }
 }";
 
-        private const string G5ArmRegisteredAfterRoot = Usings + @"
+    private const string G5ArmRegisteredAfterRoot = Usings + @"
 namespace Sample {
     public static class Root {
         public static void Construct(IScopeBuilder builder) {
@@ -1235,7 +1235,7 @@ namespace Sample {
     }
 }";
 
-        private const string G5ArmLifetime = Usings + @"
+    private const string G5ArmLifetime = Usings + @"
 namespace Sample {
     public enum Kind { First, Second }
     public interface IService { ILifetime Lifetime { get; } }
@@ -1266,7 +1266,7 @@ namespace Sample {
     }
 }";
 
-        private const string G6Types = @"
+    private const string G6Types = @"
     public class A {}
     public static class Scenario {
         public static void Run() {
@@ -1276,7 +1276,7 @@ namespace Sample {
     }
 ";
 
-        private const string G6ConstVariable = Usings + "namespace Sample {" + G6Types + @"
+    private const string G6ConstVariable = Usings + "namespace Sample {" + G6Types + @"
     public static class Root {
         public static void Construct(IScopeBuilder builder) {
             const ServiceLifetime kind = ServiceLifetime.Transient;
@@ -1285,7 +1285,7 @@ namespace Sample {
     }
 }";
 
-        private const string G6StaticCall = Usings + "namespace Sample {" + G6Types + @"
+    private const string G6StaticCall = Usings + "namespace Sample {" + G6Types + @"
     public static class Root {
         public static void Construct(IScopeBuilder builder) {
             BuilderExtensions.Register<A>(builder, ServiceLifetime.Transient);
@@ -1293,7 +1293,7 @@ namespace Sample {
     }
 }";
 
-        private const string G6Named = Usings + "namespace Sample {" + G6Types + @"
+    private const string G6Named = Usings + "namespace Sample {" + G6Types + @"
     public static class Root {
         public static void Construct(IScopeBuilder builder) {
             builder.Register<A>(lifetime: ServiceLifetime.Transient);
@@ -1301,7 +1301,7 @@ namespace Sample {
     }
 }";
 
-        private const string G6Text = Usings + @"
+    private const string G6Text = Usings + @"
 namespace Sample {
     public class A {}
     public static class Root {
@@ -1318,7 +1318,7 @@ namespace Sample {
     }
 }";
 
-        private const string G6Variable = Usings + @"
+    private const string G6Variable = Usings + @"
 namespace Sample {
     public class A {}
     public static class Root {
@@ -1330,7 +1330,7 @@ namespace Sample {
     }
 }";
 
-        private const string G6Parameter = Usings + @"
+    private const string G6Parameter = Usings + @"
 namespace Sample {
     public class A {}
     public static class Installer {
@@ -1341,14 +1341,14 @@ namespace Sample {
     }
 }";
 
-        private const string G6Arms = @"
+    private const string G6Arms = @"
     public enum Kind { First, Second }
     public interface IService {}
     public class A : IService {}
     public class B : IService {}
 ";
 
-        private const string G6TransientArm = Usings + "namespace Sample {" + G6Arms + @"
+    private const string G6TransientArm = Usings + "namespace Sample {" + G6Arms + @"
     public static class Root {
         public static void Construct(IScopeBuilder builder) {
             var kind = Kind.First;
@@ -1363,7 +1363,7 @@ namespace Sample {
     }
 }";
 
-        private const string G6SingletonArm = Usings + "namespace Sample {" + G6Arms + @"
+    private const string G6SingletonArm = Usings + "namespace Sample {" + G6Arms + @"
     public static class Root {
         public static void Construct(IScopeBuilder builder) {
             var kind = Kind.First;
@@ -1383,7 +1383,7 @@ namespace Sample {
     }
 }";
 
-        private const string G7Installer = @"
+    private const string G7Installer = @"
     public class One { public One() { Trace.Add(""One""); } }
     public class Two { public Two() { Trace.Add(""Two""); } }
     public static class Installer {
@@ -1392,7 +1392,7 @@ namespace Sample {
     }
 ";
 
-        private const string G7RootBody = @"
+    private const string G7RootBody = @"
     public static class Root {
         public static void Construct(IScopeBuilder builder) {
             builder.AddX();
@@ -1407,11 +1407,11 @@ namespace Sample {
     }
 ";
 
-        private const string G7Overloads = Usings + "namespace Sample {" + G7Installer + G7RootBody + "}";
-        private const string G7ForeignInstaller = Usings + "namespace Sample {" + G7Installer + "}";
-        private const string G7ForeignRoot = Usings + "namespace Sample {" + G7RootBody + "}";
+    private const string G7Overloads = Usings + "namespace Sample {" + G7Installer + G7RootBody + "}";
+    private const string G7ForeignInstaller = Usings + "namespace Sample {" + G7Installer + "}";
+    private const string G7ForeignRoot = Usings + "namespace Sample {" + G7RootBody + "}";
 
-        private const string G7Forwarding = Usings + @"
+    private const string G7Forwarding = Usings + @"
 namespace Sample {
     public class Two { public Two() { Trace.Add(""Two""); } }
     public static class Installer {
@@ -1429,7 +1429,7 @@ namespace Sample {
     }
 }";
 
-        private const string G7PrivateInstaller = Usings + @"
+    private const string G7PrivateInstaller = Usings + @"
 namespace Sample {
     public class Two { public Two() { Trace.Add(""Two""); } }
     public static class Installer {
@@ -1438,7 +1438,7 @@ namespace Sample {
     }
 }";
 
-        private const string G7PrivateRoot = Usings + @"
+    private const string G7PrivateRoot = Usings + @"
 namespace Sample {
     public static class Root {
         public static void Construct(IScopeBuilder builder) { builder.AddX(); }
@@ -1451,7 +1451,7 @@ namespace Sample {
     }
 }";
 
-        private const string G7Generic = Usings + @"
+    private const string G7Generic = Usings + @"
 namespace Sample {
     public class One { public One() { Trace.Add(""One""); } }
     public class Two { public Two() { Trace.Add(""Two""); } }
@@ -1475,7 +1475,7 @@ namespace Sample {
     }
 }";
 
-        private const string G7RootAndInstaller = Usings + @"
+    private const string G7RootAndInstaller = Usings + @"
 namespace Sample {
     public class Two { public Two() { Trace.Add(""Two""); } }
     public static class Root {
@@ -1491,7 +1491,7 @@ namespace Sample {
     }
 }";
 
-        private const string G7OverloadedRoot = Usings + @"
+    private const string G7OverloadedRoot = Usings + @"
 namespace Sample {
     public class One {}
     public class Two {}
@@ -1501,7 +1501,7 @@ namespace Sample {
     }
 }";
 
-        private const string G7OverloadedEntityRoot = Usings + @"
+    private const string G7OverloadedEntityRoot = Usings + @"
 namespace Sample {
     public class One {}
     public class Two {}
@@ -1516,7 +1516,7 @@ namespace Sample {
     }
 }";
 
-        private const string G8EnumerableEmpty = Usings + @"
+    private const string G8EnumerableEmpty = Usings + @"
 namespace Sample {
     public class Item {}
     public class Foo { public readonly IEnumerable<Item> Items; public Foo(IEnumerable<Item> items) { Items = items; } }
@@ -1530,7 +1530,7 @@ namespace Sample {
     }
 }";
 
-        private const string G8EnumerableFull = Usings + @"
+    private const string G8EnumerableFull = Usings + @"
 namespace Sample {
     public interface IItem {}
     public class A : IItem {}
@@ -1550,7 +1550,7 @@ namespace Sample {
     }
 }";
 
-        private const string G8ReadOnlyCollection = Usings + @"
+    private const string G8ReadOnlyCollection = Usings + @"
 namespace Sample {
     public interface IItem {}
     public class A : IItem {}
@@ -1573,7 +1573,7 @@ namespace Sample {
     }
 }";
 
-        private const string G8SwitchInstaller = Usings + @"
+    private const string G8SwitchInstaller = Usings + @"
 namespace Sample {
     public enum Kind { First, Second }
     public class Config { public readonly string Name; public Config(string name) { Name = name; } }
@@ -1599,7 +1599,7 @@ namespace Sample {
 }
 ";
 
-        private const string G8SwitchRoot = Usings + @"
+    private const string G8SwitchRoot = Usings + @"
 namespace Sample {
     public static class Root {
         public static void Construct(IScopeBuilder builder) { builder.AddService(Kind.Second); }
@@ -1611,7 +1611,7 @@ namespace Sample {
     }
 }";
 
-        private const string G8SwitchRegisteredRoot = Usings + @"
+    private const string G8SwitchRegisteredRoot = Usings + @"
 namespace Sample {
     public static class Root {
         public static void Construct(IScopeBuilder builder) {
@@ -1626,7 +1626,7 @@ namespace Sample {
     }
 }";
 
-        private const string G9Assembly = Usings + @"
+    private const string G9Assembly = Usings + @"
 namespace Sample {
     public class Service {}
     public static class PlainRoot {
@@ -1634,7 +1634,7 @@ namespace Sample {
     }
 }";
 
-        private const string G9Variants = Usings + @"
+    private const string G9Variants = Usings + @"
 namespace Sample {
     public class Service {}
     public class LocalPlayerView : IScopeEntityView {}
@@ -1652,7 +1652,7 @@ namespace Sample {
     }
 }";
 
-        private const string G9VariantNames = Usings + @"
+    private const string G9VariantNames = Usings + @"
 namespace Sample {
     public class Service {}
     public class ItemLocalView : IScopeEntityView {}
@@ -1670,8 +1670,8 @@ namespace Sample {
     }
 }";
 
-        // Compiled without the generator: the manifest is the one an older generator wrote.
-        private const string G9OldManifest = @"
+    // Compiled without the generator: the manifest is the one an older generator wrote.
+    private const string G9OldManifest = @"
 using Internal;
 [assembly: ContainerInstaller(""Sample.OldInstaller.AddOld"", false, """", 0, new System.Type[0], new System.Type[0], new string[0], ""v0\nparent:\n"")]
 namespace Sample {
@@ -1680,33 +1680,33 @@ namespace Sample {
     }
 }";
 
-        private const string G9OldManifestRoot = Usings + @"
+    private const string G9OldManifestRoot = Usings + @"
 namespace Sample {
     public static class Root {
         public static void Construct(IScopeBuilder builder) { builder.AddOld(); }
     }
 }";
 
-        private const string G9InternalInject = Usings + @"
+    private const string G9InternalInject = Usings + @"
 namespace Sample {
     public class Dep {}
     public class Service { [Inject] internal void Setup(Dep dep) { Trace.Add(""Setup""); } }
 }";
 
-        private const string G9BaseInternalInject = Usings + @"
+    private const string G9BaseInternalInject = Usings + @"
 namespace Sample {
     public class Dep {}
     public class ServiceBase { [Inject] internal void Setup(Dep dep) { Trace.Add(""Setup""); } }
     public class Service : ServiceBase {}
 }";
 
-        private const string G9PublicInject = Usings + @"
+    private const string G9PublicInject = Usings + @"
 namespace Sample {
     public class Dep {}
     public class Service { [Inject] public void Setup(Dep dep) { Trace.Add(""Setup""); } }
 }";
 
-        private const string G9InjectRoot = Usings + @"
+    private const string G9InjectRoot = Usings + @"
 namespace Sample {
     public static class Root {
         public static void Construct(IScopeBuilder builder) {
@@ -1722,7 +1722,7 @@ namespace Sample {
     }
 }";
 
-        private const string G10Installer = Usings + @"
+    private const string G10Installer = Usings + @"
 namespace Sample {
     public interface IHandler<TData> {}
     public class Wrapper<THandler, TData> : IHandler<TData> {}
@@ -1734,7 +1734,7 @@ namespace Sample {
 }
 ";
 
-        private const string G10Root = Usings + @"
+    private const string G10Root = Usings + @"
 namespace Sample {
     public class Handler {}
     public class Data {}
@@ -1751,5 +1751,4 @@ namespace Sample {
         }
     }
 }";
-    }
 }

@@ -1,9 +1,9 @@
-namespace Framework.Analyzers.Verify
+namespace Framework.Analyzers.Verify;
+
+// FWR005: lock on a lifetime outside Internal.Lifetime.
+internal static class LifetimeLockCases
 {
-    // FWR005: lock on a lifetime outside Internal.Lifetime.
-    internal static class LifetimeLockCases
-    {
-        private const string Lifetimes = @"
+    private const string Lifetimes = @"
 namespace Internal
 {
     public interface IReadOnlyLifetime { bool IsTerminated { get; } }
@@ -17,11 +17,11 @@ namespace Internal
 }
 ";
 
-        public static void Run(Harness harness)
-        {
-            harness.Case("FWR005 lock inside Lifetime is allowed", One(Lifetimes), new string[0]);
+    public static void Run(Harness harness)
+    {
+        harness.Case("FWR005 lock inside Lifetime is allowed", One(Lifetimes), new string[0]);
 
-            harness.Case("FWR005 lock on ILifetime, IReadOnlyLifetime and Lifetime", One(Lifetimes + @"
+        harness.Case("FWR005 lock on ILifetime, IReadOnlyLifetime and Lifetime", One(Lifetimes + @"
 public class Service
 {
     private readonly object _lock = new();
@@ -34,7 +34,7 @@ public class Service
     }
 }"), new[] { "FWR005@19", "FWR005@20", "FWR005@21" });
 
-            harness.Case("FWR005 a derived lifetime and a generic lifetime", One(Lifetimes + @"
+        harness.Case("FWR005 a derived lifetime and a generic lifetime", One(Lifetimes + @"
 public class Child : Internal.Lifetime
 {
     public void Use() { lock (this) { } }
@@ -44,16 +44,15 @@ public class Service
     public void Use<T>(T lifetime) where T : Internal.ILifetime { lock (lifetime) { } }
 }"), new[] { "FWR005@16", "FWR005@20" });
 
-            harness.Case("FWR005 without the reactive primitives", One(@"
+        harness.Case("FWR005 without the reactive primitives", One(@"
 public class Service
 {
     public void Use(object value) { lock (value) { } }
 }"), new string[0]);
-        }
+    }
 
-        private static Source[] One(string text)
-        {
-            return new[] { new Source("Runtime/Case.cs", text) };
-        }
+    private static Source[] One(string text)
+    {
+        return new[] { new Source("Runtime/Case.cs", text) };
     }
 }

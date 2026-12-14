@@ -2,186 +2,186 @@ using System;
 using System.Linq;
 using Microsoft.CodeAnalysis;
 
-namespace ContainerGenerator.Verify {
-    // Cases of bugs found in review: each one failed before its fix.
-    internal static partial class Program {
-        private static void RunRegressionCases() {
-            RunGenericRootCases();
-            RunNestedRootCases();
-            Run("WithParameter of one type is bound to its own registration", TestParameterPerRegistration);
-            Run("two instances of one type get two slots", TestInstancePerRegistration);
-            Run("two instances of one type reach the list in their order", () => RunScenario(InstancesInOrderScenario));
-            Run("if without else builds, only its dependent throws", () => RunScenario(OptionalAlternativeScenario));
-            Run("instances of one type in if and else take the same slot", () => RunScenario(IfElseInstanceScenario));
-            Run("the chosen arm of a switch is disposed", () => RunScenario(DisposableSwitchArmScenario));
-            Run("Dispose runs every step and terminates the lifetime first", TestDisposeRunsEverything);
-            Run("Resolve after Dispose throws", TestResolveAfterDispose);
-            Run("[Inject] of a base class is called", TestBaseClassInject);
-            Run("overridden [Inject] is called once", TestOverriddenInject);
-            Run("CINGR010 several [Inject] methods", TestSeveralInject);
-            Run("CINGR010 generic [Inject] method", TestGenericInject);
-            Run("CINGR010 private [Inject] method", TestPrivateInject);
-            Run("CINGR011 abstract registered type", TestAbstractRegistration);
-            Run("CINGR011 private nested registered type", TestPrivateNestedRegistration);
-            Run("CINGR011 struct registered type", TestStructRegistration);
-            Run("CINGR011 two constructors with the same parameter count", TestAmbiguousConstructors);
-            Run("CINGR001 instead of a dropped assembly when the emitter throws", TestEmitterExceptionIsDiagnostic);
-            Run("Resolve and constructor parameters take the same registration", TestDuplicateResolvesLast);
-            Run("CINGR009 parameter with several registrations", TestDuplicateWarning);
-            Run("CINGR018 setup listener registered without IScopeSetup", TestUnregisteredSetup);
-            Run("CINGR018 not for an instance listed as IScopeSetup by another registration", TestSetupListedElsewhere);
-            Run("CINGR018 not for a listener registered as IScopeSetup", TestRegisteredSetup);
-        }
+namespace ContainerGenerator.Verify; 
+// Cases of bugs found in review: each one failed before its fix.
+internal static partial class Program {
+    private static void RunRegressionCases() {
+        RunGenericRootCases();
+        RunNestedRootCases();
+        Run("WithParameter of one type is bound to its own registration", TestParameterPerRegistration);
+        Run("two instances of one type get two slots", TestInstancePerRegistration);
+        Run("two instances of one type reach the list in their order", () => RunScenario(InstancesInOrderScenario));
+        Run("if without else builds, only its dependent throws", () => RunScenario(OptionalAlternativeScenario));
+        Run("instances of one type in if and else take the same slot", () => RunScenario(IfElseInstanceScenario));
+        Run("the chosen arm of a switch is disposed", () => RunScenario(DisposableSwitchArmScenario));
+        Run("Dispose runs every step and terminates the lifetime first", TestDisposeRunsEverything);
+        Run("Resolve after Dispose throws", TestResolveAfterDispose);
+        Run("[Inject] of a base class is called", TestBaseClassInject);
+        Run("overridden [Inject] is called once", TestOverriddenInject);
+        Run("CINGR010 several [Inject] methods", TestSeveralInject);
+        Run("CINGR010 generic [Inject] method", TestGenericInject);
+        Run("CINGR010 private [Inject] method", TestPrivateInject);
+        Run("CINGR011 abstract registered type", TestAbstractRegistration);
+        Run("CINGR011 private nested registered type", TestPrivateNestedRegistration);
+        Run("CINGR011 struct registered type", TestStructRegistration);
+        Run("CINGR011 two constructors with the same parameter count", TestAmbiguousConstructors);
+        Run("CINGR001 instead of a dropped assembly when the emitter throws", TestEmitterExceptionIsDiagnostic);
+        Run("Resolve and constructor parameters take the same registration", TestDuplicateResolvesLast);
+        Run("CINGR009 parameter with several registrations", TestDuplicateWarning);
+        Run("CINGR018 setup listener registered without IScopeSetup", TestUnregisteredSetup);
+        Run("CINGR018 not for an instance listed as IScopeSetup by another registration", TestSetupListedElsewhere);
+        Run("CINGR018 not for a listener registered as IScopeSetup", TestRegisteredSetup);
+    }
 
-        private static void TestParameterPerRegistration() {
-            var emitted = EmitRoot(ParameterPerRegistrationSource, "ParameterRoot", out _);
-            Require(emitted.IndexOf("request.GetParameter<global::Sample.Config>(typeof(global::Sample.FirstConsumer), 0)", StringComparison.Ordinal) >= 0 &&
-                    emitted.IndexOf("request.GetParameter<global::Sample.Config>(typeof(global::Sample.SecondConsumer), 0)", StringComparison.Ordinal) >= 0,
-                "each WithParameter must be taken by its registration:\n" + emitted);
-            Require(Occurrences(emitted, "request.Get<global::Sample.Config>()") == 0,
-                "a WithParameter value must not be taken by type:\n" + emitted);
-            RequireCompiles(emitted, ParameterPerRegistrationSource);
-        }
+    private static void TestParameterPerRegistration() {
+        var emitted = EmitRoot(ParameterPerRegistrationSource, "ParameterRoot", out _);
+        Require(emitted.IndexOf("request.GetParameter<global::Sample.Config>(typeof(global::Sample.FirstConsumer), 0)", StringComparison.Ordinal) >= 0 &&
+                emitted.IndexOf("request.GetParameter<global::Sample.Config>(typeof(global::Sample.SecondConsumer), 0)", StringComparison.Ordinal) >= 0,
+            "each WithParameter must be taken by its registration:\n" + emitted);
+        Require(Occurrences(emitted, "request.Get<global::Sample.Config>()") == 0,
+            "a WithParameter value must not be taken by type:\n" + emitted);
+        RequireCompiles(emitted, ParameterPerRegistrationSource);
+    }
 
-        private static void TestInstancePerRegistration() {
-            var emitted = EmitRoot(InstancePerRegistrationSource, "InstanceRoot", out _);
-            Require(emitted.IndexOf("request.GetInstance<global::Sample.IDep>(0)", StringComparison.Ordinal) >= 0 &&
-                    emitted.IndexOf("request.GetInstance<global::Sample.IDep>(1)", StringComparison.Ordinal) >= 0,
-                "each RegisterInstance must have its own slot:\n" + emitted);
-            RequireCompiles(emitted, InstancePerRegistrationSource);
-        }
+    private static void TestInstancePerRegistration() {
+        var emitted = EmitRoot(InstancePerRegistrationSource, "InstanceRoot", out _);
+        Require(emitted.IndexOf("request.GetInstance<global::Sample.IDep>(0)", StringComparison.Ordinal) >= 0 &&
+                emitted.IndexOf("request.GetInstance<global::Sample.IDep>(1)", StringComparison.Ordinal) >= 0,
+            "each RegisterInstance must have its own slot:\n" + emitted);
+        RequireCompiles(emitted, InstancePerRegistrationSource);
+    }
 
-        private static void TestDisposeRunsEverything() {
-            var emitted = EmitRoot(DisposeSource, "DisposeRoot", out _);
-            var dispose = emitted.Substring(emitted.IndexOf("public void Dispose()", StringComparison.Ordinal));
-            var terminate = dispose.IndexOf("_lifetime.Terminate();", StringComparison.Ordinal);
-            var first = dispose.IndexOf("_firstDisposable).Dispose();", StringComparison.Ordinal);
-            Require(terminate >= 0 && first > terminate, "the lifetime must end before the services are disposed:\n" + dispose);
-            Require(Occurrences(dispose, "catch (global::System.Exception exception)") == 3,
-                "every dispose step must be guarded:\n" + dispose);
-            Require(dispose.IndexOf("global::Internal.GeneratedScopes.ThrowDisposeErrors(errors);", StringComparison.Ordinal) >= 0,
-                "the errors must be rethrown:\n" + dispose);
-            RequireCompiles(emitted, DisposeSource);
-        }
+    private static void TestDisposeRunsEverything() {
+        var emitted = EmitRoot(DisposeSource, "DisposeRoot", out _);
+        var dispose = emitted.Substring(emitted.IndexOf("public void Dispose()", StringComparison.Ordinal));
+        var terminate = dispose.IndexOf("_lifetime.Terminate();", StringComparison.Ordinal);
+        var first = dispose.IndexOf("_firstDisposable).Dispose();", StringComparison.Ordinal);
+        Require(terminate >= 0 && first > terminate, "the lifetime must end before the services are disposed:\n" + dispose);
+        Require(Occurrences(dispose, "catch (global::System.Exception exception)") == 3,
+            "every dispose step must be guarded:\n" + dispose);
+        Require(dispose.IndexOf("global::Internal.GeneratedScopes.ThrowDisposeErrors(errors);", StringComparison.Ordinal) >= 0,
+            "the errors must be rethrown:\n" + dispose);
+        RequireCompiles(emitted, DisposeSource);
+    }
 
-        private static void TestResolveAfterDispose() {
-            var emitted = EmitRoot(DisposeSource, "DisposeRoot", out _);
-            var resolve = emitted.Substring(emitted.IndexOf("public object Resolve(", StringComparison.Ordinal));
-            resolve = resolve.Substring(0, resolve.IndexOf("public T Resolve<T>", StringComparison.Ordinal));
-            Require(resolve.IndexOf("throw new global::System.ObjectDisposedException(", StringComparison.Ordinal) >= 0,
-                "Resolve must throw after Dispose:\n" + resolve);
-        }
+    private static void TestResolveAfterDispose() {
+        var emitted = EmitRoot(DisposeSource, "DisposeRoot", out _);
+        var resolve = emitted.Substring(emitted.IndexOf("public object Resolve(", StringComparison.Ordinal));
+        resolve = resolve.Substring(0, resolve.IndexOf("public T Resolve<T>", StringComparison.Ordinal));
+        Require(resolve.IndexOf("throw new global::System.ObjectDisposedException(", StringComparison.Ordinal) >= 0,
+            "Resolve must throw after Dispose:\n" + resolve);
+    }
 
-        private static void TestBaseClassInject() {
-            var emitted = EmitRoot(BaseInjectSource, "BaseInjectRoot", out var graph);
-            var derived = FindRegistration(graph, "DerivedService");
-            Require(derived.InjectMethod == "Setup", "[Inject] of the base class must be found: '" + derived.InjectMethod + "'");
-            Require(emitted.IndexOf("_derivedService.Setup(_config);", StringComparison.Ordinal) >= 0,
-                "[Inject] of the base class must be called:\n" + emitted);
-            RequireCompiles(emitted, BaseInjectSource);
-        }
+    private static void TestBaseClassInject() {
+        var emitted = EmitRoot(BaseInjectSource, "BaseInjectRoot", out var graph);
+        var derived = FindRegistration(graph, "DerivedService");
+        Require(derived.InjectMethod == "Setup", "[Inject] of the base class must be found: '" + derived.InjectMethod + "'");
+        Require(emitted.IndexOf("_derivedService.Setup(_config);", StringComparison.Ordinal) >= 0,
+            "[Inject] of the base class must be called:\n" + emitted);
+        RequireCompiles(emitted, BaseInjectSource);
+    }
 
-        private static void TestOverriddenInject() {
-            var emitted = EmitRoot(OverriddenInjectSource, "OverriddenInjectRoot", out var graph);
-            RequireNo(graph, "CINGR010");
-            Require(Occurrences(emitted, "_derivedService.Setup(") == 1, "an overridden [Inject] is one method:\n" + emitted);
-            RequireCompiles(emitted, OverriddenInjectSource);
-        }
+    private static void TestOverriddenInject() {
+        var emitted = EmitRoot(OverriddenInjectSource, "OverriddenInjectRoot", out var graph);
+        RequireNo(graph, "CINGR010");
+        Require(Occurrences(emitted, "_derivedService.Setup(") == 1, "an overridden [Inject] is one method:\n" + emitted);
+        RequireCompiles(emitted, OverriddenInjectSource);
+    }
 
-        private static void TestSeveralInject() {
-            RequireBlocked(SeveralInjectSource, "SeveralInjectRoot", "CINGR010", "SetupA");
-        }
+    private static void TestSeveralInject() {
+        RequireBlocked(SeveralInjectSource, "SeveralInjectRoot", "CINGR010", "SetupA");
+    }
 
-        private static void TestGenericInject() {
-            RequireBlocked(GenericInjectSource, "GenericInjectRoot", "CINGR010", "generic");
-        }
+    private static void TestGenericInject() {
+        RequireBlocked(GenericInjectSource, "GenericInjectRoot", "CINGR010", "generic");
+    }
 
-        private static void TestPrivateInject() {
-            RequireBlocked(PrivateInjectSource, "PrivateInjectRoot", "CINGR010", "not accessible");
-        }
+    private static void TestPrivateInject() {
+        RequireBlocked(PrivateInjectSource, "PrivateInjectRoot", "CINGR010", "not accessible");
+    }
 
-        private static void TestAbstractRegistration() {
-            RequireBlocked(AbstractRegistrationSource, "AbstractRoot", "CINGR011", "abstract");
-        }
+    private static void TestAbstractRegistration() {
+        RequireBlocked(AbstractRegistrationSource, "AbstractRoot", "CINGR011", "abstract");
+    }
 
-        private static void TestPrivateNestedRegistration() {
-            RequireBlocked(PrivateNestedSource, "PrivateNestedRoot", "CINGR011", "not accessible");
-        }
+    private static void TestPrivateNestedRegistration() {
+        RequireBlocked(PrivateNestedSource, "PrivateNestedRoot", "CINGR011", "not accessible");
+    }
 
-        private static void TestStructRegistration() {
-            RequireBlocked(StructRegistrationSource, "StructRoot", "CINGR011", "struct");
-        }
+    private static void TestStructRegistration() {
+        RequireBlocked(StructRegistrationSource, "StructRoot", "CINGR011", "struct");
+    }
 
-        private static void TestAmbiguousConstructors() {
-            RequireBlocked(AmbiguousConstructorsSource, "AmbiguousRoot", "CINGR011", "constructors");
-        }
+    private static void TestAmbiguousConstructors() {
+        RequireBlocked(AmbiguousConstructorsSource, "AmbiguousRoot", "CINGR011", "constructors");
+    }
 
-        // Two roots that get one class name make AddSource throw: the exception of the emitter used to drop every
-        // generated source of the assembly with only the CS8785 warning.
-        private static void TestEmitterExceptionIsDiagnostic() {
-            var run = RunGenerator(Compile(EmitterExceptionSource, "EmitterException"), "EmitterException", requireEmit: false);
-            RequireNoId(run.Diagnostics, "CS8785");
-            var error = RequireId(run.Diagnostics, "CINGR001");
-            Require(error.Severity == DiagnosticSeverity.Error, "CINGR001 severity " + error.Severity);
-            Require(error.GetMessage().IndexOf("Sample.SameClass", StringComparison.Ordinal) >= 0, "CINGR001 must name the root: " + error.GetMessage());
-            RequireGeneratedContains(run.Output, "class HealthyRootConstructContainer");
-            RequireGeneratedContains(run.Output, "[assembly: global::Internal.ContainerInstaller(");
-        }
+    // Two roots that get one class name make AddSource throw: the exception of the emitter used to drop every
+    // generated source of the assembly with only the CS8785 warning.
+    private static void TestEmitterExceptionIsDiagnostic() {
+        var run = RunGenerator(Compile(EmitterExceptionSource, "EmitterException"), "EmitterException", requireEmit: false);
+        RequireNoId(run.Diagnostics, "CS8785");
+        var error = RequireId(run.Diagnostics, "CINGR001");
+        Require(error.Severity == DiagnosticSeverity.Error, "CINGR001 severity " + error.Severity);
+        Require(error.GetMessage().IndexOf("Sample.SameClass", StringComparison.Ordinal) >= 0, "CINGR001 must name the root: " + error.GetMessage());
+        RequireGeneratedContains(run.Output, "class HealthyRootConstructContainer");
+        RequireGeneratedContains(run.Output, "[assembly: global::Internal.ContainerInstaller(");
+    }
 
-        // The constructor parameter binds to the last registration (a transient here): Resolve must give the same one.
-        private static void TestDuplicateResolvesLast() {
-            var emitted = EmitRoot(DuplicateSource, "DuplicateRoot", out _);
-            Require(emitted.IndexOf("{ typeof(global::Sample.IService),", StringComparison.Ordinal) < 0,
-                "IService must not be exported from the singleton registered first:\n" + emitted);
-            Require(emitted.IndexOf("if (type == typeof(global::Sample.IService)) {", StringComparison.Ordinal) >= 0,
-                "IService must resolve to the transient registered last:\n" + emitted);
-            Require(emitted.IndexOf("new global::Sample.Consumer(CreateTransientService())", StringComparison.Ordinal) >= 0,
-                "the consumer takes the last registration:\n" + emitted);
-            RequireCompiles(emitted, DuplicateSource);
-        }
+    // The constructor parameter binds to the last registration (a transient here): Resolve must give the same one.
+    private static void TestDuplicateResolvesLast() {
+        var emitted = EmitRoot(DuplicateSource, "DuplicateRoot", out _);
+        Require(emitted.IndexOf("{ typeof(global::Sample.IService),", StringComparison.Ordinal) < 0,
+            "IService must not be exported from the singleton registered first:\n" + emitted);
+        Require(emitted.IndexOf("if (type == typeof(global::Sample.IService)) {", StringComparison.Ordinal) >= 0,
+            "IService must resolve to the transient registered last:\n" + emitted);
+        Require(emitted.IndexOf("new global::Sample.Consumer(CreateTransientService())", StringComparison.Ordinal) >= 0,
+            "the consumer takes the last registration:\n" + emitted);
+        RequireCompiles(emitted, DuplicateSource);
+    }
 
-        private static void TestDuplicateWarning() {
-            var graph = ResolveRoot(DuplicateSource, "DuplicateRoot");
-            var warning = RequireDiagnostic(graph, "CINGR009");
-            Require(warning.Descriptor.DefaultSeverity == DiagnosticSeverity.Warning, "CINGR009 severity " + warning.Descriptor.DefaultSeverity);
-            var message = warning.ToDiagnostic().GetMessage();
-            Require(message.IndexOf("IService", StringComparison.Ordinal) >= 0 && message.IndexOf("TransientService", StringComparison.Ordinal) >= 0,
-                "CINGR009 must name the type and the registration taken: " + message);
-        }
+    private static void TestDuplicateWarning() {
+        var graph = ResolveRoot(DuplicateSource, "DuplicateRoot");
+        var warning = RequireDiagnostic(graph, "CINGR009");
+        Require(warning.Descriptor.DefaultSeverity == DiagnosticSeverity.Warning, "CINGR009 severity " + warning.Descriptor.DefaultSeverity);
+        var message = warning.ToDiagnostic().GetMessage();
+        Require(message.IndexOf("IService", StringComparison.Ordinal) >= 0 && message.IndexOf("TransientService", StringComparison.Ordinal) >= 0,
+            "CINGR009 must name the type and the registration taken: " + message);
+    }
 
-        private static void TestUnregisteredSetup() {
-            var graph = ResolveRoot(UnregisteredSetupSource, "UnregisteredSetupRoot");
-            var error = RequireDiagnostic(graph, "CINGR018");
-            Require(error.Descriptor.DefaultSeverity == DiagnosticSeverity.Error, "CINGR018 severity " + error.Descriptor.DefaultSeverity);
-            Require(error.Location != null, "CINGR018 must point at the registration");
-            var message = error.ToDiagnostic().GetMessage();
-            Require(message.IndexOf("Listener", StringComparison.Ordinal) >= 0, "CINGR018 must name the type: " + message);
-        }
+    private static void TestUnregisteredSetup() {
+        var graph = ResolveRoot(UnregisteredSetupSource, "UnregisteredSetupRoot");
+        var error = RequireDiagnostic(graph, "CINGR018");
+        Require(error.Descriptor.DefaultSeverity == DiagnosticSeverity.Error, "CINGR018 severity " + error.Descriptor.DefaultSeverity);
+        Require(error.Location != null, "CINGR018 must point at the registration");
+        var message = error.ToDiagnostic().GetMessage();
+        Require(message.IndexOf("Listener", StringComparison.Ordinal) >= 0, "CINGR018 must name the type: " + message);
+    }
 
-        private static void TestSetupListedElsewhere() {
-            RequireNo(ResolveRoot(SetupListedElsewhereSource, "SetupListedElsewhereRoot"), "CINGR018");
-        }
+    private static void TestSetupListedElsewhere() {
+        RequireNo(ResolveRoot(SetupListedElsewhereSource, "SetupListedElsewhereRoot"), "CINGR018");
+    }
 
-        private static void TestRegisteredSetup() {
-            RequireNo(ResolveRoot(RegisteredSetupSource, "RegisteredSetupRoot"), "CINGR018");
-        }
+    private static void TestRegisteredSetup() {
+        RequireNo(ResolveRoot(RegisteredSetupSource, "RegisteredSetupRoot"), "CINGR018");
+    }
 
-        private static void RequireBlocked(string source, string hint, string id, string fragment) {
-            var compilation = Compile(source);
-            var references = ReferenceSymbols.Create(compilation)!;
-            var document = new GraphWalker(compilation, references).Walk();
-            var graph = EdgeResolver.ResolveByHint(document, compilation, references, hint);
-            Require(graph != null, "no root " + hint);
-            var diagnostic = RequireDiagnostic(graph!, id);
-            Require(diagnostic.Descriptor.DefaultSeverity == DiagnosticSeverity.Error, id + " severity " + diagnostic.Descriptor.DefaultSeverity);
-            Require(diagnostic.Location != null, id + " must point at the registration");
-            var message = diagnostic.ToDiagnostic().GetMessage();
-            Require(message.IndexOf(fragment, StringComparison.Ordinal) >= 0, id + " message must contain '" + fragment + "': " + message);
-            var emitted = ScopeEmitter.TryEmit(graph!, document, compilation, references, out _, out var generated);
-            Require(emitted == false, id + " must block the class:\n" + generated);
-        }
+    private static void RequireBlocked(string source, string hint, string id, string fragment) {
+        var compilation = Compile(source);
+        var references = ReferenceSymbols.Create(compilation)!;
+        var document = new GraphWalker(compilation, references).Walk();
+        var graph = EdgeResolver.ResolveByHint(document, compilation, references, hint);
+        Require(graph != null, "no root " + hint);
+        var diagnostic = RequireDiagnostic(graph!, id);
+        Require(diagnostic.Descriptor.DefaultSeverity == DiagnosticSeverity.Error, id + " severity " + diagnostic.Descriptor.DefaultSeverity);
+        Require(diagnostic.Location != null, id + " must point at the registration");
+        var message = diagnostic.ToDiagnostic().GetMessage();
+        Require(message.IndexOf(fragment, StringComparison.Ordinal) >= 0, id + " message must contain '" + fragment + "': " + message);
+        var emitted = ScopeEmitter.TryEmit(graph!, document, compilation, references, out _, out var generated);
+        Require(emitted == false, id + " must block the class:\n" + generated);
+    }
 
-        private const string ParameterPerRegistrationSource = @"
+    private const string ParameterPerRegistrationSource = @"
 using Internal;
 namespace Sample {
     public class Config {}
@@ -196,7 +196,7 @@ namespace Sample {
 }
 ";
 
-        private const string InstancePerRegistrationSource = @"
+    private const string InstancePerRegistrationSource = @"
 using Internal;
 using System.Collections.Generic;
 namespace Sample {
@@ -213,7 +213,7 @@ namespace Sample {
 }
 ";
 
-        private const string OptionalAlternativeScenario = Usings + @"
+    private const string OptionalAlternativeScenario = Usings + @"
 namespace Sample {
     public class Optional {}
     public class NeedsOptional { public readonly Optional Value; public NeedsOptional(Optional optional) { Value = optional; } }
@@ -237,7 +237,7 @@ namespace Sample {
     }
 }";
 
-        private const string IfElseInstanceScenario = Usings + @"
+    private const string IfElseInstanceScenario = Usings + @"
 namespace Sample {
     public interface IClock { string Name { get; } }
     public class Clock : IClock { public Clock(string name) { Name = name; } public string Name { get; } }
@@ -262,7 +262,7 @@ namespace Sample {
     }
 }";
 
-        private const string DisposableSwitchArmScenario = Usings + @"
+    private const string DisposableSwitchArmScenario = Usings + @"
 namespace Sample {
     public enum Kind { First, Second }
     public interface IService {}
@@ -293,7 +293,7 @@ namespace Sample {
     }
 }";
 
-        private const string InstancesInOrderScenario = Usings + @"
+    private const string InstancesInOrderScenario = Usings + @"
 namespace Sample {
     public interface IDep { string Name { get; } }
     public class Dep : IDep { public Dep(string name) { Name = name; } public string Name { get; } }
@@ -314,7 +314,7 @@ namespace Sample {
     }
 }";
 
-        private const string DisposeSource = @"
+    private const string DisposeSource = @"
 using Internal;
 namespace Sample {
     public class FirstDisposable : System.IDisposable { public void Dispose() {} }
@@ -328,7 +328,7 @@ namespace Sample {
 }
 ";
 
-        private const string BaseInjectSource = @"
+    private const string BaseInjectSource = @"
 using Internal;
 namespace Sample {
     public class Config {}
@@ -346,7 +346,7 @@ namespace Sample {
 }
 ";
 
-        private const string OverriddenInjectSource = @"
+    private const string OverriddenInjectSource = @"
 using Internal;
 namespace Sample {
     public class Config {}
@@ -366,7 +366,7 @@ namespace Sample {
 }
 ";
 
-        private const string SeveralInjectSource = @"
+    private const string SeveralInjectSource = @"
 using Internal;
 namespace Sample {
     public class Config {}
@@ -383,7 +383,7 @@ namespace Sample {
 }
 ";
 
-        private const string GenericInjectSource = @"
+    private const string GenericInjectSource = @"
 using Internal;
 namespace Sample {
     public class GenericInject {
@@ -397,7 +397,7 @@ namespace Sample {
 }
 ";
 
-        private const string PrivateInjectSource = @"
+    private const string PrivateInjectSource = @"
 using Internal;
 namespace Sample {
     public class Config {}
@@ -413,7 +413,7 @@ namespace Sample {
 }
 ";
 
-        private const string AbstractRegistrationSource = @"
+    private const string AbstractRegistrationSource = @"
 using Internal;
 namespace Sample {
     public abstract class AbstractService {}
@@ -425,7 +425,7 @@ namespace Sample {
 }
 ";
 
-        private const string PrivateNestedSource = @"
+    private const string PrivateNestedSource = @"
 using Internal;
 namespace Sample {
     public static class PrivateNestedRoot {
@@ -437,7 +437,7 @@ namespace Sample {
 }
 ";
 
-        private const string StructRegistrationSource = @"
+    private const string StructRegistrationSource = @"
 using Internal;
 namespace Sample {
     public class Config {}
@@ -451,7 +451,7 @@ namespace Sample {
 }
 ";
 
-        private const string AmbiguousConstructorsSource = @"
+    private const string AmbiguousConstructorsSource = @"
 using Internal;
 namespace Sample {
     public class First {}
@@ -470,7 +470,7 @@ namespace Sample {
 }
 ";
 
-        private const string EmitterExceptionSource = @"
+    private const string EmitterExceptionSource = @"
 using Internal;
 namespace Sample {
     public class Service {}
@@ -494,7 +494,7 @@ namespace Sample {
 }
 ";
 
-        private const string DuplicateSource = @"
+    private const string DuplicateSource = @"
 using Internal;
 namespace Sample {
     public interface IService {}
@@ -511,7 +511,7 @@ namespace Sample {
 }
 ";
 
-        private const string UnregisteredSetupSource = @"
+    private const string UnregisteredSetupSource = @"
 using Internal;
 namespace Sample {
     public interface IService {}
@@ -526,7 +526,7 @@ namespace Sample {
 }
 ";
 
-        private const string SetupListedElsewhereSource = @"
+    private const string SetupListedElsewhereSource = @"
 using Internal;
 namespace Sample {
     public interface IService {}
@@ -543,7 +543,7 @@ namespace Sample {
 }
 ";
 
-        private const string RegisteredSetupSource = @"
+    private const string RegisteredSetupSource = @"
 using Internal;
 namespace Sample {
     public interface IService {}
@@ -557,5 +557,4 @@ namespace Sample {
     }
 }
 ";
-    }
 }

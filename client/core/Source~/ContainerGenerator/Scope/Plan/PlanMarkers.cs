@@ -1,82 +1,81 @@
 using System;
 using System.Collections.Generic;
 
-namespace ContainerGenerator {
-    internal static class PlanMarkers {
-        public static void BuildMarkers(ScopePlan plan, ScopeGraph graph, HashSet<string> used) {
-            var byType = new Dictionary<string, List<int>>(StringComparer.Ordinal);
-            for (var i = 0; i < graph.Registrations.Count; i++) {
-                var registration = graph.Registrations[i];
-                var slot = plan.Slots[i];
-                if (slot.SkipEmit)
-                    continue;
+namespace ContainerGenerator; 
+internal static class PlanMarkers {
+    public static void BuildMarkers(ScopePlan plan, ScopeGraph graph, HashSet<string> used) {
+        var byType = new Dictionary<string, List<int>>(StringComparer.Ordinal);
+        for (var i = 0; i < graph.Registrations.Count; i++) {
+            var registration = graph.Registrations[i];
+            var slot = plan.Slots[i];
+            if (slot.SkipEmit)
+                continue;
 
-                var added = false;
-                for (var s = 0; s < registration.ServiceTypes.Count; s++) {
-                    AddMarker(byType, registration.ServiceTypes[s], i);
-                    added = true;
-                }
-
-                if (added == false && string.IsNullOrEmpty(registration.ImplementationType) == false)
-                    AddMarker(byType, registration.ImplementationType, i);
+            var added = false;
+            for (var s = 0; s < registration.ServiceTypes.Count; s++) {
+                AddMarker(byType, registration.ServiceTypes[s], i);
+                added = true;
             }
 
-            var wanted = new HashSet<string>(StringComparer.Ordinal);
-            AddKnownMarkers(wanted);
-            for (var i = 0; i < graph.Registrations.Count; i++) {
-                var registration = graph.Registrations[i];
-                for (var e = 0; e < registration.Dependencies.Count; e++) {
-                    var edge = registration.Dependencies[e];
-                    if (edge.Kind != "Collection")
-                        continue;
-                    if (CollectionTypes.TryElement(edge.ParameterType, out var element))
-                        wanted.Add(element);
-                }
-            }
+            if (added == false && string.IsNullOrEmpty(registration.ImplementationType) == false)
+                AddMarker(byType, registration.ImplementationType, i);
+        }
 
-            // A transient is not in _exports, so even a single one gets a list: otherwise
-            // ResolveAll would silently return nothing.
-            foreach (var pair in byType) {
-                if (pair.Value.Count > 1 || plan.HasTransientSlot(pair.Value))
-                    wanted.Add(pair.Key);
-            }
-
-            foreach (var type in wanted) {
-                if (byType.TryGetValue(type, out var slots) == false || slots.Count == 0)
+        var wanted = new HashSet<string>(StringComparer.Ordinal);
+        AddKnownMarkers(wanted);
+        for (var i = 0; i < graph.Registrations.Count; i++) {
+            var registration = graph.Registrations[i];
+            for (var e = 0; e < registration.Dependencies.Count; e++) {
+                var edge = registration.Dependencies[e];
+                if (edge.Kind != "Collection")
                     continue;
-
-                var marker = new ScopePlan.Marker {
-                    ElementType = type,
-                    FieldName = ScopeNames.MarkerField(type, used),
-                };
-                marker.Slots.AddRange(slots);
-                plan.Markers.Add(marker);
-                if (plan.HasTransientSlot(slots))
-                    continue;
-
-                plan.Fields.Add(new ScopePlan.Field {
-                    Type = type + "[]",
-                    Name = marker.FieldName,
-                    IsMarker = true,
-                });
+                if (CollectionTypes.TryElement(edge.ParameterType, out var element))
+                    wanted.Add(element);
             }
         }
 
-        private static void AddKnownMarkers(HashSet<string> wanted) {
-            wanted.Add("global::Internal.IScopeSetup");
-            wanted.Add("global::Internal.ISceneService");
-            wanted.Add("global::Internal.IEntityComponent");
+        // A transient is not in _exports, so even a single one gets a list: otherwise
+        // ResolveAll would silently return nothing.
+        foreach (var pair in byType) {
+            if (pair.Value.Count > 1 || plan.HasTransientSlot(pair.Value))
+                wanted.Add(pair.Key);
         }
 
-        private static void AddMarker(Dictionary<string, List<int>> byType, string type, int index) {
-            if (string.IsNullOrEmpty(type))
-                return;
-            if (byType.TryGetValue(type, out var list) == false) {
-                list = new List<int>();
-                byType[type] = list;
-            }
+        foreach (var type in wanted) {
+            if (byType.TryGetValue(type, out var slots) == false || slots.Count == 0)
+                continue;
 
-            list.Add(index);
+            var marker = new ScopePlan.Marker {
+                ElementType = type,
+                FieldName = ScopeNames.MarkerField(type, used),
+            };
+            marker.Slots.AddRange(slots);
+            plan.Markers.Add(marker);
+            if (plan.HasTransientSlot(slots))
+                continue;
+
+            plan.Fields.Add(new ScopePlan.Field {
+                Type = type + "[]",
+                Name = marker.FieldName,
+                IsMarker = true,
+            });
         }
+    }
+
+    private static void AddKnownMarkers(HashSet<string> wanted) {
+        wanted.Add("global::Internal.IScopeSetup");
+        wanted.Add("global::Internal.ISceneService");
+        wanted.Add("global::Internal.IEntityComponent");
+    }
+
+    private static void AddMarker(Dictionary<string, List<int>> byType, string type, int index) {
+        if (string.IsNullOrEmpty(type))
+            return;
+        if (byType.TryGetValue(type, out var list) == false) {
+            list = new List<int>();
+            byType[type] = list;
+        }
+
+        list.Add(index);
     }
 }
