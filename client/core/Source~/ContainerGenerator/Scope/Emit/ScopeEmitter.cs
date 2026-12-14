@@ -26,7 +26,7 @@ internal static class ScopeEmitter {
         writer.AppendLine("#pragma warning disable");
         writer.AppendLine();
 
-        var bases = "global::Internal.IContainer";
+        var bases = "global::Internal.IContainer, global::Internal.IGeneratedScope";
         for (var i = 0; i < plan.Provides.Count; i++)
             bases += ", global::Internal.IProvides<" + plan.Provides[i].TargetType + ">";
 

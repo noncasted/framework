@@ -14,16 +14,22 @@ internal static class RegisterWriter {
         writer.AppendLine(indent + "private static void RegisterGenerated() {");
         if (string.IsNullOrEmpty(plan.ViewType) == false && plan.OriginRootId != plan.RootId) {
             // An entity variant: the loader finds the class by the root and the concrete view type.
-            writer.AppendLine(body + "global::Internal.GeneratedScopes.RegisterVariant(");
+            writer.AppendLine(body + "global::Internal.GeneratedScopes.RegisterVariant<" + plan.ClassName + ">(");
             writer.AppendLine(body + "    " + EmitLiterals.Literal(plan.OriginRootId) + ",");
             writer.AppendLine(body + "    typeof(global::" + ScopeNames.StripGlobal(plan.ViewType) + "),");
         }
         else {
-            writer.AppendLine(body + "global::Internal.GeneratedScopes.Register(");
+            writer.AppendLine(body + "global::Internal.GeneratedScopes.Register<" + plan.ClassName + ">(");
             writer.AppendLine(body + "    " + EmitLiterals.Literal(plan.RootId) + ",");
         }
 
-        writer.AppendLine(body + "    request => new " + plan.ClassName + "(");
+        writer.AppendLine(body + "    " + EmitLiterals.TypeArray(ShapeConstructed(graph)) + ",");
+        writer.AppendLine(body + "    " + EmitLiterals.TypeArray(ShapeInstances(graph)) + ");");
+        writer.AppendLine(indent + "}");
+        writer.AppendLine();
+
+        writer.AppendLine(indent + "static global::Internal.IContainer global::Internal.IGeneratedScope.Create(in global::Internal.ScopeBuild request) {");
+        writer.AppendLine(body + "return new " + plan.ClassName + "(");
         for (var i = 0; i < plan.CtorParams.Count; i++) {
             var param = plan.CtorParams[i];
             var argument = param.IsLifetime
@@ -42,12 +48,10 @@ internal static class RegisterWriter {
                                         ? "request.GetFromParent<" + param.Type + ">()"
                                         : "request.Get<" + param.Type + ">()";
             var comma = i + 1 < plan.CtorParams.Count ? "," : "";
-            writer.AppendLine(body + "        " + argument + comma);
+            writer.AppendLine(body + "    " + argument + comma);
         }
 
-        writer.AppendLine(body + "    ),");
-        writer.AppendLine(body + "    " + EmitLiterals.TypeArray(ShapeConstructed(graph)) + ",");
-        writer.AppendLine(body + "    " + EmitLiterals.TypeArray(ShapeInstances(graph)) + ");");
+        writer.AppendLine(body + ");");
         writer.AppendLine(indent + "}");
         writer.AppendLine();
     }

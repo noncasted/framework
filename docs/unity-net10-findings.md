@@ -72,6 +72,30 @@ Unity 7 loads user/package assemblies into a collectible `AssemblyLoadContext` (
 | **`TelemetryTextCleaner`** (`Dictionary.GetAlternateLookup<ReadOnlySpan<char>>`) | `-36.7%` (`76.7 -> 48.6 ns`), `536 B -> 0 B` | `+3.02` / `+4.12 KiB` (combined) | **`14.4x` slower** (`410 -> 5,895 ns`) | **Reject on WebGL** (`IAlternateEqualityComparer` not devirtualized under `Optimize Size`) |
 | **`FrozenDictionary` / `FrozenSet`** (`GeneratedScopeRegistry`, `LocalizationTable`) | Lookup `-19%` to `-49%`; ctor `3.1x–5.5x` slower | `+17.47` / **`+33.25 KiB`** (`+18.50 KiB` metadata) | Lookup `-22%` (`45 -> 35 ns`), ctor **`7x` slower** (`100 -> 700 us`), **`1.7 ms`** freeze stall | **Reject on WebGL** (`+33.25 KiB` download + startup stalls for `-10 ns/op`) |
 
+### Synchronous container build in the Unity 7 editor
+
+The generated registry now uses `IGeneratedScope.Create(in ScopeBuild)`. The earlier 20-scope experiment
+above measured factory registration at startup. The following measurements cover a warmed build with the
+registry already populated.
+
+[EntityAllocationTests](../client/core/Tests/Editor/Container/Benchmarks/EntityAllocationTests.cs) runs on
+`7000.0.0b1` in EditMode with container diagnostics off. One service takes `WithParameter(42)`, one existing
+target receives it through `[Inject]`, and the builder registers its event loop. Each figure is the minimum
+per-thread allocation delta across 32 iterations on Linux x64. The baseline uses the same installer on `d3a10fa5`.
+
+| Operation | Baseline | Stack build |
+|---|---:|---:|
+| Installer and event loop registration on existing builders | 112 B | 0 B |
+| `ScopeContainer.Create` including the lifetime link | 400 B | 344 B |
+| Registration and creation combined | 512 B | 344 B |
+| Direct generated constructor with the same lifetime link | — | 344 B |
+
+Creating the two builders and the event loop separately costs 168 B in the current implementation.
+The control constructs the same container, service, view injector and child lifetime. Matching the control
+means no extra allocation for dispatch, parameter binding or finding injection targets in this graph.
+The first use of a pool, larger graphs, a value requested as an interface, and collections that services
+retain can all allocate. The table excludes loading, setup and teardown. WebGL allocation sizes remain unmeasured.
+
 ---
 
 ## 5. WebGL Compatibility Analyzer Rules (`FWR007`–`FWR009`)

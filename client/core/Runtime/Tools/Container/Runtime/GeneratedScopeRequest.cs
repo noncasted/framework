@@ -2,6 +2,8 @@ using System;
 
 namespace Internal;
 
+// Compatibility API for hand-written callbacks. Read the builder again on each call so that a saved
+// request cannot access buffers after the factory returns.
 public readonly struct GeneratedScopeRequest
 {
     internal GeneratedScopeRequest(
@@ -24,47 +26,11 @@ public readonly struct GeneratedScopeRequest
     public IContainer Parent { get; }
     public ILifetime Lifetime { get; }
 
-    public T Get<T>()
-    {
-        if (TryGet(typeof(T), out var instance) == false)
-        {
-            throw new InvalidOperationException(
-                $"No hole or instance for type {typeof(T).FullName}.");
-        }
+    internal ScopeBuild Build => _builder != null ? _builder.Read(this) : new ScopeBuild(this, [], [], []);
 
-        return (T)instance;
-    }
-
-    // The instance of the occurrence-th RegisterInstance / RegisterComponent of T: one slot per such call.
-    public T GetInstance<T>(int occurrence)
-    {
-        if (_builder == null)
-            throw new InvalidOperationException($"No builder to take instance {occurrence} of {typeof(T).FullName}.");
-
-        return (T)_builder.GetInstance(typeof(T), occurrence);
-    }
-
-    // A parameter of the occurrence-th registration of the implementation: its own WithParameter value, otherwise
-    // the parent scope (the generator lets a registration with WithParameter take what it cannot bind from both).
-    public T GetParameter<T>(Type implementation, int occurrence)
-    {
-        if (implementation == null)
-            throw new ArgumentNullException(nameof(implementation));
-
-        if (_builder == null)
-            throw new InvalidOperationException($"No builder to take parameter {typeof(T).FullName} of {implementation.FullName}.");
-
-        if (_builder.TryGetParameter(implementation, occurrence, typeof(T), out var value) == true)
-            return (T)value;
-
-        if (Parent != null && Parent.TryResolve(typeof(T), out var resolved) == true)
-            return (T)resolved;
-
-        throw new InvalidOperationException(
-            $"No parameter {typeof(T).FullName} for {implementation.FullName}: neither WithParameter nor the parent scope gives it.");
-    }
-
-    // An export of a parent scope: the generator found it there and not in this scope.
+    public T Get<T>() => Build.Get<T>();
+    public T GetInstance<T>(int occurrence) => Build.GetInstance<T>(occurrence);
+    public T GetParameter<T>(Type implementation, int occurrence) => Build.GetParameter<T>(implementation, occurrence);
     public T GetFromParent<T>()
     {
         if (Parent == null)
@@ -73,41 +39,22 @@ public readonly struct GeneratedScopeRequest
         return (T)Parent.Resolve(typeof(T));
     }
 
-    // builder.Inject instances: [Inject] is called on each of them.
+    public bool IsRegistered(Type implementation) => Build.IsRegistered(implementation);
+    public bool TryGet(Type type, out object instance) => Build.TryGet(type, out instance);
+
+    // Hand-written factories can keep this snapshot. Generated factories use the stack-only view directly.
     public T[] GetInjections<T>()
     {
-        if (_builder == null)
-            throw new InvalidOperationException($"No builder to take injections of {typeof(T).FullName}.");
+        var targets = Build.GetInjections<T>();
+        var count = 0;
+        foreach (var target in targets)
+            count++;
 
-        var injections = _builder.GetInjections<T>();
+        var snapshot = new T[count];
+        var index = 0;
+        foreach (var target in targets)
+            snapshot[index++] = target;
 
-        if (injections.Length == 0)
-            throw new InvalidOperationException($"No injections of type {typeof(T).FullName}.");
-
-        return injections;
-    }
-
-    // Which of the installer alternatives (if/switch branch) actually got into this scope.
-    public bool IsRegistered(Type implementation)
-    {
-        if (implementation == null)
-            throw new ArgumentNullException(nameof(implementation));
-
-        return _builder != null && _builder.HasRegistration(implementation);
-    }
-
-    public bool TryGet(Type type, out object instance)
-    {
-        if (type == null)
-            throw new ArgumentNullException(nameof(type));
-
-        if (_builder != null && _builder.TryGetHole(type, out instance) == true)
-            return true;
-
-        if (Parent != null && Parent.TryResolve(type, out instance) == true)
-            return true;
-
-        instance = null;
-        return false;
+        return snapshot;
     }
 }

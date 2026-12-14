@@ -21,6 +21,26 @@ public class GeneratedScopesTests
     }
 
     [Test]
+    public void GenericFactory_OnlyTheSameContainerCanRepeatForARootOrVariant()
+    {
+        var root = NewRoot();
+        GeneratedScopes.Register<EntityAllocationTestsBuildContainer>(root, NoTypes, NoTypes);
+        GeneratedScopes.Register<EntityAllocationTestsBuildContainer>(root, NoTypes, NoTypes);
+        Assert.Throws<InvalidOperationException>(() =>
+            GeneratedScopes.Register<BenchmarkRootsRootContainer>(root, NoTypes, NoTypes));
+        Assert.Throws<InvalidOperationException>(() =>
+            GeneratedScopes.Register(root, FirstFactory, NoTypes, NoTypes));
+
+        var variant = NewRoot();
+        GeneratedScopes.RegisterVariant<BenchmarkRootsRootContainer>(variant, typeof(FirstView), NoTypes, NoTypes);
+        GeneratedScopes.RegisterVariant<BenchmarkRootsRootContainer>(variant, typeof(FirstView), NoTypes, NoTypes);
+        Assert.Throws<InvalidOperationException>(() =>
+            GeneratedScopes.RegisterVariant<EntityAllocationTestsBuildContainer>(variant, typeof(FirstView), NoTypes, NoTypes));
+        Assert.IsTrue(GeneratedScopes.Unregister(variant));
+        Assert.IsFalse(GeneratedScopes.HasVariants(variant));
+    }
+
+    [Test]
     public void Register_SameFactoryMethodAgain_IsARepeatedRegistration()
     {
         var root = NewRoot();

@@ -133,6 +133,60 @@ public class ContainerBuilderTests
     }
 
     [Test]
+    public void WithParameter_ValueSlots_AreIndependentAndBoxOnlyForObjectReads()
+    {
+        var builder = new ContainerBuilder();
+        var first = builder.Add(typeof(Service), ServiceLifetime.Singleton).WithParameter(1);
+        builder.Add(typeof(Service), ServiceLifetime.Singleton).WithParameter(2);
+        first.WithParameter(3);
+
+        GeneratedScopeProbe.Inspect(builder, request =>
+        {
+            Assert.AreEqual(3, request.GetParameter<int>(typeof(Service), 0));
+            Assert.AreEqual(2, request.GetParameter<int>(typeof(Service), 1));
+            var boxed = request.GetParameter<object>(typeof(Service), 0);
+            Assert.AreSame(boxed, request.GetParameter<IComparable>(typeof(Service), 0));
+            Assert.AreEqual(3, boxed);
+        }, constructed: new[] { typeof(Service) });
+    }
+
+    [Test]
+    public void WithParameter_StructContainingReferences_SurvivesNestedBuildAndRetry()
+    {
+        var builder = new ContainerBuilder();
+        var registration = builder.Add(typeof(Service), ServiceLifetime.Singleton).WithParameter((new Dep(), 1));
+        var types = new[] { typeof(Service) };
+        Assert.Throws<ArithmeticException>(() => GeneratedScopeProbe.Build(builder, _ =>
+            throw new ArithmeticException(), types));
+
+        var dep = new Dep();
+        registration.WithParameter((dep, 2));
+        GeneratedScopeProbe.Inspect(builder, request =>
+        {
+            var nested = new ContainerBuilder();
+            nested.Add(typeof(Service), ServiceLifetime.Singleton).WithParameter((new Dep(), 3));
+            GeneratedScopeProbe.Inspect(nested, inner =>
+                Assert.AreEqual(3, inner.GetParameter<(Dep, int)>(typeof(Service), 0).Item2), constructed: types);
+            Assert.AreEqual((dep, 2), request.GetParameter<(Dep, int)>(typeof(Service), 0));
+        }, constructed: types);
+    }
+
+    [Test]
+    public void Factory_CannotModifyOrRebuildTheBorrowedRegistry()
+    {
+        var builder = new ContainerBuilder();
+        var registration = builder.Add(typeof(Service), ServiceLifetime.Singleton).WithParameter(5);
+        var types = new[] { typeof(Service) };
+        GeneratedScopeProbe.Inspect(builder, request =>
+        {
+            Assert.Throws<InvalidOperationException>(() => registration.WithParameter(6));
+            Assert.Throws<InvalidOperationException>(() => builder.AddInjection(new Dep()));
+            Assert.Throws<InvalidOperationException>(() => ScopeContainer.Create(request.RootId, builder));
+            Assert.AreEqual(5, request.GetParameter<int>(typeof(Service), 0));
+        }, constructed: types);
+    }
+
+    [Test]
     public void GetParameter_IsBoundToTheOccurrenceOfTheImplementation()
     {
         var builder = new ContainerBuilder();

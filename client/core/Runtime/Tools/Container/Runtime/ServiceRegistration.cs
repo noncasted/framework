@@ -27,13 +27,19 @@ public readonly struct ServiceRegistration : IServiceRegistration
         if (serviceType == null)
             throw new ArgumentNullException(nameof(serviceType));
 
-        _owner.ThrowIfBuilt();
+        _owner.ThrowIfNotWritable();
         return this;
     }
 
     public ServiceRegistration SetParameter(Type type, object value)
     {
         _owner.SetParameter(_index, type, value);
+        return this;
+    }
+
+    internal ServiceRegistration SetParameter<T>(T value)
+    {
+        _owner.SetParameter(_index, value);
         return this;
     }
 

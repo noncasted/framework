@@ -18,36 +18,36 @@ internal static class GeneratedScopeRegistry
     private static readonly Dictionary<string, string> _variantToRoot =
         new Dictionary<string, string>(StringComparer.Ordinal);
 
-    public static void Register(
-        string rootId,
-        Func<GeneratedScopeRequest, IContainer> factory,
-        Type[] constructed,
-        Type[] instances)
+    public static void Register(string rootId, GeneratedScopeFactory factory)
     {
         if (string.IsNullOrEmpty(rootId) == true)
             throw new ArgumentException("Root id is required.", nameof(rootId));
 
-        if (factory == null)
+        if (factory is GeneratedScopeFactory.Callback { Factory: null })
             throw new ArgumentNullException(nameof(factory));
 
-        if (constructed == null)
-            throw new ArgumentNullException(nameof(constructed));
+        if (factory.Constructed == null)
+            throw new ArgumentNullException("constructed");
 
-        if (instances == null)
-            throw new ArgumentNullException(nameof(instances));
+        if (factory.Instances == null)
+            throw new ArgumentNullException("instances");
 
-        if (_factories.TryGetValue(rootId, out var existing) == true)
+        if (_factories.TryAdd(rootId, factory) == true)
+            return;
+
+        // SubsystemRegistration runs again when entering Play without a domain reload.
+        var existing = _factories[rootId];
+        if (existing is GeneratedScopeFactory.Callback callback)
         {
-            // Without domain reload, statics survive entering Play mode and RegisterGenerated
-            // is called again: the same factory method is not a duplicate but a repeated registration.
-            if (existing.Create.Method == factory.Method)
+            if (factory is GeneratedScopeFactory.Callback next && callback.Factory.Method == next.Factory.Method)
                 return;
-
-            throw new InvalidOperationException(
-                "Generated scope '" + rootId + "' is already registered.");
+        }
+        else if (existing.GetType() == factory.GetType())
+        {
+            return;
         }
 
-        _factories.Add(rootId, new GeneratedScopeFactory(factory, constructed, instances));
+        throw new InvalidOperationException("Generated scope '" + rootId + "' is already registered.");
     }
 
     public static bool IsRegistered(string rootId)
@@ -97,9 +97,7 @@ internal static class GeneratedScopeRegistry
     public static void RegisterVariant(
         string rootId,
         Type viewType,
-        Func<GeneratedScopeRequest, IContainer> factory,
-        Type[] constructed,
-        Type[] instances)
+        GeneratedScopeFactory factory)
     {
         if (viewType == null)
             throw new ArgumentNullException(nameof(viewType));
@@ -108,7 +106,7 @@ internal static class GeneratedScopeRegistry
             throw new ArgumentException("Root id is required.", nameof(rootId));
 
         var variantKey = GeneratedScopeIds.VariantKey(rootId, viewType);
-        Register(variantKey, factory, constructed, instances);
+        Register(variantKey, factory);
 
         if (_variantRoots.TryGetValue(rootId, out var variants) == false)
         {

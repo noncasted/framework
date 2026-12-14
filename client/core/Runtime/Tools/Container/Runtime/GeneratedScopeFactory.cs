@@ -2,16 +2,26 @@ using System;
 
 namespace Internal;
 
-internal readonly struct GeneratedScopeFactory
+// One registry entry per root. The generated path dispatches through T without a delegate or a MethodInfo.
+internal abstract class GeneratedScopeFactory(Type[] constructed, Type[] instances)
 {
-    public GeneratedScopeFactory(Func<GeneratedScopeRequest, IContainer> create, Type[] constructed, Type[] instances)
+    public Type[] Constructed { get; } = constructed;
+    public Type[] Instances { get; } = instances;
+
+    public abstract IContainer Create(in ScopeBuild request);
+
+    public sealed class Generated<T>(Type[] constructed, Type[] instances)
+        : GeneratedScopeFactory(constructed, instances) where T : IGeneratedScope
     {
-        Create = create;
-        Constructed = constructed;
-        Instances = instances;
+        public override IContainer Create(in ScopeBuild request) => T.Create(in request);
     }
 
-    public readonly Func<GeneratedScopeRequest, IContainer> Create;
-    public readonly Type[] Constructed;
-    public readonly Type[] Instances;
+    // Hand-written factories keep the original delegate API and its duplicate check.
+    public sealed class Callback(Func<GeneratedScopeRequest, IContainer> factory, Type[] constructed, Type[] instances)
+        : GeneratedScopeFactory(constructed, instances)
+    {
+        public Func<GeneratedScopeRequest, IContainer> Factory { get; } = factory;
+
+        public override IContainer Create(in ScopeBuild request) => Factory(request.Request);
+    }
 }

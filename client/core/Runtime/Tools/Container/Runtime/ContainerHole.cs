@@ -2,17 +2,18 @@ using System;
 
 namespace Internal;
 
-// A WithParameter parameter of registration Index: matches only its own type.
-internal readonly struct ContainerHole
+internal readonly struct ContainerHole(int index, Type type, object value)
 {
-    public ContainerHole(int index, Type type, object value)
-    {
-        Index = index;
-        Type = type;
-        Value = value;
-    }
+    public int Index { get; } = index;
+    public Type Type { get; } = type;
 
-    public readonly int Index;
-    public readonly Type Type;
-    public readonly object Value;
+    public object Value => value is ValueParameter parameter ? parameter.Boxed : value;
+
+    public T Read<T>() => value is ValueParameter.Slot<T> slot ? slot.Value : (T)Value;
+
+    public void Release()
+    {
+        if (value is ValueParameter parameter)
+            parameter.Return();
+    }
 }

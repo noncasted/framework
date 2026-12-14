@@ -55,6 +55,7 @@ internal static partial class Program {
         Run("primitive found by attribute under any name", TestPrimitiveByAttribute);
         Run("unmarked Register is an installer call, not a primitive", TestUnmarkedRegisterIsNotPrimitive);
         Run("builder.Inject calls [Inject] on every instance", TestInjectEveryInstance);
+        Run("stack build drops constructor-only fields and retains transient values", TestStackBuild);
         RunRegressionCases();
         RunLogCases();
         RunAuditCases();
@@ -347,19 +348,64 @@ internal static partial class Program {
         RequireCompiles(emitted, InjectableSource);
     }
 
+    private static void TestStackBuild() {
+        const string source = Usings + """
+            namespace Sample {
+                public sealed class Once {
+                    public Once(int code) { Trace.Add(code.ToString()); }
+                }
+                public sealed class Later {
+                    public Later(long token) { Trace.Add(token.ToString()); }
+                }
+                public sealed class Target {
+                    private readonly string _name;
+                    public Target(string name) { _name = name; }
+                    [Inject] public void Setup(Once once) { Trace.Add(_name); }
+                }
+                public sealed class Other {
+                    [Inject] public void Setup() { Trace.Add("other"); }
+                }
+                public static class Root {
+                    public static void Construct(IScopeBuilder builder) {
+                        builder.Register<Once>().WithParameter(42);
+                        builder.Register<Later>(ServiceLifetime.Transient).WithParameter(17L);
+                        builder.Inject(new Target("first"));
+                        builder.Inject(new Other());
+                        builder.Inject(new Target("last"));
+                    }
+                }
+                public static class Scenario {
+                    public static void Run() {
+                        using var first = TestHost.Build(Root.Construct);
+                        Check.Equal("42,first,last,other", Trace.Text, "typed targets in installer order");
+                        Trace.Clear();
+                        using var second = TestHost.Build(Root.Construct);
+                        first.Resolve<Later>();
+                        Check.Equal("42,first,last,other,17", Trace.Text, "value after the next build");
+                        var fields = first.GetType().GetFields(System.Reflection.BindingFlags.NonPublic |
+                                                              System.Reflection.BindingFlags.Instance);
+                        Check.True(!fields.Any(f => f.FieldType == typeof(int)), "constructor-only field");
+                        Check.True(fields.Any(f => f.FieldType == typeof(long)), "transient field");
+                    }
+                }
+            }
+            """;
+        RunScenario(source);
+    }
+
     private static void TestInjectEveryInstance() {
         var emitted = EmitRoot(InjectEveryInstanceSource, "InjectEveryInstanceRoot", out _);
         Require(emitted.IndexOf(".GetInjections<global::Sample.SceneButton>()", StringComparison.Ordinal) >= 0,
             "builder.Inject must take every instance from the request:\n" + emitted);
-        Require(emitted.IndexOf(".Length; ", StringComparison.Ordinal) >= 0,
+        Require(emitted.IndexOf("foreach (var ", StringComparison.Ordinal) >= 0,
             "[Inject] must be called in a loop over the instances:\n" + emitted);
-        Require(Occurrences(emitted, "].Setup(") == 1,
-            "one loop must call [Inject] on each array element:\n" + emitted);
+        Require(Occurrences(emitted, "Target.Setup(") == 1,
+            "one loop must call [Inject] on each target:\n" + emitted);
         // Two call sites of one type: GetInjections<T>() returns the instances of both, a second loop would
         // call [Inject] twice on each of them.
         Require(Occurrences(emitted, "_sceneButton2.Setup(") == 0 && Occurrences(emitted, "sceneButton2Injections") == 0,
             "a repeated call site must not call [Inject] again:\n" + emitted);
-        Require(Occurrences(emitted, "GetInjections<") == 1, "one injections array per type:\n" + emitted);
+        Require(Occurrences(emitted, "GetInjections<") == 1, "one injections view per type:\n" + emitted);
         RequireCompiles(emitted, InjectEveryInstanceSource);
     }
 
@@ -656,7 +702,7 @@ internal static partial class Program {
         Require(localClass.IndexOf("ItemPointerHandler", StringComparison.Ordinal) >= 0, "local class missing ItemPointerHandler");
         Require(remoteClass.IndexOf("ItemRevealView", StringComparison.Ordinal) >= 0, "remote class missing ItemRevealView");
         Require(localClass.IndexOf("GeneratedScopes.Register", StringComparison.Ordinal) >= 0, "local must register");
-        Require(localClass.IndexOf("GeneratedScopes.RegisterVariant(", StringComparison.Ordinal) >= 0, "local must register as a variant");
+        Require(localClass.IndexOf("GeneratedScopes.RegisterVariant<", StringComparison.Ordinal) >= 0, "local must register as a variant");
         Require(ViewTypeOf(localClass).IndexOf("Local", StringComparison.Ordinal) >= 0, "local variant must key on its view type: " + ViewTypeOf(localClass));
         Require(ViewTypeOf(remoteClass).IndexOf("Remote", StringComparison.Ordinal) >= 0, "remote variant must key on its view type: " + ViewTypeOf(remoteClass));
     }
@@ -680,7 +726,7 @@ internal static partial class Program {
     }
 
     private static string ViewTypeOf(string source) {
-        var anchor = source.IndexOf("RegisterVariant(", StringComparison.Ordinal);
+        var anchor = source.IndexOf("RegisterVariant<", StringComparison.Ordinal);
         if (anchor < 0)
             return "";
         var start = source.IndexOf("typeof(global::", anchor, StringComparison.Ordinal);
@@ -1393,7 +1439,13 @@ namespace Internal {
     public class GeneratedViewInjector {
         public GeneratedViewInjector(IContainer container) {}
     }
-    public readonly struct GeneratedScopeRequest {
+    public interface IGeneratedScope {
+        static abstract IContainer Create(in ScopeBuild request);
+    }
+    public readonly ref struct InjectionTargets<T> {
+        public System.ReadOnlySpan<T>.Enumerator GetEnumerator() => default;
+    }
+    public readonly ref struct ScopeBuild {
         public ILifetime Lifetime { get { return null; } }
         public IContainer Parent { get { return null; } }
         public bool IsRegistered(System.Type implementation) { return false; }
@@ -1401,11 +1453,11 @@ namespace Internal {
         public T GetInstance<T>(int occurrence) { return default(T); }
         public T GetParameter<T>(System.Type implementation, int occurrence) { return default(T); }
         public T GetFromParent<T>() { return default(T); }
-        public T[] GetInjections<T>() { return new T[0]; }
+        public InjectionTargets<T> GetInjections<T>() => default;
     }
     public static class GeneratedScopes {
-        public static void Register(string rootId, System.Func<GeneratedScopeRequest, IContainer> factory, System.Type[] constructed, System.Type[] instances) {}
-        public static void RegisterVariant(string rootId, System.Type viewType, System.Func<GeneratedScopeRequest, IContainer> factory, System.Type[] constructed, System.Type[] instances) {}
+        public static void Register<T>(string rootId, System.Type[] constructed, System.Type[] instances) where T : IGeneratedScope {}
+        public static void RegisterVariant<T>(string rootId, System.Type viewType, System.Type[] constructed, System.Type[] instances) where T : IGeneratedScope {}
         public static bool IsRegistered(string rootId) { return false; }
         public static void ThrowDisposeErrors(System.Collections.Generic.List<System.Exception> errors) {}
         public static T RequireAlternative<T>(T value, string type) where T : class { return value; }

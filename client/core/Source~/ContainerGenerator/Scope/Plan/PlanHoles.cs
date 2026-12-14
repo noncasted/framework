@@ -20,7 +20,7 @@ internal static class PlanHoles {
         if (plan.NeedsRequest) {
             used.Add("request");
             plan.CtorParams.Add(new ScopePlan.CtorParam {
-                Type = "global::Internal.GeneratedScopeRequest",
+                Type = "in global::Internal.ScopeBuild",
                 Name = "request",
                 IsRequest = true,
             });
@@ -60,9 +60,9 @@ internal static class PlanHoles {
 
             injectionsByType.Add(slot.FieldType, slot);
             var injectionsParam = ScopeNames.Unique(slot.CtorParamName.TrimStart('@') + "Injections", used);
-            slot.OwnInjections(injectionsParam, ScopeNames.Unique(slot.CtorParamName.TrimStart('@') + "Index", used));
+            slot.OwnInjections(injectionsParam, ScopeNames.Unique(slot.CtorParamName.TrimStart('@') + "Target", used));
             plan.CtorParams.Add(new ScopePlan.CtorParam {
-                Type = slot.FieldType + "[]",
+                Type = "global::Internal.InjectionTargets<" + slot.FieldType + ">",
                 Name = slot.InjectionsParamName,
                 IsInjections = true,
                 ElementType = slot.FieldType,
@@ -80,36 +80,32 @@ internal static class PlanHoles {
                 // A parent export is one value for the whole scope; a WithParameter value belongs to its
                 // registration: two registrations with a parameter of one type get their own values.
                 var isParent = string.IsNullOrEmpty(edge.ParentRootId) == false;
-                var isParameter = isParent == false;
-                var existing = isParent
-                    ? FindParam(plan, p => p.IsParentHole && p.Type == edge.ParameterType)
-                    : FindParam(plan, p => p.IsParameter && p.OwnerSlot == i && p.Type == edge.ParameterType);
-                if (existing != null) {
-                    existing.Edges.Add(edge);
-                    continue;
+                var owner = isParent ? -1 : i;
+                var param = FindParam(plan, owner, edge.ParameterType);
+                if (param == null) {
+                    param = new ScopePlan.CtorParam {
+                        Type = edge.ParameterType,
+                        Name = ScopeNames.Parameter(edge.ParameterName, edge.ParameterType, used),
+                        IsParentHole = isParent,
+                        IsParameter = !isParent,
+                        IsAlternativeParameter = !isParent && slot.IsAlternative,
+                        ParameterImplementation = isParent ? "" : registration.ImplementationType,
+                        OwnerSlot = owner,
+                        Occurrence = isParent ? -1 : RegistrationOccurrences.ConstructedOccurrence(graph, i),
+                    };
+                    plan.CtorParams.Add(param);
                 }
 
-                // The hole of an edge has its own field: Construct of a component is called both from the
-                // constructor and from Inject / IProvides.
-                var name = ScopeNames.Parameter(edge.ParameterName, edge.ParameterType, used);
-                var field = ScopeNames.Unique("_" + name.TrimStart('@'), used);
-                plan.Fields.Add(new ScopePlan.Field {
-                    Type = edge.ParameterType,
-                    Name = field,
-                });
-                var param = new ScopePlan.CtorParam {
-                    Type = edge.ParameterType,
-                    Name = name,
-                    FieldName = field,
-                    IsParentHole = isParent,
-                    IsParameter = isParameter,
-                    IsAlternativeParameter = isParameter && slot.IsAlternative,
-                    ParameterImplementation = isParameter ? registration.ImplementationType : "",
-                    OwnerSlot = isParameter ? i : -1,
-                    Occurrence = isParameter ? RegistrationOccurrences.ConstructedOccurrence(graph, i) : -1,
-                };
                 param.Edges.Add(edge);
-                plan.CtorParams.Add(param);
+                // Singleton constructors can use the argument directly. Factories and runtime Inject
+                // also run outside the constructor, so any such use promotes a shared argument to a field.
+                if (edge.Source == "Constructor" && !slot.IsTransient && !slot.IsSwitch)
+                    continue;
+                if (param.FieldName.Length != 0)
+                    continue;
+
+                param.RetainIn(ScopeNames.Unique("_" + param.Name.TrimStart('@'), used));
+                plan.Fields.Add(new ScopePlan.Field { Type = param.Type, Name = param.FieldName });
             }
         }
 
@@ -127,10 +123,11 @@ internal static class PlanHoles {
         return false;
     }
 
-    private static ScopePlan.CtorParam? FindParam(ScopePlan plan, Func<ScopePlan.CtorParam, bool> match) {
+    private static ScopePlan.CtorParam? FindParam(ScopePlan plan, int owner, string type) {
         for (var i = 0; i < plan.CtorParams.Count; i++) {
-            if (match(plan.CtorParams[i]))
-                return plan.CtorParams[i];
+            var param = plan.CtorParams[i];
+            if ((param.IsParentHole || param.IsParameter) && param.OwnerSlot == owner && param.Type == type)
+                return param;
         }
 
         return null;

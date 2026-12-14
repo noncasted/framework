@@ -190,7 +190,7 @@ internal static class ContainerApiWriter {
         ScopePlan plan,
         ScopeGraph graph,
         string indent) {
-        var used = new HashSet<string>(StringComparer.Ordinal);
+        var used = new HashSet<string>(StringComparer.Ordinal) { "target" };
         var seen = new HashSet<string>(StringComparer.Ordinal);
         for (var i = 0; i < plan.Slots.Count; i++) {
             var slot = plan.Slots[i];

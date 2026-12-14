@@ -68,7 +68,7 @@ public static class BuilderExtensions
         [ContainerPrimitive(ContainerPrimitive.WithParameter)]
         public ServiceRegistration WithParameter<T>(T parameter)
         {
-            return registration.SetParameter(typeof(T), parameter);
+            return registration.SetParameter(parameter);
         }
 
         [ContainerPrimitive(ContainerPrimitive.AsSelf)]

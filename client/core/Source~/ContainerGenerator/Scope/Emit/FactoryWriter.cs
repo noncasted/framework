@@ -32,7 +32,7 @@ internal static class FactoryWriter {
             var slot = plan.Slots[factory.Slot];
             writer.AppendLine(indent + "private " + factory.ReturnType + " " + factory.MethodName + "(" +
                               factory.DiscriminantType + " " + factory.DiscriminantName +
-                              (plan.NeedsRequest ? ", global::Internal.GeneratedScopeRequest request" : "") + ") {");
+                              (plan.NeedsRequest ? ", in global::Internal.ScopeBuild request" : "") + ") {");
             writer.AppendLine(body + "switch (" + factory.DiscriminantName + ") {");
             for (var a = 0; a < slot.Registration.Arms.Count; a++) {
                 var arm = slot.Registration.Arms[a];

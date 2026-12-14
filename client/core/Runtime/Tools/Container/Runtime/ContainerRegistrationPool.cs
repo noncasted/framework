@@ -8,8 +8,20 @@ namespace Internal;
 [NoAutoStaticsCleanup]
 internal static class ContainerRegistrationPool
 {
-    private static readonly Stack<List<ContainerEntry>> _entries = new Stack<List<ContainerEntry>>();
-    private static readonly Stack<List<ContainerHole>> _holes = new Stack<List<ContainerHole>>();
+    private static readonly Stack<List<ContainerEntry>> _entries = new();
+    private static readonly Stack<List<ContainerHole>> _holes = new();
+    private static readonly Stack<List<object>> _injections = new();
+
+    public static List<object> TakeInjections()
+    {
+        return _injections.Count > 0 ? _injections.Pop() : new List<object>();
+    }
+
+    public static void Return(List<object> injections)
+    {
+        injections.Clear();
+        _injections.Push(injections);
+    }
 
     public static List<ContainerEntry> TakeEntries()
     {

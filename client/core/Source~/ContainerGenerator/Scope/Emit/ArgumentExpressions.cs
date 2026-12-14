@@ -130,6 +130,9 @@ internal static class ArgumentExpressions {
             }
         }
 
+        if (items.Count == 0)
+            return "global::System.Array.Empty<" + element + ">()";
+
         return AlternativeExpressions.WithoutAbsent("new " + element + "[] { " + string.Join(", ", items) + " }", hasAlternative);
     }
 
@@ -144,7 +147,7 @@ internal static class ArgumentExpressions {
             "' has no constructor parameter.");
     }
 
-    // The value of a hole is available everywhere in the class: the field of the edge or of the slot, not the ctor parameter.
+    // A constructor-only value has no field.
     private static string HoleValue(ScopePlan plan, ScopePlan.CtorParam param) {
         if (string.IsNullOrEmpty(param.FieldName) == false)
             return param.FieldName;

@@ -11,13 +11,18 @@ public static class GeneratedScopes
     // constructed - the implementation types of every Register the class has a slot for; instances - the
     // declared type of every RegisterInstance / RegisterComponent slot (repeated per slot). The builder of
     // the scope is checked against them before the class is built.
+    public static void Register<T>(string rootId, Type[] constructed, Type[] instances) where T : IGeneratedScope
+    {
+        GeneratedScopeRegistry.Register(rootId, new GeneratedScopeFactory.Generated<T>(constructed, instances));
+    }
+
     public static void Register(
         string rootId,
         Func<GeneratedScopeRequest, IContainer> factory,
         Type[] constructed,
         Type[] instances)
     {
-        GeneratedScopeRegistry.Register(rootId, factory, constructed, instances);
+        GeneratedScopeRegistry.Register(rootId, new GeneratedScopeFactory.Callback(factory, constructed, instances));
     }
 
     public static bool IsRegistered(string rootId)
@@ -30,6 +35,12 @@ public static class GeneratedScopes
         return GeneratedScopeRegistry.Unregister(rootId);
     }
 
+    public static void RegisterVariant<T>(string rootId, Type viewType, Type[] constructed, Type[] instances)
+        where T : IGeneratedScope
+    {
+        GeneratedScopeRegistry.RegisterVariant(rootId, viewType, new GeneratedScopeFactory.Generated<T>(constructed, instances));
+    }
+
     public static void RegisterVariant(
         string rootId,
         Type viewType,
@@ -37,7 +48,7 @@ public static class GeneratedScopes
         Type[] constructed,
         Type[] instances)
     {
-        GeneratedScopeRegistry.RegisterVariant(rootId, viewType, factory, constructed, instances);
+        GeneratedScopeRegistry.RegisterVariant(rootId, viewType, new GeneratedScopeFactory.Callback(factory, constructed, instances));
     }
 
     public static bool HasVariants(string rootId)

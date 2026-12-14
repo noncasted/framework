@@ -23,9 +23,9 @@ internal static class GeneratedScopeCreator
 
         try
         {
-            var request = new GeneratedScopeRequest(rootId, builder, builder.Parent, lifetime);
+            var request = new GeneratedScopeRequest(rootId, builder, builder.Parent, lifetime).Build;
             var allocatedBefore = ContainerDiagnostics.AllocatedBytes();
-            created = factory.Create.Invoke(request);
+            created = builder.Construct(factory, in request);
             var buildBytes = ContainerDiagnostics.AllocatedBytes() - allocatedBefore;
 
             if (created == null)
@@ -69,7 +69,13 @@ internal static class GeneratedScopeCreator
         ContainerRegistryDebug.Add(diagnostics);
 
         if (created.Lifetime != null)
-            created.Lifetime.Listen(() => ContainerRegistryDebug.Remove(diagnostics));
+            ListenForRemoval(created.Lifetime, diagnostics);
+
+        // Allocate the closure only when a diagnostic record exists.
+        static void ListenForRemoval(IReadOnlyLifetime lifetime, IContainerDiagnostics record)
+        {
+            lifetime.Listen(() => ContainerRegistryDebug.Remove(record));
+        }
 #endif
     }
 }

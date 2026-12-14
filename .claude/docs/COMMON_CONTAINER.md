@@ -106,6 +106,19 @@ Installers are extension methods returning the builder so they chain: `public st
 
 Constructor parameters are bound at compile time to: a registration in this scope, an export of a parent scope, a collection (`IReadOnlyList<T>` = all registrations of `T`), a `WithParameter` value, or `IContainer` (the current container, used by factories as the parent of entity scopes).
 
+### Synchronous construction
+
+`ScopeContainer.Create` and `CreateEntity` build the container synchronously on the main thread. Installers and
+before-build callbacks finish before this call. The generated factory implements `IGeneratedScope.Create(in ScopeBuild)`.
+This stack-only view borrows the builder's pooled buffers through construction and injection. Finish all registrations
+before entering the factory. Mutating the same registry or building it recursively throws. A nested build with another
+builder is independent. A failed factory leaves its builder open for retry.
+
+Keep `ServiceRegistration` as its concrete value type in extension methods to avoid interface boxing.
+`WithParameter<T>` keeps value types in typed slots through the build. An exact constructor argument reads the value
+directly. A consumer typed as `object` or an interface still needs a box. The container, services, lifetime and
+collections retained by consumers can outlive the stack frame.
+
 ### WithParameter belongs to its registration and wins
 
 `WithParameter` gives the value to its own registration only (`request.GetParameter<T>(typeof(Implementation), n)`). A constructor parameter that can hold the value (the exact type first, then an interface or a base class of it) takes it before anything else: a registration of the type in the scope (written before or after), a parent scope, and also what the scope gives by itself (`IContainer`, `ILifetime`, `IReadOnlyLifetime`). So `.WithParameter(builder.ScopeLifetime)` gives the class `ScopeLifetime`, not the lifetime of the container. Several values that fit one parameter without an exact one are CINGR014. A `WithParameter` that no parameter can hold is not used: warning CINGR015.
@@ -252,7 +265,9 @@ The generator reports errors at compile time; the Unity console shows them as co
 - `Tools/Container Debugger` (Play mode): live containers, registrations, resolve history, allocations per phase and per listener.
 - `Tools/Container Graph` (Play mode): Graph Toolkit view of live scopes and their parent links.
 - Generated sources can be inspected without Unity: `dotnet build client/<Asm>.csproj --no-incremental --no-dependencies -p:EmitCompilerGeneratedFiles=true -p:CompilerGeneratedFilesOutputPath=<dir>` (csproj files exist after Unity generated them).
-- Allocation benchmarks of the container: `docs/roadmap/container-optimizations.md`.
+- Allocation benchmarks live in `client/core/Tests/Editor/Container/Benchmarks`. `EntityAllocationTests` checks
+  warmed registration and compares `Create` with the same generated constructor and lifetime link. Its measurements exclude
+  asset loading. `ContainerBenchmarkTests` includes the explicit 8- and 50-service benchmarks.
 
 ## Common Mistakes
 

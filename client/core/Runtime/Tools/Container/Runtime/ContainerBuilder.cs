@@ -8,7 +8,7 @@ public sealed class ContainerBuilder : IContainerRegistry
     public ContainerBuilder(string name = "Root", IReadOnlyLifetime hostLifetime = null)
     {
         Name = name;
-        _hostLifetime = hostLifetime;
+        ScopeLifetime = hostLifetime;
     }
 
     // scopeLifetime is the loader's scope lifetime: the container lives as its child.
@@ -19,22 +19,19 @@ public sealed class ContainerBuilder : IContainerRegistry
 
         Name = name;
         Parent = parent;
-        _hostLifetime = parent.Lifetime;
-        _scopeLifetime = scopeLifetime;
+        ScopeLifetime = scopeLifetime ?? parent.Lifetime;
     }
-
-    private readonly IReadOnlyLifetime _hostLifetime;
-    private readonly IReadOnlyLifetime _scopeLifetime;
 
     private ScopeRegistrations _registrations;
     private bool _built;
+    private bool _building;
 
     public string Name { get; }
 
     internal IContainer Parent { get; }
 
     // The Lifetime the installer sees through IBuilder.Lifetime.
-    internal IReadOnlyLifetime ScopeLifetime => _scopeLifetime ?? _hostLifetime;
+    internal IReadOnlyLifetime ScopeLifetime { get; }
 
     // The IBuilder that writes into this ContainerBuilder. Registrations hand it to chain extensions
     // (WithScopeLifetime).
@@ -44,7 +41,7 @@ public sealed class ContainerBuilder : IContainerRegistry
     public ServiceRegistration Add(Type implementation, ServiceLifetime lifetime)
     {
         ContainerThread.Assert();
-        ThrowIfBuilt();
+        ThrowIfNotWritable();
 
         if (implementation == null)
             throw new ArgumentNullException(nameof(implementation));
@@ -55,7 +52,7 @@ public sealed class ContainerBuilder : IContainerRegistry
     public ServiceRegistration AddInstance(Type serviceType, object instance)
     {
         ContainerThread.Assert();
-        ThrowIfBuilt();
+        ThrowIfNotWritable();
 
         if (serviceType == null)
             throw new ArgumentNullException(nameof(serviceType));
@@ -72,7 +69,7 @@ public sealed class ContainerBuilder : IContainerRegistry
         ServiceLifetime lifetime)
     {
         ContainerThread.Assert();
-        ThrowIfBuilt();
+        ThrowIfNotWritable();
 
         if (serviceType == null)
             throw new ArgumentNullException(nameof(serviceType));
@@ -99,7 +96,7 @@ public sealed class ContainerBuilder : IContainerRegistry
     public void AddInjection(object target)
     {
         ContainerThread.Assert();
-        ThrowIfBuilt();
+        ThrowIfNotWritable();
 
         if (target == null)
             throw new ArgumentNullException(nameof(target));
@@ -109,16 +106,22 @@ public sealed class ContainerBuilder : IContainerRegistry
 
     internal ILifetime CreateLifetime()
     {
-        if (_scopeLifetime != null)
-            return _scopeLifetime.Child();
+        return ScopeLifetime != null ? ScopeLifetime.Child() : new Lifetime();
+    }
 
-        if (Parent != null)
-            return Parent.Lifetime.Child();
-
-        if (_hostLifetime != null)
-            return _hostLifetime.Child();
-
-        return new Lifetime();
+    // A constructor or [Inject] method may call back into user code. The buffer must stay unchanged
+    // while the factory borrows it, even when that code starts a nested build.
+    internal IContainer Construct(GeneratedScopeFactory factory, in ScopeBuild request)
+    {
+        _building = true;
+        try
+        {
+            return factory.Create(in request);
+        }
+        finally
+        {
+            _building = false;
+        }
     }
 
     internal void MarkBuilt()
@@ -136,7 +139,7 @@ public sealed class ContainerBuilder : IContainerRegistry
     internal void SetParameter(int index, Type type, object value)
     {
         ContainerThread.Assert();
-        ThrowIfBuilt();
+        ThrowIfNotWritable();
 
         if (type == null)
             throw new ArgumentNullException(nameof(type));
@@ -144,46 +147,34 @@ public sealed class ContainerBuilder : IContainerRegistry
         _registrations.SetParameter(index, type, value);
     }
 
-    internal bool HasRegistration(Type implementation)
+    internal void SetParameter<T>(int index, T value)
     {
-        ThrowIfBuilt();
-        return _registrations.HasRegistration(implementation);
+        ContainerThread.Assert();
+        ThrowIfNotWritable();
+
+        _registrations.SetParameter(index, typeof(T), typeof(T).IsValueType ? ValueParameter.Slot<T>.Take(value) : value);
     }
 
-    internal object GetInstance(Type serviceType, int occurrence)
+    internal ScopeBuild Read(GeneratedScopeRequest request)
     {
         ThrowIfBuilt();
-        return _registrations.GetInstance(Name, serviceType, occurrence);
-    }
-
-    internal bool TryGetParameter(Type implementation, int occurrence, Type type, out object value)
-    {
-        ThrowIfBuilt();
-        return _registrations.TryGetParameter(Name, implementation, occurrence, type, out value);
+        return _registrations.Read(request);
     }
 
     internal void VerifyCovered(string rootId, Type[] constructed, Type[] instances)
     {
-        ThrowIfBuilt();
+        ThrowIfNotWritable();
         _registrations.VerifyCovered(rootId, constructed, instances);
     }
 
-    internal bool TryGetHole(Type type, out object instance)
-    {
-        if (type == null)
-            throw new ArgumentNullException(nameof(type));
-
-        ThrowIfBuilt();
-        return _registrations.TryGetHole(type, out instance);
-    }
-
-    internal T[] GetInjections<T>()
+    internal void ThrowIfNotWritable()
     {
         ThrowIfBuilt();
-        return _registrations.GetInjections<T>();
+        if (_building)
+            throw new InvalidOperationException("Cannot change registrations during container construction.");
     }
 
-    internal void ThrowIfBuilt()
+    private void ThrowIfBuilt()
     {
         if (_built == true)
             throw new InvalidOperationException("Cannot register after the container is created.");

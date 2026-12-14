@@ -61,12 +61,14 @@ through `InternalsVisibleTo`.
 5. **Resolve** (`Scope/Resolve`, composed by `EdgeResolver`; `Scope/Plan`: the model `ScopePlan` and `ScopePlanBuilder`). Binds every constructor / `[Inject]` parameter to a
    registration, a parent export (typed hole), a collection, or a builder parameter; reports CINGR diagnostics.
 6. **Emit** (`Scope/Emit`, composed by `ScopeEmitter`). One `{Namespace}.{Type}{Method}Container.g.cs` per root (and per entity variant; a nested type is `{Outer}_{Type}`):
-   `internal sealed class {Type}{Method}Container : Internal.IContainer, Internal.IProvides<T>...` with a field per
+   `internal sealed class {Type}{Method}Container : Internal.IContainer, Internal.IGeneratedScope, Internal.IProvides<T>...` with a field per
    registration, ctor-time construction in dependency order, a static export table for `Resolve` / `TryResolve`
    (falls back to the parent), `Dispose`, and
    `[RuntimeInitializeOnLoadMethod(SubsystemRegistration)] RegisterGenerated()` calling
-   `Internal.GeneratedScopes.Register(rootId, request => new ...Container(...), constructed, instances)`
-   (or `RegisterVariant(rootId, typeof(View), ...)` for entity variants).
+   `Internal.GeneratedScopes.Register<Container>(rootId, constructed, instances)`
+   (or `RegisterVariant<Container>(rootId, typeof(View), ...)` for entity variants).
+   The registry dispatches to the static interface member `IGeneratedScope.Create(in ScopeBuild request)`.
+   Re-entering Play with the same generated type is idempotent. Another type for the same key is an error.
    Runtime values are bound to their registration, not to their type: a `RegisterInstance` / `RegisterComponent`
    slot takes `request.GetInstance<T>(n)` (the n-th instance registration of the declared type `T`, in installer
    order), a `WithParameter` hole takes `request.GetParameter<T>(typeof(Implementation), n)` (its own registration,
@@ -88,12 +90,17 @@ through `InternalsVisibleTo`.
    reverse construction order; a throwing step does not skip the rest, the errors are rethrown at the end; after it
    `Resolve` throws `ObjectDisposedException`. Transients are not tracked: whoever resolves one disposes it.
    A `builder.Inject(x)` slot also takes `request.GetInjections<T>()` (every instance passed with that type, e.g.
-   identical scene services) and calls `[Inject]` on each of them in a loop; the slot field keeps the last instance.
-   Several `builder.Inject` call sites of one type share a single loop.
+   identical scene services). The generated constructor enumerates an `InjectionTargets<T>` view over pooled
+   storage in registration order. Several call sites of one type share one loop. The slot keeps the last instance.
+   Values used only by singleton constructors stay in constructor arguments. An argument used by a transient
+   factory, switch helper or runtime injection also gets a field.
 
 At runtime `ScopeContainer` / `EntityScopeLoader` take the root id from the method group
-(`GeneratedScopes.RootId`), and `GeneratedScopes.Create` invokes the registered factory with a
-`GeneratedScopeRequest` (lifetime, parent, builder parameters, `IsRegistered` for alternatives).
+(`GeneratedScopes.RootId`). After the installer and before-build callbacks, `GeneratedScopes.Create` performs
+a synchronous build. Its `readonly ref struct ScopeBuild` borrows the registration, parameter and injection
+buffers for the call. A factory cannot change or rebuild that registry. A failed factory leaves it open for
+retry. A successful build returns the buffers and typed value slots to their main-thread pools.
+Hand-written delegate factories still receive `GeneratedScopeRequest` and can take array snapshots.
 
 `Injector/` holds the shared symbol lookups (`ReferenceSymbols`) and the per-type constructor / `[Inject]`
 analysis (`TypeAnalyzer`, `InjectorModel`) used by the resolver. The `[Inject]` method is looked up on the type and

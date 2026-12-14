@@ -96,9 +96,9 @@ internal static class ConstructorWriter {
 
         if (slot.IsHole && string.IsNullOrEmpty(slot.InjectionsParamName) == false) {
             var injections = slot.InjectionsParamName;
-            var counter = slot.InjectionsIndexName;
-            writer.AppendLine(indent + "for (var " + counter + " = 0; " + counter + " < " + injections + ".Length; " + counter + "++) {");
-            WriteConstructCall(writer, plan, graph, slot, injections + "[" + counter + "]", indent + "    ");
+            var target = slot.InjectionTargetName;
+            writer.AppendLine(indent + "foreach (var " + target + " in " + injections + ") {");
+            WriteConstructCall(writer, plan, graph, slot, target, indent + "    ");
             writer.AppendLine(indent + "}");
             return;
         }

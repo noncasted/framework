@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 
 namespace Internal;
 
@@ -8,11 +7,11 @@ namespace Internal;
 // and the instances of a loop would all go into one slot.
 internal static class ContainerCoverage
 {
-    public static void Verify(string rootId, List<ContainerEntry> entries, Type[] constructed, Type[] instances)
+    public static void Verify(string rootId, ReadOnlySpan<ContainerEntry> entries, Type[] constructed, Type[] instances)
     {
-        for (var i = 0; i < entries.Count; i++)
+        for (var i = 0; i < entries.Length; i++)
         {
-            var entry = entries[i];
+            ref readonly var entry = ref entries[i];
 
             if (entry.InstanceType == null)
             {
@@ -30,7 +29,7 @@ internal static class ContainerCoverage
 
             var registered = 0;
 
-            for (var j = 0; j < entries.Count; j++)
+            for (var j = 0; j < entries.Length; j++)
             {
                 if (entries[j].InstanceType == entry.InstanceType)
                     registered++;

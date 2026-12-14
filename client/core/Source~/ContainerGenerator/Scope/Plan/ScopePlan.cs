@@ -56,11 +56,11 @@ internal sealed class ScopePlan {
         public string Type { get; init; } = "";
         public string Name { get; init; } = "";
         public int Slot { get; init; } = -1;
-        public string FieldName { get; init; } = "";
+        public string FieldName { get; private set; } = "";
         public bool IsLifetime { get; init; }
         public bool IsParent { get; init; }
         public bool IsRequest { get; init; }
-        // All builder.Inject instances of the slot type: Type is the array, ElementType is the type itself.
+        // All builder.Inject instances of the slot type: Type is the stack view, ElementType is the type itself.
         public bool IsInjections { get; init; }
         public string ElementType { get; init; } = "";
         // The occurrence-th RegisterInstance / RegisterComponent of Type: request.GetInstance<Type>(Occurrence).
@@ -76,6 +76,10 @@ internal sealed class ScopePlan {
         public bool IsParentHole { get; init; }
         // The edges this parameter feeds: a hole is bound to its registration, not only to its type.
         public List<GraphEdge> Edges { get; } = new List<GraphEdge>();
+
+        public void RetainIn(string fieldName) {
+            FieldName = fieldName;
+        }
     }
 
     public sealed class Field {
@@ -97,9 +101,9 @@ internal sealed class ScopePlan {
         public string FieldName { get; private set; } = "";
         public string FieldType { get; private set; } = "";
         public string CtorParamName { get; private set; } = "";
-        // builder.Inject: the array of every passed instance and the loop index over it.
+        // builder.Inject: the typed view of the instances and the loop variable.
         public string InjectionsParamName { get; private set; } = "";
-        public string InjectionsIndexName { get; private set; } = "";
+        public string InjectionTargetName { get; private set; } = "";
         // Another builder.Inject call site of the same type owns the loop: GetInjections<T>() already returns
         // the instances of this call site, so this slot calls nothing (otherwise [Inject] would run twice).
         public bool IsInjectionsRepeat { get; private set; }
@@ -153,14 +157,14 @@ internal sealed class ScopePlan {
             CtorParamName = name;
         }
 
-        public void OwnInjections(string paramName, string indexName) {
+        public void OwnInjections(string paramName, string targetName) {
             InjectionsParamName = paramName;
-            InjectionsIndexName = indexName;
+            InjectionTargetName = targetName;
         }
 
         public void RepeatInjections(Slot owner) {
             InjectionsParamName = owner.InjectionsParamName;
-            InjectionsIndexName = owner.InjectionsIndexName;
+            InjectionTargetName = owner.InjectionTargetName;
             IsInjectionsRepeat = true;
         }
     }
