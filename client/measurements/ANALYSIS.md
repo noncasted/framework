@@ -282,6 +282,21 @@ trimmed MemoryPack), a20 lean of 2026-11-22, a21 lean 3,821.9.
   `SerializationBackendV2` (`Instantiate` of a MonoBehaviour); the SRP batcher, `GfxDeviceGLES`, `prcore` (texture
   conversion per device), the parsing and formatting of the BCL.
 
+## 7000.0.0b1 (2026-12-14)
+
+Both variants used the same stripping lists as a23 (94 submodules for `base`, 143 for `aggressive-lean`).
+Both reached `ready` in Chromium without console errors. Sizes and changes are in KiB, rounded after subtraction.
+
+| Variant | a23 Brotli | b1 Brotli | Change | a23 gzip | b1 gzip | Change |
+|---|---:|---:|---:|---:|---:|---:|
+| base | 5,338.3 | 5,352.3 | +14.0 | 7,069.4 | 7,086.9 | +17.5 |
+| aggressive-lean | 2,790.9 | 2,808.2 | +17.3 | 3,678.6 | 3,695.5 | +16.8 |
+
+The wasm accounts for most of the increase in gzip (+10.9 KiB for `base`, +11.4 KiB for `aggressive-lean`).
+The largest change among the managed assemblies after linking was `UnityEngine.EntitiesModule.dll`, up 34.5 KiB
+raw in both variants. On b1, `aggressive-lean` saves 47.5% with Brotli and 47.9% with gzip against `base`.
+This includes omitting the UI and 2D physics from the scene.
+
 ## Next
 
 - The groups of the fork and the built-in resources in the games (their `SubmodulesToStrip`, a step after the build).
