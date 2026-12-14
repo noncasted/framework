@@ -10,7 +10,8 @@ public abstract class EnvAssetGroup : AssetGroup<EnvAssetGroupAsset>
     public IReadOnlyList<T> GetAll<T>() where T : EnvAsset
     {
         if (Asset == null)
-            throw new InvalidOperationException($"{Name} is not loaded: its assets are asked before the group is retained");
+            throw new InvalidOperationException(
+                $"{Name} is not loaded: its assets are asked before the group is retained");
 
         return Asset.GetAll<T>();
     }

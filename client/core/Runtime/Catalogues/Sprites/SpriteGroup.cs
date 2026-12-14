@@ -24,7 +24,7 @@ public abstract class SpriteGroup : AssetGroup<SpriteGroupAsset>
         {
             if (Asset == null)
                 throw new InvalidOperationException(
-                        $"{Name} is not loaded: its sheets are asked before the group is retained");
+                    $"{Name} is not loaded: its sheets are asked before the group is retained");
 
             return Asset.Sheets;
         }

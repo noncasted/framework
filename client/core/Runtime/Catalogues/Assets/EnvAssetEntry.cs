@@ -12,8 +12,11 @@ public sealed class EnvAssetEntry
     public const string NameKey = nameof(_name);
     public const string AssetKey = nameof(_asset);
 
-    [SerializeField] [FormerlySerializedAs("Name")] private string _name;
-    [SerializeField] [FormerlySerializedAs("Asset")] private EnvAsset _asset;
+    [SerializeField] [FormerlySerializedAs("Name")]
+    private string _name;
+
+    [SerializeField] [FormerlySerializedAs("Asset")]
+    private EnvAsset _asset;
 
     public string Name => _name;
     public EnvAsset Asset => _asset;

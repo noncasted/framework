@@ -35,7 +35,8 @@ public sealed class ContentRoot : ScriptableObject
                 return group;
         }
 
-        throw new KeyNotFoundException($"[ContentRoot] No group {guid} in {name}: regenerate the catalogues (Regenerate All)");
+        throw new KeyNotFoundException(
+            $"[ContentRoot] No group {guid} in {name}: regenerate the catalogues (Regenerate All)");
     }
 
     public ContentScene Scene(string guid)
@@ -46,6 +47,7 @@ public sealed class ContentRoot : ScriptableObject
                 return scene;
         }
 
-        throw new KeyNotFoundException($"[ContentRoot] No scene {guid} in {name}: regenerate the catalogues (Regenerate All)");
+        throw new KeyNotFoundException(
+            $"[ContentRoot] No scene {guid} in {name}: regenerate the catalogues (Regenerate All)");
     }
 }

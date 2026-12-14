@@ -13,9 +13,14 @@ public sealed class PrefabAssetEntry
     public const string PrefabKey = nameof(_prefab);
     public const string ComponentTypeKey = nameof(_componentType);
 
-    [SerializeField] [FormerlySerializedAs("Name")] private string _name;
-    [SerializeField] [FormerlySerializedAs("Prefab")] private GameObject _prefab;
-    [SerializeField] [FormerlySerializedAs("ComponentType")] private string _componentType;
+    [SerializeField] [FormerlySerializedAs("Name")]
+    private string _name;
+
+    [SerializeField] [FormerlySerializedAs("Prefab")]
+    private GameObject _prefab;
+
+    [SerializeField] [FormerlySerializedAs("ComponentType")]
+    private string _componentType;
 
     public string Name => _name;
     public GameObject Prefab => _prefab;

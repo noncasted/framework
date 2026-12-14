@@ -12,8 +12,11 @@ public sealed class ColorGroup
     public const string NameKey = nameof(_name);
     public const string EntriesKey = nameof(_entries);
 
-    [SerializeField] [FormerlySerializedAs("Name")] private string _name;
-    [SerializeField] [FormerlySerializedAs("Entries")] private List<ColorEntry> _entries = new();
+    [SerializeField] [FormerlySerializedAs("Name")]
+    private string _name;
+
+    [SerializeField] [FormerlySerializedAs("Entries")]
+    private List<ColorEntry> _entries = new();
 
     // The serializer of Unity creates a group through this one, which keeps the list of an empty group.
     public ColorGroup()

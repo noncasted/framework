@@ -11,8 +11,7 @@ public static class AssetGroupBuilderExtensions
         public IScopeBuilder RequestAssetGroup(AssetGroup group, string label)
         {
             // The release is registered by the retain: a Construct that fails before the build events has retained nothing.
-            builder.Events.AddBeforeBuild(() =>
-            {
+            builder.Events.AddBeforeBuild(() => {
                 builder.Events.AddAfterDispose(() => Release(group));
 
                 return GameProfiler

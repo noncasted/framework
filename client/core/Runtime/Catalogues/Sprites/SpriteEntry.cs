@@ -15,11 +15,20 @@ public sealed class SpriteEntry
     public const string TimeKey = nameof(_time);
     public const string ColorKey = nameof(_color);
 
-    [SerializeField] [FormerlySerializedAs("Name")] private string _name;
-    [SerializeField] [FormerlySerializedAs("Kind")] private SpriteKind _kind;
-    [SerializeField] [FormerlySerializedAs("Sprites")] private Sprite[] _sprites;
-    [SerializeField] [FormerlySerializedAs("Time")] private float _time;
-    [SerializeField] [FormerlySerializedAs("Color")] private Color _color;
+    [SerializeField] [FormerlySerializedAs("Name")]
+    private string _name;
+
+    [SerializeField] [FormerlySerializedAs("Kind")]
+    private SpriteKind _kind;
+
+    [SerializeField] [FormerlySerializedAs("Sprites")]
+    private Sprite[] _sprites;
+
+    [SerializeField] [FormerlySerializedAs("Time")]
+    private float _time;
+
+    [SerializeField] [FormerlySerializedAs("Color")]
+    private Color _color;
 
     public string Name => _name;
     public SpriteKind Kind => _kind;
