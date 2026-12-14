@@ -84,6 +84,16 @@
   `Directory.Packages.props` (or declares `<PackageVersion>` centrally). CLI builds without the Editor require Unity's bundled
   `.NET SDK 10.0.303` against `*.slnx` (or `Main.EntryPoint.csproj -p:SolutionDir="<project>/"`); do not commit Unity's
   generated `NuGet.config` verbatim (it embeds machine-local Unity install paths).
+- **Backend and Unity in Rider.** Open `client/project` in Unity 7 once, then open
+  `client/project/Rider/framework-all.slnx` in Rider. Keeping the solution outside the Unity root avoids Rider's
+  legacy Unity C# language detection for backend projects. Relative symlinks under `Rider/Library/MSBuild` expose
+  Unity's generated SDK inputs while keeping intermediate files and build outputs separate. The sandbox editor
+  regenerates the solution on code reload
+  from the root `framework.slnx`, Unity's local package references and the projects under `Assets`. After changing
+  only the backend solution, use **Tools → Framework → Regenerate Rider Solution** in Unity. For batch generation
+  run `Unity -batchmode -projectPath client/project -executeMethod Internal.Editor.FrameworkSolution.Generate -quit`
+  from the repository root. Build the combined solution from `client/project/Rider` with Unity's
+  `Editor/Data/DotNetSdk/dotnet build framework-all.slnx`. The root `framework.slnx` builds independently of Unity.
 - **Code reload and ALC leak detection.** Unity 7 loads user and package assemblies into a collectible CoreCLR
   `AssemblyLoadContext` (`User #N`), unloaded on every code reload, and defaults to `EnterPlayModeOptions.DisableDomainReload`
   (`~50 ms` Enter Play Mode vs `~833 ms` with domain reload on the 55-asm framework core). Static state in collectible

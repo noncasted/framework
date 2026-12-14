@@ -25,12 +25,11 @@ client/
   packages/             forks of third-party packages (render pipelines, uGUI, web stripping tool, UniTask, MemoryPack,
                         unity-mcp), see FORK.md in each; no Addressables since 0.8
   measurements/         the size of the WebGL build per Unity version and stripping variant: README.md, RESULTS.md, ANALYSIS.md
-  project/              Unity project for browsing and compiling the framework without a game: Assets/ links the
-                        folders of the framework (core, flow, modules, platforms, shared; common as framework-common, next to the
-                        content folder Assets/Common), the forks are packages;
-                        Library and the generated sln/csproj stay local. Open client/project, not client (Unity takes
-                        client/packages for client/Packages). Solution: Unity -batchmode -projectPath client/project
-                        -executeMethod Packages.Rider.Editor.RiderScriptEditor.SyncSolution -quit
+  project/              Unity project for browsing and compiling the framework without a game. It loads the framework
+                        and forks as local packages. Open client/project in Unity, then client/project/Rider/framework-all.slnx
+                        in Rider for the backend and Unity together. Library and generated solutions and projects stay local.
+                        To generate from the repository root, run Unity -batchmode -projectPath client/project
+                        -executeMethod Internal.Editor.FrameworkSolution.Generate -quit
 backend/
   Common/ Infrastructure/ Cluster/ Console/
   Session/              real-time game sessions (assembly Framework.Session, namespace Game.Session)

@@ -1,0 +1,5 @@
+{
+    "name": "Framework.Solution.Editor",
+    "includePlatforms": ["Editor"],
+    "autoReferenced": false
+}
