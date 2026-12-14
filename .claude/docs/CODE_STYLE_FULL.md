@@ -79,11 +79,13 @@ the inspector is `[SerializeField] private`.
 
 The rule counts a `public` member of an `internal` type too: it is visible to the whole assembly.
 
-`init` needs `IsExternalInit`, which Unity's profile does not have: code compiled by Unity takes the values in a
-constructor (optional named arguments for a style of many values) and does not add a polyfill.
+Both Unity (`7000.0.0b1+`, .NET 10 / C# 14) and the backend support `init` and `required` directly without polyfills.
 
 The exceptions, the only ones:
-- a `[MemoryPackable]` type (network payloads and contexts): its public setters are allowed;
+- a `[MemoryPackable]` type (network payloads and contexts): use `public required T Prop { get; init; }` for mandatory
+  properties and `public T Prop { get; init; }` for optional properties (and for `ValueProperty<T>` types constrained by
+  `where T : new()`). Public `{ get; set; }` is allowed only on zero-allocation reused transport envelopes
+  (`OneWayMessageFromClient`, `ResponseMessageFromClient`);
 - a `[Serializable]` type without logic that only `JsonUtility` reads and writes (a trace file, `SessionState` data): the
   names of its public fields are the format of the file, and `JsonUtility` sees neither properties nor `init`. A computed
   getter (`ProfilerSpanData.EndMs => StartMs + DurationMs`) is not logic; a method that changes state and a static
@@ -101,6 +103,10 @@ no attribute. See `COMMON_ORLEANS.md`.
 - A file of runtime code or of an editor tool above 300 lines is split, or the audit report says why it stays. Generated
   code and tests have no limit.
 - One top-level type per file, the file is named after it. Allowed together: `IX` + `X`, `X` + `XExtensions`.
+- Use file-scoped namespaces (`namespace Foo;`, enforced via `IDE0161` in `.editorconfig` for owned sources).
+- Multi-method extension groups on the same receiver type use C# 14 `extension(...)` blocks; single-method extension classes
+  and `IScopeBuilder` / `IBuilder` / `IEntityBuilder` extension groups parsed by `ContainerGenerator` keep classic
+  `this T` syntax.
 
 ## Async
 
