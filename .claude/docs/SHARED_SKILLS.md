@@ -5,7 +5,7 @@ per skill: a folder of skills nested under the project would load late and under
 and its `.claude/skills/<name>/...` paths stay as they are; its own skills sit next to the links. Edit a skill at its target
 here, the tools do not write through a link. `update-framework` lists the shared skills a game has not linked (`status.sh`, `skills`)
 and offers them; a refused one is written in `.claude/project-skills.md` § update-framework as `` Not linked: `<name>` ``. No values of a game in a skill: `.claude/project-skills.md` (targets, urls,
-look), `.claude/code-audit.json` (folders of the dependency check, namespaces of the game), `.claude/control.json` (cluster, editor), `.claude/deploy-client.json` (targets of the client deploy), `.claude/override-packages` (registry and
+look), `.claude/code-audit.json` (folders of the dependency check, namespaces of the game), `.claude/control.json` (cluster, editor), `.claude/deploy-client.json` (targets of the client deploy), `.claude/webgl-cut.json` (WebGL WASM cut adapter, build hooks, symbol registry, budget), `.claude/override-packages` (registry and
 patches); `${CLAUDE_PROJECT_DIR}` for absolute paths.
 
 Cheap agents run in Claude Code on OpenCode Go: the profile `~/.claude-opencode` (the `clo` alias), never the profile of the

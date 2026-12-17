@@ -264,6 +264,22 @@ stage_reddit_pack() {
     record reddit-pack "$( (( code == 0 && tests > 0 )) && echo PASS || echo FAIL)" "$tests" "$(exit_reason "$code")"
 }
 
+stage_webgl_cut_js() {
+    local code=0 tests
+    if ! command -v node >/dev/null || (( $(node -p 'process.versions.node.split(".")[0]') < 22 )); then
+        record webgl-cut-js PASS "skipped" "no node >= 22"
+        return
+    fi
+    limited webgl-cut-js node --test "$ROOT/tools/scripts/webgl-cut/tests/"*.test.mjs >"$LOGS/webgl-cut-js.log" 2>&1 || code=$?
+    tests="$(sed -n 's/^ℹ pass \([0-9]*\)/\1/p' "$LOGS/webgl-cut-js.log" | tail -n 1)"
+    if (( code == 0 )) && [[ -n "$tests" ]] && (( tests > 0 )); then
+        record webgl-cut-js PASS "$tests" ""
+    else
+        record webgl-cut-js FAIL "${tests:--}" "$(exit_reason "$code")"
+        grep -E '(✖|Error|AssertionError)' "$LOGS/webgl-cut-js.log" | head -n 30 >"$LOGS/webgl-cut-js.failed" || true
+    fi
+}
+
 # The sources the stages compile, changed since the start of the run: Unity scripts and the dotnet projects.
 changed_sources() {
     find "$ROOT/client/core" "$ROOT/client/flow" "$ROOT/client/modules" "$ROOT/client/platforms" "$ROOT/common" \
@@ -310,6 +326,9 @@ start_stage deploy stage_python deploy "$ROOT/tools/scripts/deploy/tests"
 start_stage measurements stage_python measurements "$ROOT/backend/measurements/tools/tests"
 start_stage merge-check stage_python merge-check "$ROOT/tools/scripts/merge-check/tests"
 start_stage thermal stage_python thermal "$ROOT/tools/scripts/web-bench/thermal/tests"
+start_stage webgl-cut stage_python webgl-cut "$ROOT/tools/scripts/webgl-cut/tests"
+start_stage wasm-cut stage_python wasm-cut "$ROOT/client/measurements/tools"
+start_stage webgl-cut-js stage_webgl_cut_js
 start_stage devvit stage_devvit
 start_stage reddit-pack stage_reddit_pack
 start_stage editmode stage_unity editmode "$PROJECT" EditMode
@@ -325,7 +344,7 @@ fi
 
 failed=0
 printf '\n%-12s %8s  %-24s %s\n' stage "time, s" tests result
-for stage in copy build backend common verify control telemetry deploy measurements merge-check thermal devvit reddit-pack editmode playmode; do
+for stage in copy build backend common verify control telemetry deploy measurements merge-check thermal webgl-cut wasm-cut webgl-cut-js devvit reddit-pack editmode playmode; do
     status=FAIL tests=- reason="did not finish"
     [[ -e "$LOGS/$stage.result" ]] && IFS='|' read -r status tests reason <"$LOGS/$stage.result"
     passed "$stage" || failed=1
@@ -339,7 +358,7 @@ if [[ -s "$LOGS/sources.changed" ]]; then
     head -n 10 "$LOGS/sources.changed" | sed 's/^/  /'
 fi
 
-for stage in copy build backend common verify control telemetry deploy measurements merge-check thermal devvit reddit-pack editmode playmode; do
+for stage in copy build backend common verify control telemetry deploy measurements merge-check thermal webgl-cut wasm-cut webgl-cut-js devvit reddit-pack editmode playmode; do
     passed "$stage" && continue
     echo
     echo "$stage failed, log: $LOGS/$stage.log"
