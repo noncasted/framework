@@ -109,6 +109,7 @@ const consoleTail = [];
 const requests = [];
 let session;
 let outcome;
+let coldId = 0;
 
 try {
     session = await launch(['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--window-size=1280,720']);
@@ -134,8 +135,7 @@ try {
         session.on('Runtime.exceptionThrown', (event) => errors.push((event.exceptionDetails.exception?.description ?? event.exceptionDetails.text).slice(0, 500)));
         if (reportPath)
             await session.send('Page.addScriptToEvaluateOnNewDocument', { source: CATCH_REPORT });
-        if (wasmProfilePath)
-            await session.send('Page.addScriptToEvaluateOnNewDocument', { source: KEEP_INSTANCE });
+        await session.send('Page.addScriptToEvaluateOnNewDocument', { source: KEEP_INSTANCE });
         await session.send('Runtime.enable');
         await session.send('Page.enable');
         await session.send('Page.navigate', { url: `http://127.0.0.1:${server.address().port}/` });
@@ -156,6 +156,16 @@ try {
             outcome.wasmProfileError = error.message;
         }
     }
+    try {
+        const probe = await session.send('Runtime.evaluate', {
+            returnByValue: true,
+            expression: '(() => { const g = window.__wasmInstance?.exports?.__cold_id; return g ? Number(g.value ?? 0) : 0; })()',
+        }, 5000);
+        if (typeof probe.result?.value === 'number' && probe.result.value > 0)
+            coldId = probe.result.value;
+    } catch {
+        // Ignore if page crashed before instantiation.
+    }
     // The picture is for a look by hand: a renderer too busy to answer in time leaves the outcome as it is.
     try {
         const shot = await session.send('Page.captureScreenshot', { format: 'png' }, 90000);
@@ -169,4 +179,4 @@ try {
     server.close();
 }
 
-console.log(JSON.stringify({ ...outcome, seconds: Math.round((Date.now() - started) / 100) / 10, errors, console: consoleTail, requests, screenshot }));
+console.log(JSON.stringify({ ...outcome, coldId, seconds: Math.round((Date.now() - started) / 100) / 10, errors, console: consoleTail, requests, screenshot }));

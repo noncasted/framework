@@ -1,0 +1,79 @@
+{
+  "version": 1,
+  "defaultScope": "engine-bcl-1hop",
+  "scopes": {
+    "engine-bcl": {
+      "description": "Strictest safe mode: protect 100% of game, framework, Emscripten/DOM and IL2CPP runtime/invoker functions plus unbounded direct call-graph closure; strip only uncalled UnityEngine.*, .NET BCL and Unity C++ engine functions.",
+      "protectedCategories": [
+        "game",
+        "framework",
+        "emscripten",
+        "il2cpp"
+      ],
+      "closureDepth": -1
+    },
+    "engine-bcl-1hop": {
+      "description": "Recommended safe mode: protect 100% of game, framework and Emscripten/DOM functions plus 1-hop direct callees; strip uncalled UnityEngine.*, .NET BCL, Unity C++ and unused IL2CPP invokers.",
+      "protectedCategories": [
+        "game",
+        "framework",
+        "emscripten"
+      ],
+      "closureDepth": 1
+    },
+    "game-only": {
+      "description": "Strip unused framework code too: protect 100% of game and Emscripten/DOM functions plus observed profile and 1-hop direct callees.",
+      "protectedCategories": [
+        "game",
+        "emscripten"
+      ],
+      "closureDepth": 1
+    },
+    "all": {
+      "description": "Maximum stripping: protect Emscripten/DOM handlers, observed profile and 1-hop direct callees.",
+      "protectedCategories": [
+        "emscripten"
+      ],
+      "closureDepth": 1
+    }
+  },
+  "unityAssemblyPrefixes": [
+    "UnityEngine",
+    "Unity."
+  ],
+  "bclAssemblyPrefixes": [
+    "System",
+    "mscorlib",
+    "netstandard"
+  ],
+  "frameworkAssemblies": [
+    "Internal",
+    "MemoryPack.Core",
+    "UniTask",
+    "__Generated"
+  ],
+  "frameworkAssemblyPrefixes": [
+    "Internal.",
+    "Framework.",
+    "MemoryPack.",
+    "CrazyGames."
+  ],
+  "gameAssemblies": [],
+  "strippableAssemblies": [],
+  "protectedNativePatterns": [
+    "(?i)(fullscreen|visibility|focus|blur|resize|orientation|touch|mouse|key|pointer|wheel|gamepad|beforeunload|unload|pagehide|pageshow).*(callback|handler|event|listener)",
+    "(?i)^(js_?web|emscripten_|_emscripten_|__cxa_|__wasm_|__start_|_start$|main$)",
+    "(?i)(JsWebSocket|JsWebRtc|WebAudio|AudioContext|Clipboard|NameInput|IDBFS|WebGLInput)",
+    "^ReversePInvokeWrapper_",
+    "^il2cpp_codegen_delegate_invoke",
+    "^il2cpp::vm::Exception",
+    "^il2cpp_codegen_raise",
+    "^il2cpp::gc::",
+    "^il2cpp_(init|shutdown)"
+  ],
+  "il2cppPatterns": [
+    "^il2cpp",
+    "^RuntimeInvoker_",
+    "PublicKeyToken=null\\.Invoke"
+  ]
+}

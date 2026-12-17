@@ -17,7 +17,7 @@ namespace Measurement
     {
         private const string Path = MeasurementAssets.Folder + "/SubmoduleStrippingSettings.asset";
 
-        public static int Activate(IReadOnlyList<string> submodules, MissingSubmoduleErrorHandlingType missing)
+        public static int Activate(IReadOnlyList<string> submodules, MissingSubmoduleErrorHandlingType missing, bool keepSymbols = false)
         {
             if (submodules.Count == 0)
                 throw new ArgumentException("The stripping list of the variant is empty");
@@ -27,7 +27,7 @@ namespace Measurement
 
             var settings = ScriptableObject.CreateInstance<SubmoduleStrippingSettings>();
             settings.OptimizeCodeAfterStripping = true;
-            settings.RemoveEmbeddedDebugSymbols = true;
+            settings.RemoveEmbeddedDebugSymbols = !keepSymbols;
             settings.MissingSubmoduleErrorHandling = missing;
             settings.SubmodulesToStrip = new List<string>(submodules);
 

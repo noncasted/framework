@@ -56,7 +56,8 @@ namespace Measurement
 
             var missing = (MissingSubmoduleErrorHandlingType)Enum.Parse(typeof(MissingSubmoduleErrorHandlingType), Argument("-measurementMissing"));
             var profiling = HasArgument("-measurementProfile");
-            var submodules = profiling ? MeasurementStripping.Deactivate() : MeasurementStripping.Activate(strip, missing);
+            var keepSymbols = HasArgument("-measurementKeepSymbols");
+            var submodules = profiling ? MeasurementStripping.Deactivate() : MeasurementStripping.Activate(strip, missing, keepSymbols);
             AssetDatabase.SaveAssets();
 
             var linkerArgs = OptionalArgument("-measurementLinkerArgs");

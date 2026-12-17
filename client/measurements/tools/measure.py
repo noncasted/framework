@@ -38,7 +38,9 @@ from datetime import datetime, timezone
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import builtin_resources  # noqa: E402
+import data_repack  # noqa: E402
 import dead_data  # noqa: E402
+import wasm_cut  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 FRAMEWORK = os.path.dirname(os.path.dirname(ROOT))
@@ -142,6 +144,8 @@ def assemble_and_build(editor, version, paths, config, strip, flags):
     bootstrap(editor, paths.project, manifest)
     if config.get('linkerArgs'):
         flags = flags + ['-measurementLinkerArgs', config['linkerArgs']]
+    if config.get('wasmCut'):
+        flags = flags + ['-measurementKeepSymbols']
     build(editor, paths, flags)
     if read_json(os.path.join(paths.project, 'Packages', 'manifest.json')) != manifest:
         raise MeasurementError('Unity changed the manifest (packages of a new project?): the build has packages the variant does not list')
@@ -149,6 +153,13 @@ def assemble_and_build(editor, version, paths, config, strip, flags):
         check_linker_args(paths.log, config['linkerArgs'])
     if config.get('dropData') or config.get('dropBuiltinResources'):
         drop_data(os.path.join(paths.output, 'Build'), config.get('dropData', []), config.get('dropBuiltinResources', []))
+    if config.get('dataRepack'):
+        try:
+            repack_stats = data_repack.repack_build(os.path.join(paths.output, 'Build'))
+        except data_repack.DataRepackError as error:
+            raise MeasurementError(f'data repack: {error}')
+        os.makedirs(os.path.join(paths.project, 'DataRepack'), exist_ok=True)
+        write_json(os.path.join(paths.project, 'DataRepack', 'stats.json'), repack_stats)
     if config.get('zeroDeadData'):
         try:
             stats = dead_data.zero_build(paths.project)
@@ -156,7 +167,12 @@ def assemble_and_build(editor, version, paths, config, strip, flags):
             raise MeasurementError(f'zero dead data: {error}')
         write_json(os.path.join(paths.project, 'DeadData', 'stats.json'), stats)
     if config.get('reoptimize'):
-        reoptimize(editor, os.path.join(paths.output, 'Build'))
+        reoptimize(editor, os.path.join(paths.output, 'Build'), keep_symbols=bool(config.get('wasmCut')))
+    if config.get('wasmCut'):
+        try:
+            wasm_cut.cut_build(editor, paths.project, paths.output, config['wasmCut'])
+        except (wasm_cut.WasmCutError, dead_data.DeadDataError) as error:
+            raise MeasurementError(f'wasm cut: {error}')
 
 
 def measure(editor, version, variant, skip_build, skip_smoke, trace_missing):
@@ -186,6 +202,8 @@ def measure(editor, version, variant, skip_build, skip_smoke, trace_missing):
         'dropData': config.get('dropData', []),
         'dropBuiltinResources': config.get('dropBuiltinResources', []),
         'deadData': read_json(os.path.join(project, 'DeadData', 'stats.json')) if config.get('zeroDeadData') else None,
+        'dataRepack': read_json(os.path.join(project, 'DataRepack', 'stats.json')) if config.get('dataRepack') else None,
+        'wasmCut': read_json(os.path.join(project, 'Cut', 'stats.json')) if config.get('wasmCut') else None,
         'files': measure_files(os.path.join(output, 'Build')) + streaming_files(os.path.join(output, 'StreamingAssets')),
         'wasmBeforeStripping': wasm_before_stripping(project),
         'managed': managed_assemblies(project),
@@ -419,7 +437,7 @@ def pack_data(entries):
     return magic + struct.pack('<I', header) + bytes(table) + bytes(body)
 
 
-def reoptimize(editor, build_dir):
+def reoptimize(editor, build_dir, keep_symbols=False):
     """Optimizes the stripped wasm once more (variant option reoptimize), with the binaryen of the editor: the stripping
     tool runs one -Oz after it removes the functions; --gufa-optimizing then follows through the whole program the
     values the stubs of the removed functions return and drops the branches they decide, and -Oz runs again. The
@@ -431,11 +449,17 @@ def reoptimize(editor, build_dir):
     binaryen = os.path.join(os.path.dirname(editor), 'Data', 'PlaybackEngines', 'WebGLSupport', 'BuildTools', 'Emscripten', 'binaryen', 'bin')
     source = paths[0][:-len('.br')]
     target = source + '.opt'
+    raw = decompress(paths[0])
+    if keep_symbols:
+        raw = wasm_cut.keep_function_names_only(raw)
     with open(source, 'wb') as file:
-        file.write(decompress(paths[0]))
-    subprocess.run([os.path.join(binaryen, 'wasm-opt'), source, '-o', target, '--enable-simd', '--enable-exception-handling',
-                    '--enable-bulk-memory', '--enable-bulk-memory-opt', '--enable-nontrapping-float-to-int', '--traps-never-happen',
-                    '--low-memory-unused', '--zero-filled-memory', '--gufa-optimizing', '-Oz', '--optimize-stack-ir'], check=True)
+        file.write(raw)
+    cmd = [os.path.join(binaryen, 'wasm-opt'), source, '-o', target, '--enable-simd', '--enable-exception-handling',
+           '--enable-bulk-memory', '--enable-bulk-memory-opt', '--enable-nontrapping-float-to-int', '--traps-never-happen',
+           '--low-memory-unused', '--zero-filled-memory', '--gufa-optimizing', '-Oz', '--optimize-stack-ir']
+    if keep_symbols:
+        cmd.append('-g')
+    subprocess.run(cmd, check=True)
     before = os.path.getsize(paths[0])
     with open(paths[0], 'wb') as file:
         subprocess.run(['brotli', '-c', '-q', '11', target], stdout=file, check=True)
