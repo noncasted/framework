@@ -11,7 +11,7 @@ const source = fs.readFileSync(path.join(__dirname, '..', 'Runtime', 'Errors', '
 // What the preprocessor of emscripten makes of it: a call of the pointer.
 const jslib = source.replace(/\{\{\{\s*makeDynCall\('[a-z]+',\s*'([^']+)'\)\s*\}\}\}/g, 'dynCall($1)');
 
-function load({ now = () => 0, callback } = {}) {
+function load({ now = () => 0, callback, telemetryCrash } = {}) {
     const library = {};
     const listeners = { error: new Set(), unhandledrejection: new Set() };
     const memory = new Map();
@@ -19,14 +19,19 @@ function load({ now = () => 0, callback } = {}) {
     let nextPointer = 16;
     let live = 0;
 
+    const windowObj = {
+        addEventListener: (name, listener) => listeners[name].add(listener),
+        removeEventListener: (name, listener) => listeners[name].delete(listener)
+    };
+
+    if (telemetryCrash !== undefined)
+        windowObj.telemetryCrash = telemetryCrash;
+
     const context = vm.createContext({
         LibraryManager: { library },
         mergeInto: (target, added) => Object.assign(target, added),
         autoAddDeps: () => { },
-        window: {
-            addEventListener: (name, listener) => listeners[name].add(listener),
-            removeEventListener: (name, listener) => listeners[name].delete(listener)
-        },
+        window: windowObj,
         Date: { now },
         lengthBytesUTF8: text => Buffer.byteLength(text),
         _malloc: () => {
@@ -43,6 +48,8 @@ function load({ now = () => 0, callback } = {}) {
 
     vm.runInContext(jslib, context);
     context.telemetryBrowserErrorsState = library.$telemetryBrowserErrorsState;
+    context.telemetryBrowserErrorsIsFatal = library.$telemetryBrowserErrorsIsFatal;
+    context.telemetryBrowserErrorsSendCrash = library.$telemetryBrowserErrorsSendCrash;
     context.telemetryBrowserErrorsReport = library.$telemetryBrowserErrorsReport;
     context._TelemetryBrowserErrorsStop = library.TelemetryBrowserErrorsStop;
 
@@ -206,4 +213,66 @@ test('a second listen keeps one pair of listeners', () => {
 
     assert.strictEqual(page.listeners.error.size, 1);
     assert.strictEqual(page.listeners.unhandledrejection.size, 1);
+});
+
+test('a fatal wasm error goes straight to the pure-JS crash channel without entering wasm', () => {
+    const sent = [];
+    const managedStates = [];
+    let managedCalls = 0;
+    const page = load({
+        callback: () => { managedCalls++; },
+        telemetryCrash: {
+            send: (message, stack, category) => sent.push({ message, stack, category }),
+            setManagedActive: active => managedStates.push(active)
+        }
+    });
+
+    page.listen();
+    page.fire('error', {
+        message: 'Uncaught RuntimeError: unreachable',
+        error: { name: 'RuntimeError', message: 'unreachable', stack: 'RuntimeError: unreachable\n at wasm-function[42]:0x10' }
+    });
+
+    assert.strictEqual(managedCalls, 0);
+    assert.strictEqual(page.liveAllocations(), 0);
+    assert.strictEqual(page.listeners.error.size, 0);
+    assert.deepStrictEqual(managedStates, [true, false]);
+    assert.deepStrictEqual(sent, [{
+        message: 'Uncaught RuntimeError: unreachable',
+        stack: 'RuntimeError: unreachable\n at wasm-function[42]:0x10',
+        category: 'BrowserCrash'
+    }]);
+});
+
+test('a dead wasm throwing inside managed callback falls back to the pure-JS crash channel', () => {
+    const sent = [];
+    const page = load({
+        callback: () => { throw new Error('wasm aborted'); },
+        telemetryCrash: {
+            send: (message, stack, category) => sent.push({ message, stack, category }),
+            setManagedActive: () => {}
+        }
+    });
+
+    page.listen();
+    assert.doesNotThrow(() => page.fire('error', { message: 'Uncaught TypeError: boom', error: { stack: 'at f' } }));
+
+    assert.strictEqual(page.listeners.error.size, 0);
+    assert.strictEqual(page.liveAllocations(), 0);
+    assert.deepStrictEqual(sent, [{ message: 'Uncaught TypeError: boom', stack: 'at f', category: 'BrowserCrash' }]);
+});
+
+test('a crash channel that throws stays silent for the page', () => {
+    const page = load({
+        telemetryCrash: {
+            send: () => { throw new Error('broken fetch'); },
+            setManagedActive: () => { throw new Error('broken bridge'); }
+        }
+    });
+
+    page.listen();
+    assert.doesNotThrow(() => page.fire('error', {
+        message: 'RuntimeError: memory access out of bounds',
+        error: { name: 'RuntimeError', stack: 'at wasm' }
+    }));
 });

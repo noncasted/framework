@@ -51,3 +51,10 @@ what the code does not say at a glance:
   gap to the build, the spans of the template). The build puts `WebTemplate~/startup-trace.js`
   (`window.startupTrace.begin/end/mark`) first into the `<head>` of the built `index.html`
   (`TelemetryStartupTraceInjection`); the template of the game only calls it.
+- Pure-JS WebGL crash fallback (`TelemetryHttp.jslib` + `TelemetryBrowserErrors.jslib` + `WebTemplate~/telemetry-crash.js`
+  via `TelemetryCrashInjection`): on `AddHttpClientTelemetry`, `WebTelemetryHttp` registers the HTTP base url with JS at
+  scope construction so fatal WASM traps (`RuntimeError: unreachable`, OOM, dead WASM) and errors between sessions are
+  posted directly from JS with `fetch(..., { keepalive: true })` (to the active session's `/batch`, waiting for any
+  in-flight request, or a standalone `/start` `["crash"]` -> `/batch` -> `/end` session) without re-entering halted WASM;
+  templates that call `window.telemetryCrash.configure({ baseUrl, buildVersion })` and `.report(...)` also capture
+  pre-WASM load failures (`["boot_crash"]`) and hand off cleanly once Unity starts.

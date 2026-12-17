@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Runtime.InteropServices;
 using AOT;
 using Cysharp.Threading.Tasks;
+using UnityEngine;
 
 namespace Global.Telemetry;
 
@@ -13,6 +14,7 @@ public class WebTelemetryHttp : ITelemetryHttp
     public WebTelemetryHttp(TelemetryHttpOptions options)
     {
         _options = options;
+        TelemetryHttpCrashConfigure(options.BaseUrl, Application.version);
     }
 
     // Generic delegates do not cross into the page.
@@ -52,6 +54,9 @@ public class WebTelemetryHttp : ITelemetryHttp
         else
             completion.TrySetException(new TelemetryHttpException(status, status == 0 ? text : $"status {status}"));
     }
+
+    [DllImport("__Internal")]
+    private static extern void TelemetryHttpCrashConfigure(string baseUrl, string buildVersion);
 
     [DllImport("__Internal")]
     private static extern void TelemetryHttpPost(int id, string url, string body, int timeoutMs, DoneCallback onDone);

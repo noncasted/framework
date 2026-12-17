@@ -14,8 +14,28 @@ var LibraryTelemetryBrowserErrors = {
         onRejection: null
     },
 
-    $telemetryBrowserErrorsReport__deps: ['TelemetryBrowserErrorsStop'],
-    $telemetryBrowserErrorsReport: function (message, stack) {
+    $telemetryBrowserErrorsIsFatal: function (message, error) {
+        try {
+            if (error && error.name === 'RuntimeError')
+                return true;
+        } catch (ignored) {
+        }
+
+        return /\b(?:RuntimeError|WebAssembly|Out of memory|memory access out of bounds|unreachable|Maximum call stack)\b|\babort\(/i.test(message);
+    },
+
+    $telemetryBrowserErrorsSendCrash: function (message, stack, sourceEvent) {
+        try {
+            var crash = window.telemetryCrash;
+
+            if (crash && typeof crash.send === 'function')
+                crash.send(message, stack, 'BrowserCrash', sourceEvent);
+        } catch (ignored) {
+        }
+    },
+
+    $telemetryBrowserErrorsReport__deps: ['TelemetryBrowserErrorsStop', '$telemetryBrowserErrorsIsFatal', '$telemetryBrowserErrorsSendCrash'],
+    $telemetryBrowserErrorsReport: function (message, stack, error, sourceEvent) {
         var state = telemetryBrowserErrorsState;
 
         // An error inside the call below: a dead wasm throws on any entry.
@@ -37,10 +57,23 @@ var LibraryTelemetryBrowserErrors = {
 
         var messagePointer = 0;
         var stackPointer = 0;
+        var messageText = '';
+        var stackText = '';
 
         try {
-            var messageText = String(message).slice(0, state.maxMessage);
-            var stackText = String(stack).slice(0, state.maxStack);
+            messageText = String(message).slice(0, state.maxMessage);
+            stackText = String(stack).slice(0, state.maxStack);
+
+            // A fatal WASM trap halts Unity's player loop so the managed queue will never flush. When the pure-JS HTTP
+            // crash channel is present, send directly from JS without re-entering the halted module.
+            var hasCrashChannel = Boolean(window.telemetryCrash && typeof window.telemetryCrash.send === 'function');
+
+            if (hasCrashChannel && telemetryBrowserErrorsIsFatal(messageText, error)) {
+                _TelemetryBrowserErrorsStop();
+                telemetryBrowserErrorsSendCrash(messageText, stackText, sourceEvent);
+                return;
+            }
+
             var messageSize = lengthBytesUTF8(messageText) + 1;
             var stackSize = lengthBytesUTF8(stackText) + 1;
 
@@ -50,16 +83,25 @@ var LibraryTelemetryBrowserErrors = {
             stringToUTF8(stackText, stackPointer, stackSize);
 
             {{{ makeDynCall('vii', 'state.callback') }}}(messagePointer, stackPointer);
-        } catch (error) {
+        } catch (caught) {
             // The boundary of the page: the module has no way to the managed side any more, the page must not hear about
-            // it. Listening further would only repeat this.
+            // it. Hand the error to the pure-JS crash channel if available and stop calling into the dead module.
             _TelemetryBrowserErrorsStop();
+            telemetryBrowserErrorsSendCrash(messageText || String(message).slice(0, state.maxMessage), stackText, sourceEvent);
         } finally {
-            if (messagePointer)
-                _free(messagePointer);
+            if (messagePointer) {
+                try {
+                    _free(messagePointer);
+                } catch (ignored) {
+                }
+            }
 
-            if (stackPointer)
-                _free(stackPointer);
+            if (stackPointer) {
+                try {
+                    _free(stackPointer);
+                } catch (ignored) {
+                }
+            }
 
             state.isInside = false;
         }
@@ -73,18 +115,25 @@ var LibraryTelemetryBrowserErrors = {
         _TelemetryBrowserErrorsStop();
         state.callback = callback;
 
+        try {
+            if (window.telemetryCrash && typeof window.telemetryCrash.setManagedActive === 'function')
+                window.telemetryCrash.setManagedActive(true);
+        } catch (ignored) {
+        }
+
         state.onError = function (event) {
             var error = event.error;
-            telemetryBrowserErrorsReport(event.message || (error && error.message) || 'Script error', (error && error.stack) || '');
+            telemetryBrowserErrorsReport(event.message || (error && error.message) || 'Script error', (error && error.stack) || '', error, event);
         };
 
         // What was rejected may be anything, a getter that throws too. Only an error or a string says something.
         state.onRejection = function (event) {
             var message = 'Unhandled rejection';
             var stack = '';
+            var reason = null;
 
             try {
-                var reason = event.reason;
+                reason = event.reason;
 
                 if (typeof reason === 'string') {
                     message = reason;
@@ -95,9 +144,10 @@ var LibraryTelemetryBrowserErrors = {
             } catch (error) {
                 message = 'Unhandled rejection, not readable';
                 stack = '';
+                reason = null;
             }
 
-            telemetryBrowserErrorsReport(message, stack);
+            telemetryBrowserErrorsReport(message, stack, reason, event);
         };
 
         window.addEventListener('error', state.onError);
@@ -115,6 +165,12 @@ var LibraryTelemetryBrowserErrors = {
         state.onError = null;
         state.onRejection = null;
         state.callback = null;
+
+        try {
+            if (window.telemetryCrash && typeof window.telemetryCrash.setManagedActive === 'function')
+                window.telemetryCrash.setManagedActive(false);
+        } catch (ignored) {
+        }
     }
 };
 

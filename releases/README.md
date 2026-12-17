@@ -48,6 +48,7 @@ A game stands on a release, not on a random commit, and gets the list of what to
 | [0.24.1](0.24.1.md) | 2026-12-14 | Lightbox 3D model previews (`visualize`), Unity `7000.0.0b1` WebGL baseline measurements, Unity 7 `.NET 10` docs and `-enable-alc-leak-detection` in `test-all.sh` | No |
 | [0.25.0](0.25.0.md) | 2026-12-15 | Lower allocation costs for generated containers and entities, combined Rider solution, Devvit lockfile fix | Only hand-written factories that mutate or rebuild the active builder |
 | [0.25.1](0.25.1.md) | 2026-12-17 | Shared `webgl-cut` WASM cutting & parallel verification pipeline, lossless `global-metadata.dat` v2 repacker, mobile/Safari-hardened `engine-bcl-1hop` policy, `aggressive-cut` measurements and `webgl-cut` skill | No |
+| [0.25.2](0.25.2.md) | 2026-12-17 | Pure-JS WebGL crash reporting for HTTP client telemetry (`TelemetryHttp.jslib`, `TelemetryBrowserErrors.jslib`, `WebTemplate~/telemetry-crash.js`) | No |
 
 ## Versions
 
