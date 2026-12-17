@@ -1,0 +1,63 @@
+{
+  "description": "aggressive-lean plus reversible data.br repacking (uncompressed UnityFS blocks + DP field-grouped global-metadata.dat v2), profile-guided symbol-aware WASM cutting (engine-bcl-1hop: keeps 100% of game, framework and Emscripten/DOM code plus 1-hop direct callees, strips uncalled Unity/BCL/IL2CPP functions), second-pass post-strip dead-data zeroing and bare traps verified by headless smoke",
+  "parts": [],
+  "packages": {
+    "com.unity.modules.accessibility": null,
+    "com.unity.modules.adaptiveperformance": null,
+    "com.unity.modules.ai": null,
+    "com.unity.modules.androidjni": null,
+    "com.unity.modules.animation": null,
+    "com.unity.modules.assetbundle": null,
+    "com.unity.modules.director": null,
+    "com.unity.modules.particlesystem": null,
+    "com.unity.modules.physics": null,
+    "com.unity.modules.physics2d": null,
+    "com.unity.modules.physicscore2d": null,
+    "com.unity.modules.screencapture": null,
+    "com.unity.modules.tilemap": null,
+    "com.unity.modules.timelinefoundation": null,
+    "com.unity.modules.umbra": null,
+    "com.unity.modules.unityanalytics": null,
+    "com.unity.modules.unitywebrequest": null,
+    "com.unity.modules.unitywebrequestassetbundle": null,
+    "com.unity.modules.unitywebrequestaudio": null,
+    "com.unity.modules.unitywebrequesttexture": null,
+    "com.unity.modules.unitywebrequestwww": null,
+    "com.unity.modules.video": null
+  },
+  "strip": [
+    "base.txt",
+    "aggressive.txt",
+    "physics2d.txt",
+    "invariant.txt",
+    "unused.txt"
+  ],
+  "linkerArgs": "--dotnet-runtime-feature=InvariantGlobalization,UseSystemResourceKeys --substitutions=../../stripping/vector-substitutions.xml",
+  "dropData": [
+    "Il2CppData/Icu/icudt.dat"
+  ],
+  "dropBuiltinResources": [
+    "Mesh:*",
+    "Font:LegacyRuntime",
+    "Material:Font Material",
+    "Texture2D:Font Texture",
+    "Texture2D:UnityWatermark-*",
+    "Texture2D:EscToExit_*",
+    "Texture2D:WarningSign"
+  ],
+  "dataRepack": true,
+  "zeroDeadData": true,
+  "reoptimize": true,
+  "wasmCut": {
+    "scope": "engine-bcl-1hop",
+    "gufa": true,
+    "postDeadData": true,
+    "bare": true,
+    "maxRounds": 3
+  },
+  "profile": {
+    "il2cppCodeGeneration": 1,
+    "gcIncremental": 0,
+    "additionalIl2CppArgs": "--compiler-flags=-DIL2CPP_SYSTEM_GLOBALIZATION_INVARIANT=1"
+  }
+}
