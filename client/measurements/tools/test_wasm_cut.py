@@ -121,7 +121,7 @@ class WasmCutTests(unittest.TestCase):
         self.assertEqual(res_unbounded['keep'], {1, 2, 3, 4, 5})
 
         res_1hop = wasm_cut.evaluate_policy(smap, observed=set(), scope='engine-bcl-1hop', policy=policy)
-        self.assertEqual(res_1hop['keep'], {1, 2, 3})
+        self.assertEqual(res_1hop['keep'], {1, 2, 3, 5})
 
         res_game = wasm_cut.evaluate_policy(smap, observed=set(), scope='game-only', policy=policy)
         self.assertEqual(res_game['keep'], {1, 3})

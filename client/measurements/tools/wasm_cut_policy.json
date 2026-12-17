@@ -13,11 +13,12 @@
       "closureDepth": -1
     },
     "engine-bcl-1hop": {
-      "description": "Recommended safe mode: protect 100% of game, framework and Emscripten/DOM functions plus 1-hop direct callees; strip uncalled UnityEngine.*, .NET BCL, Unity C++ and unused IL2CPP invokers.",
+      "description": "Recommended safe mode: protect 100% of game, framework, Emscripten/DOM and IL2CPP runtime/invoker functions plus 1-hop direct callees; strip uncalled UnityEngine.*, .NET BCL and Unity C++ functions.",
       "protectedCategories": [
         "game",
         "framework",
-        "emscripten"
+        "emscripten",
+        "il2cpp"
       ],
       "closureDepth": 1
     },
@@ -64,6 +65,8 @@
     "(?i)(fullscreen|visibility|focus|blur|resize|orientation|touch|mouse|key|pointer|wheel|gamepad|beforeunload|unload|pagehide|pageshow).*(callback|handler|event|listener)",
     "(?i)^(js_?web|emscripten_|_emscripten_|__cxa_|__wasm_|__start_|_start$|main$)",
     "(?i)(JsWebSocket|JsWebRtc|WebAudio|AudioContext|Clipboard|NameInput|IDBFS|WebGLInput)",
+    "NHxRoughness",
+    "PlayerPrefs_CUSTOM_|PlayerPrefs::",
     "^ReversePInvokeWrapper_",
     "^il2cpp_codegen_delegate_invoke",
     "^il2cpp::vm::Exception",
