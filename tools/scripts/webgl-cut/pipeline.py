@@ -6,6 +6,7 @@ or explicit CLI flags. Zero game-specific logic lives here.
 """
 
 import argparse
+import datetime
 import hashlib
 import json
 import os
@@ -363,8 +364,14 @@ def run_pipeline(args):
     pack_cmd = cfg.get("packCmd")
     unit_test_commands = cfg.get("unitTestCommands") or []
     negative_probe_cmd = cfg.get("negativeProbeCmd")
+    release_bare = resolve_bool(args.release_bare, cfg.get("releaseBare"), True)
+    persist_registry = resolve_bool(args.persist_registry, cfg.get("persistRegistry"), True)
+    negative_check = resolve_bool(args.negative_check, cfg.get("negativeCheck"), True)
+    bare_verify_groups = args.bare_verify_groups or cfg.get("bareVerifyGroups") or args.groups
+    if "BINARYEN_CORES" not in os.environ:
+        os.environ["BINARYEN_CORES"] = str(min(6, os.cpu_count() or 1))
 
-    out = args.out.resolve()
+    out = resolve_out_dir(project_root, args.out, args.platform, cfg)
     if out.exists():
         raise FileExistsError(f"Choose an unused output directory: {out}")
     out.mkdir(parents=True)
@@ -416,7 +423,8 @@ def run_pipeline(args):
     use_post_dd = args.post_dead_data if args.post_dead_data is not None else (dd_project is not None)
     print(
         f"[pipeline] Packed WASM SHA-256={sha(raw_packed)[:12]} symbols={has_symbols} "
-        f"scope={effective_scope} postDeadData={use_post_dd} releaseBare={args.release_bare}"
+        f"scope={effective_scope} postDeadData={use_post_dd} releaseBare={release_bare} "
+        f"persistRegistry={persist_registry} negativeCheck={negative_check}"
     )
 
     # Stage 3: Instrument & Train
@@ -537,7 +545,7 @@ def run_pipeline(args):
     if winner_dir is not None:
         final_source = winner_dir
         final_manifest = winner_manifest
-        if args.release_bare:
+        if release_bare:
             print("[pipeline] Stage 6a: Emitting bare release build (dropping __cold_id diagnostics)")
             bare_base = out / "bare-base"
             bare_final = out / "bare"
@@ -558,15 +566,14 @@ def run_pipeline(args):
             )
             final_source = apply_post_strip_hook(project_root, bare_base, bare_final, post_strip_cmd)
             final_manifest = json.loads(Path(str(final_source) + ".json").read_text())
-            bare_groups = args.bare_verify_groups or args.groups
-            print(f"[pipeline] Stage 6b: Verifying bare release build ({bare_groups})")
+            print(f"[pipeline] Stage 6b: Verifying bare release build ({bare_verify_groups})")
             bare_code, bare_val_report = run_suite_cmd(
                 project_root,
                 adapter,
                 final_source,
                 out / "validate-bare",
                 "validate",
-                bare_groups,
+                bare_verify_groups,
                 concurrency,
                 args.boot_spans,
                 args.base_port + (args.max_rounds + 1) * 400,
@@ -584,7 +591,7 @@ def run_pipeline(args):
             events=discovered_events,
             window=args.window,
             gufa=args.gufa,
-            bare=args.release_bare,
+            bare=release_bare,
             post_dead_data=use_post_dd,
             dead_data_project=dd_project if use_post_dd else None,
             strip_scope=effective_scope,
@@ -603,7 +610,7 @@ def run_pipeline(args):
         (out / "ship.sha256").write_text(
             "\n".join(f"{digest}  {rel}" for rel, digest in sorted(h_win.items())) + "\n"
         )
-        if args.negative_check:
+        if negative_check:
             negative_res = run_negative_self_test(
                 project_root,
                 adapter,
@@ -618,7 +625,7 @@ def run_pipeline(args):
                 args.base_port,
                 negative_probe_cmd=negative_probe_cmd,
             )
-        if args.persist_registry:
+        if persist_registry:
             if all_new_symbols and symbol_registry:
                 save_symbol_registry(symbol_registry, all_new_symbols)
             if shapes_registry:
@@ -640,7 +647,7 @@ def run_pipeline(args):
         "gufa": args.gufa,
         "postDeadData": use_post_dd,
         "postDeadDataStats": (report_manifest or {}).get("postDeadData"),
-        "releaseBare": args.release_bare,
+        "releaseBare": release_bare,
         "removedCount": len(removed_list) if isinstance(removed_list, list) else int(removed_list),
         "rounds": rounds_run,
         "reproducible": reproducible,
@@ -664,12 +671,28 @@ def run_pipeline(args):
     return summary
 
 
+def resolve_bool(cli_value, cfg_value, default):
+    if cli_value is not None:
+        return bool(cli_value)
+    if cfg_value is not None:
+        return bool(cfg_value)
+    return bool(default)
+
+
+def resolve_out_dir(project_root, cli_out, platform, cfg):
+    if cli_out is not None:
+        return Path(cli_out).resolve()
+    base = cfg.get("outBaseDir") or "builds"
+    stamp = datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
+    return (Path(project_root).resolve() / base / f"{platform}-cut-{stamp}").resolve()
+
+
 def build_parser():
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("--project", type=Path, default=Path.cwd(), help="Consumer project root directory")
     cli.add_argument("--config", type=Path, default=None, help="Path to webgl-cut.json (default <project>/.claude/webgl-cut.json)")
     cli.add_argument("--platform", required=True, help="Target platform name (e.g. website, crazygames, itch)")
-    cli.add_argument("--out", type=Path, required=True)
+    cli.add_argument("--out", type=Path, default=None, help="Output directory (default builds/<platform>-cut-<timestamp>)")
     cli.add_argument("--rev", default="HEAD")
     cli.add_argument("--reuse-export", type=Path, default=None)
     cli.add_argument("--reuse-packed", type=Path, default=None)
@@ -685,7 +708,8 @@ def build_parser():
     cli.add_argument("--no-gufa", dest="gufa", action="store_false")
     cli.add_argument("--post-dead-data", action="store_true", default=None)
     cli.add_argument("--no-post-dead-data", dest="post_dead_data", action="store_false")
-    cli.add_argument("--release-bare", action="store_true", default=False)
+    cli.add_argument("--release-bare", action="store_true", default=None, help="Emit bare release build (default: on)")
+    cli.add_argument("--no-release-bare", dest="release_bare", action="store_false")
     cli.add_argument("--bare-verify-groups", default=None)
     cli.add_argument("--no-post-strip", action="store_true", default=False)
     cli.add_argument("--groups", default="all")
@@ -695,8 +719,10 @@ def build_parser():
     cli.add_argument("--max-rounds", type=int, default=3)
     cli.add_argument("--budget", type=int, default=None)
     cli.add_argument("--base-port", type=int, default=8910)
-    cli.add_argument("--persist-registry", action="store_true")
-    cli.add_argument("--negative-check", action="store_true")
+    cli.add_argument("--persist-registry", action="store_true", default=None, help="Save recovered symbols/shapes to registry (default: on)")
+    cli.add_argument("--no-persist-registry", dest="persist_registry", action="store_false")
+    cli.add_argument("--negative-check", action="store_true", default=None, help="Run forced-trap negative self-test (default: on)")
+    cli.add_argument("--no-negative-check", dest="negative_check", action="store_false")
     cli.add_argument("--skip-preflight", action="store_true")
     cli.add_argument("--skip-unit-tests", action="store_true")
     return cli

@@ -30,7 +30,8 @@ Place project values in `<game>/.claude/webgl-cut.json` (no game code or paths i
   "postStripCmd": null,
   "clusterUrl": "http://127.0.0.1:7401/ready",
   "budget": 3800000,
-  "concurrency": 8
+  "concurrency": 8,
+  "bareVerifyGroups": "boot,tutorial,campaign,menus,lifecycle,faults"
 }
 ```
 
@@ -46,18 +47,14 @@ The game adapter exports:
 
 ## Common commands (from the game root)
 
+Production defaults are **on by default**: `engine-bcl-1hop`, `--release-bare`, `--persist-registry`, `--negative-check`, `BINARYEN_CORES=min(6, cpus)`, and auto `--out builds/<platform>-cut-<timestamp>` (override with `--out`, `--no-release-bare`, `--no-persist-registry`, `--no-negative-check`, or `.claude/webgl-cut.json`).
+
 ```bash
 # Full end-to-end cut, auto-converge, bare release, reproducibility check, and negative self-test
-BINARYEN_CORES=6 python3 "$WC/pipeline.py" \
-  --platform crazygames \
-  --out builds/cut-release \
-  --strip-scope engine-bcl-1hop \
-  --release-bare \
-  --bare-verify-groups boot,tutorial,menus,lifecycle,faults \
-  --negative-check
+python3 "$WC/pipeline.py" --platform crazygames
 
 # Reuse an existing packed build + coverage profile (fast iteration)
-BINARYEN_CORES=6 python3 "$WC/pipeline.py" \
+python3 "$WC/pipeline.py" \
   --platform crazygames \
   --reuse-packed builds/e2e/packed \
   --reuse-profile builds/e2e/observed.profile \

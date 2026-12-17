@@ -8,7 +8,14 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from pipeline import format_cmd, load_project_config, resolve_project_path
+from pipeline import (
+    build_parser,
+    format_cmd,
+    load_project_config,
+    resolve_bool,
+    resolve_out_dir,
+    resolve_project_path,
+)
 
 
 class PipelineConfigTests(unittest.TestCase):
@@ -34,6 +41,31 @@ class PipelineConfigTests(unittest.TestCase):
         self.assertEqual(resolve_project_path(root, "/abs/b.mjs"), Path("/abs/b.mjs"))
         cmd = format_cmd(["bash", "build.sh", "{platform}", "{export}"], platform="crazygames", export="/out")
         self.assertEqual(cmd, ["bash", "build.sh", "crazygames", "/out"])
+
+    def test_release_defaults_and_opt_outs(self):
+        parser = build_parser()
+        minimal = parser.parse_args(["--platform", "crazygames"])
+        self.assertIsNone(minimal.out)
+        self.assertIsNone(minimal.release_bare)
+        self.assertIsNone(minimal.persist_registry)
+        self.assertIsNone(minimal.negative_check)
+        self.assertTrue(resolve_bool(minimal.release_bare, None, True))
+        self.assertTrue(resolve_bool(minimal.persist_registry, None, True))
+        self.assertTrue(resolve_bool(minimal.negative_check, None, True))
+        self.assertFalse(resolve_bool(minimal.release_bare, False, True))
+
+        opt_out = parser.parse_args(
+            ["--platform", "crazygames", "--no-release-bare", "--no-persist-registry", "--no-negative-check"]
+        )
+        self.assertFalse(resolve_bool(opt_out.release_bare, True, True))
+        self.assertFalse(resolve_bool(opt_out.persist_registry, True, True))
+        self.assertFalse(resolve_bool(opt_out.negative_check, True, True))
+
+        out_default = resolve_out_dir(Path("/tmp/demo-game"), None, "crazygames", {})
+        self.assertEqual(out_default.parent, Path("/tmp/demo-game/builds").resolve())
+        self.assertTrue(out_default.name.startswith("crazygames-cut-"))
+        out_explicit = resolve_out_dir(Path("/tmp/demo-game"), Path("/tmp/custom"), "crazygames", {})
+        self.assertEqual(out_explicit, Path("/tmp/custom").resolve())
 
 
 if __name__ == "__main__":
