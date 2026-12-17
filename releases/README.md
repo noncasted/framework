@@ -47,6 +47,7 @@ A game stands on a release, not on a random commit, and gets the list of what to
 | [0.24.0](0.24.0.md) | 2026-12-14 | MemoryPack 1.22.0, .NET 10 / C# 14 (`common`, `shared`, file-scoped namespaces, extension blocks), Unity `7000.0.0b1`, Roslyn 5.0.0 `ContainerGenerator` & `FWR007`–`FWR009`, `required`/`init` protocol messages | Yes: Unity `7000.0.0b1`, `MemoryPack` `1.22.0`, `required`/`init` protocol message construction |
 | [0.24.1](0.24.1.md) | 2026-12-14 | Lightbox 3D model previews (`visualize`), Unity `7000.0.0b1` WebGL baseline measurements, Unity 7 `.NET 10` docs and `-enable-alc-leak-detection` in `test-all.sh` | No |
 | [0.25.0](0.25.0.md) | 2026-12-15 | Lower allocation costs for generated containers and entities, combined Rider solution, Devvit lockfile fix | Only hand-written factories that mutate or rebuild the active builder |
+| [0.25.1](0.25.1.md) | 2026-12-17 | Shared `webgl-cut` WASM cutting & parallel verification pipeline, lossless `global-metadata.dat` v2 repacker, mobile/Safari-hardened `engine-bcl-1hop` policy, `aggressive-cut` measurements and `webgl-cut` skill | No |
 
 ## Versions
 
