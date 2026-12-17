@@ -8,6 +8,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from post_dead_data import find_dead_data_project
 from pipeline import (
     build_parser,
     format_cmd,
@@ -41,6 +42,19 @@ class PipelineConfigTests(unittest.TestCase):
         self.assertEqual(resolve_project_path(root, "/abs/b.mjs"), Path("/abs/b.mjs"))
         cmd = format_cmd(["bash", "build.sh", "{platform}", "{export}"], platform="crazygames", export="/out")
         self.assertEqual(cmd, ["bash", "build.sh", "crazygames", "/out"])
+
+    def test_cached_relink_needs_a_player_graph(self):
+        with tempfile.TemporaryDirectory() as work:
+            packed = Path(work) / "packed"
+            project = Path(work) / "src/client"
+            base = project / "DeadData/tmp/emscripten_temp/emcc-01-base.wasm"
+            base.parent.mkdir(parents=True)
+            base.touch()
+            self.assertIsNone(find_dead_data_project(packed))
+            graph = project / "Library/Bee/Player-WebGL.dag.json"
+            graph.parent.mkdir(parents=True)
+            graph.touch()
+            self.assertEqual(find_dead_data_project(packed), project)
 
     def test_release_defaults_and_opt_outs(self):
         parser = build_parser()

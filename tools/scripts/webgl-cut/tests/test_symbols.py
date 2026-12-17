@@ -16,6 +16,7 @@ from player import BIN, MARKER, sha
 from profile import record
 from strip import build as strip_build
 from symbols import (
+    summarize_profile,
     classify_function,
     evaluate_policy,
     extract_symbol_map,
@@ -135,6 +136,15 @@ class SymbolsPolicyTests(unittest.TestCase):
             self.assertEqual(res["breakdown"]["emscripten"]["strippable"], 0)
             self.assertEqual(res["breakdown"]["bcl"]["strippable"], 1)
             self.assertEqual(res["breakdown"]["unity"]["strippable"], 1)
+
+            # Match a previously exercised native or managed function by its project
+            # fingerprint, even if it is named and absent from the current profile.
+            packed = w / "packed"
+            write_fake_build(packed, stripped)
+            sidecar_path(packed).write_text(json.dumps(smap))
+            summary = summarize_profile(packed, extra_retained={4})
+            self.assertEqual(summary["breakdown"]["bcl"]["strippable"], 0)
+            self.assertEqual(summary["breakdown"]["unity"]["strippable"], 1)
 
             # Now record bcl_dead in portable symbol registry -> survives even if indices shift!
             reg_path = w / "retained-symbols.json"

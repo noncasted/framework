@@ -19,7 +19,7 @@ from pathlib import Path
 from player import BIN, file as build_file, read, sha
 from post_dead_data import find_dead_data_project
 from profile import instrument, merge
-from retention import remember as remember_shapes
+from retention import portable, remember as remember_shapes
 from strip import build as strip_build
 from symbols import (
     POLICY_PATH,
@@ -235,6 +235,7 @@ def run_negative_self_test(
     work_registry,
     base_port,
     negative_probe_cmd=None,
+    extra_retained=(),
 ):
     raw = read(packed_dir, ".wasm.br")
     from wasm_binary import Module
@@ -262,6 +263,7 @@ def run_negative_self_test(
         strip_scope=strip_scope,
         policy_path=policy_path,
         symbol_registry_path=work_registry,
+        extra_retained=extra_retained,
     )
     if negative_probe_cmd:
         cmd = format_cmd(negative_probe_cmd, build=str(neg_build), out=str(neg_run), port=str(base_port + 500))
@@ -419,6 +421,13 @@ def run_pipeline(args):
     effective_scope = args.strip_scope or cfg.get("stripScope")
     if effective_scope is None:
         effective_scope = "engine-bcl-1hop" if has_symbols else "legacy"
+    # Matching a project fingerprint can only prevent a removal. Resolve once against
+    # the packed input so every build (including the negative probe) uses the same IDs.
+    extra_retained = set()
+    if cfg.get("protectAllShapes"):
+        if not shapes_registry or not shapes_registry.is_file():
+            raise FileNotFoundError("protectAllShapes needs a populated shapesRegistry")
+        extra_retained = portable(raw_packed, shapes_registry)
     dd_project = find_dead_data_project(packed)
     use_post_dd = args.post_dead_data if args.post_dead_data is not None else (dd_project is not None)
     print(
@@ -455,6 +464,7 @@ def run_pipeline(args):
             scope=effective_scope if effective_scope != "legacy" else "engine-bcl-1hop",
             policy_path=policy_path,
             registry_path=symbol_registry,
+            extra_retained=extra_retained,
         )
         (out / "coverage-summary.json").write_text(json.dumps(cov, indent=2) + "\n")
         print(
@@ -498,6 +508,7 @@ def run_pipeline(args):
             strip_scope=effective_scope,
             policy_path=policy_path,
             symbol_registry_path=work_registry,
+            extra_retained=extra_retained,
         )
         candidate = apply_post_strip_hook(project_root, base_cand, final_cand, post_strip_cmd)
         last_candidate_dir = candidate
@@ -563,6 +574,7 @@ def run_pipeline(args):
                 strip_scope=effective_scope,
                 policy_path=policy_path,
                 symbol_registry_path=work_registry,
+                extra_retained=extra_retained,
             )
             final_source = apply_post_strip_hook(project_root, bare_base, bare_final, post_strip_cmd)
             final_manifest = json.loads(Path(str(final_source) + ".json").read_text())
@@ -597,6 +609,7 @@ def run_pipeline(args):
             strip_scope=effective_scope,
             policy_path=policy_path,
             symbol_registry_path=work_registry,
+            extra_retained=extra_retained,
         )
         repro_dir = apply_post_strip_hook(project_root, repro_base, repro_final, post_strip_cmd)
         h_win = dir_hashes(final_source)
@@ -624,6 +637,7 @@ def run_pipeline(args):
                 work_registry,
                 args.base_port,
                 negative_probe_cmd=negative_probe_cmd,
+                extra_retained=extra_retained,
             )
         if persist_registry:
             if all_new_symbols and symbol_registry:

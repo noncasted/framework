@@ -114,7 +114,7 @@ def resolve_index(symbol_map, func_index):
     return symbol_map["functions"].get(str(func_index))
 
 
-def summarize_profile(build_dir, profile_path=None, scope="engine-bcl-1hop", policy_path=POLICY_PATH, registry_path=None):
+def summarize_profile(build_dir, profile_path=None, scope="engine-bcl-1hop", policy_path=POLICY_PATH, registry_path=None, extra_retained=()):
     raw = read(Path(build_dir), ".wasm.br")
     smap = load_symbol_map(build_dir, expected_original=sha(raw))
     if smap is None:
@@ -125,7 +125,7 @@ def summarize_profile(build_dir, profile_path=None, scope="engine-bcl-1hop", pol
         observed = {i for (i, _, _), (hit,) in zip(Module(raw).bodies(), flags, strict=True) if hit}
     policy = load_policy(policy_path)
     registry = load_symbol_registry(registry_path) if registry_path else {"version": 1, "symbols": {}}
-    res = evaluate_policy(smap, observed, scope=scope, policy=policy, registry=registry)
+    res = evaluate_policy(smap, observed, scope=scope, policy=policy, registry=registry, extra_retained=extra_retained)
     return {
         "build": str(build_dir),
         "scope": res["scope"],

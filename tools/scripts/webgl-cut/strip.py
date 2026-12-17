@@ -128,6 +128,7 @@ def build(
     strip_scope=None,
     policy_path=POLICY_PATH,
     symbol_registry_path=SYMBOLS_REGISTRY_PATH,
+    extra_retained=(),
 ):
     if minimum < 0 or ((size_only or bare) and force is not None):
         raise ValueError("Invalid threshold or negative test without diagnostics")
@@ -135,7 +136,7 @@ def build(
     original = check(raw, profile)["original"]
     selected = None if batch is None else batch_ids(batch, original)
     # A recorded call is evidence even when a random replay or network race takes a different path.
-    retained = protected(original)
+    retained = protected(original) | set(extra_retained)
     for path in events:
         event = json.loads(path.read_text())
         index = event["functionIndex"]
