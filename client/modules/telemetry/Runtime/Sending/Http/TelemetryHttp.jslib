@@ -158,44 +158,76 @@ var LibraryTelemetryHttp = {
                     platform: 'webgl',
                     buildVersion: state.buildVersion || ''
                 };
-                var startPayload = {
+                var errorItem = {
+                    time: 0,
+                    level: 'Exception',
+                    message: messageText,
+                    stack: stackText,
+                    repeat: 1,
+                    category: errorCategory
+                };
+
+                function sendLegacy() {
+                    var startPayload = {
+                        linkId: linkId,
+                        device: device,
+                        tags: ['crash'],
+                        startupId: state.zeroGuid,
+                        hasPrevious: false,
+                        previous: { sessionId: state.zeroGuid }
+                    };
+
+                    return telemetryHttpPostJson(state.baseUrl + '/start', startPayload).then(function (result) {
+                        if (result.status < 200 || result.status >= 300)
+                            return;
+
+                        var answer = null;
+
+                        try {
+                            answer = JSON.parse(result.text);
+                        } catch (error) {
+                            return;
+                        }
+
+                        if (!answer)
+                            return;
+
+                        if (answer.enabled === false) {
+                            state.disabled = true;
+                            return;
+                        }
+
+                        if (!answer.sessionId)
+                            return;
+
+                        return telemetryHttpPostJson(state.baseUrl + '/batch', buildBatch(linkId, answer.sessionId, 0)).then(function () {
+                            return telemetryHttpPostJson(state.baseUrl + '/end', {
+                                linkId: linkId,
+                                sessionId: answer.sessionId
+                            });
+                        });
+                    });
+                }
+
+                telemetryHttpPostJson(state.baseUrl + '/crash', {
                     linkId: linkId,
                     device: device,
                     tags: ['crash'],
-                    startupId: state.zeroGuid,
-                    hasPrevious: false,
-                    previous: { sessionId: state.zeroGuid }
-                };
+                    errors: [errorItem]
+                }).then(function (result) {
+                    if (result.status === 404 || result.status === 405)
+                        return sendLegacy();
 
-                telemetryHttpPostJson(state.baseUrl + '/start', startPayload).then(function (result) {
                     if (result.status < 200 || result.status >= 300)
                         return;
 
-                    var answer = null;
-
                     try {
-                        answer = JSON.parse(result.text);
+                        var answer = JSON.parse(result.text);
+
+                        if (answer && answer.enabled === false)
+                            state.disabled = true;
                     } catch (error) {
-                        return;
                     }
-
-                    if (!answer)
-                        return;
-
-                    if (answer.enabled === false) {
-                        state.disabled = true;
-                        return;
-                    }
-
-                    if (!answer.sessionId)
-                        return;
-
-                    return telemetryHttpPostJson(state.baseUrl + '/batch', buildBatch(linkId, answer.sessionId, 0)).then(function () {
-                        return telemetryHttpPostJson(state.baseUrl + '/end', {
-                            linkId: linkId,
-                            sessionId: answer.sessionId
-                        });
-                    });
                 }).catch(function () {});
             }
 

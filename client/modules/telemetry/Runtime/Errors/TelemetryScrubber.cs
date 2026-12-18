@@ -39,6 +39,8 @@ public static class TelemetryScrubber
     private static readonly Regex _queryOfPairs = Rule(@"[\w.\-%]+=[^&\s]*&[^\r\n]*");
     private static readonly Regex _pathWithQuery = Rule(@"\S*[/\\]\S*[?#][^\r\n]*");
     private static readonly Regex _email = Rule(@"[^\s<>()\[\],;:""']*@\S*");
+    // Safari formats WASM stack frames as 43326@wasm-function[43326]: keep them out of the email rule.
+    private static readonly Regex _safariWasmFrame = Rule(@"\A[A-Za-z0-9_.$<>-]*@wasm-function\[\d+\]\z");
     private static readonly Regex _guid = Rule(@"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}");
     private static readonly Regex _ipV4 = Rule(@"\b[0-9]{1,3}(?:\.[0-9]{1,3}){3}\b");
     private static readonly Regex _ipV6 = Rule(@"(^|[^0-9A-Za-z_:.<])((?:[0-9a-fA-F]{1,4})?(?::[0-9a-fA-F]{0,4}){2,7}(?:%\w+)?)", _options | RegexOptions.Multiline);
@@ -88,7 +90,7 @@ public static class TelemetryScrubber
         text = _queryAfterDelimiter.Replace(text, "<url>");
         text = _queryOfPairs.Replace(text, "<url>");
         text = _personalValue.Replace(text, ScrubPersonalValue);
-        text = _email.Replace(text, "<email>");
+        text = _email.Replace(text, ScrubEmail);
         text = _guid.Replace(text, "<guid>");
         text = _ipV4.Replace(text, "<ip>");
         text = _ipV6.Replace(text, ScrubIpV6);
@@ -140,6 +142,11 @@ public static class TelemetryScrubber
         }
 
         return result == null ? text : result.Append(text, copied, text.Length - copied).ToString();
+    }
+
+    private static string ScrubEmail(Match match)
+    {
+        return _safariWasmFrame.IsMatch(match.Value) ? match.Value : "<email>";
     }
 
     private static string ScrubSecretValue(Match match)

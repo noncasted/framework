@@ -43,6 +43,15 @@ public class ScrubberTests
         ReadCorpus().Should().HaveCountGreaterThan(40);
     }
 
+    [Fact]
+    public void SafariWasmFrames_AreNotScrubbedAsEmails()
+    {
+        var scrubbed = Scrubber.Scrub("RuntimeError: Unreachable\n43326@wasm-function[43326]\n894@wasm-function[894]");
+
+        scrubbed.Should().NotContain("<email>");
+        scrubbed.Should().Contain("@wasm-function[<n>]");
+    }
+
     [Theory]
     [InlineData("NullReferenceException: Object reference not set to an instance of an object")]
     [InlineData("Game.Swarm.Player:Update ()\nUnityEngine.Debug:LogError (object)")]

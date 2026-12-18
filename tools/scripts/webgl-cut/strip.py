@@ -60,6 +60,23 @@ def extend(raw, tag, entry):
     return section(raw, tag, encode(count + 1) + raw[start:last] + entry), count
 
 
+def exported_functions(module):
+    """Return all function indices exported from the WASM module (Export section kind == 0)."""
+    sec = module.section(7)
+    if sec is None:
+        return set()
+    _, _, p, _ = sec
+    count, p = uleb(module.data, p)
+    result = set()
+    for _ in range(count):
+        _, p = name(module.data, p)
+        kind = module.data[p]
+        idx, p = uleb(module.data, p + 1)
+        if kind == 0:
+            result.add(idx)
+    return result
+
+
 def batch_ids(path, original):
     plan = json.loads(path.read_text())
     if plan["original"] != original:
@@ -136,7 +153,11 @@ def build(
     original = check(raw, profile)["original"]
     selected = None if batch is None else batch_ids(batch, original)
     # A recorded call is evidence even when a random replay or network race takes a different path.
+    # Always retain all exported WASM functions (SetFullscreen, SendPasteEvent, GetMetricsInfo, etc.)
+    # so host/portal JS wrappers and browser DOM event listeners can never trap on a stripped export.
     retained = protected(original) | set(extra_retained)
+    if selected is None:
+        retained |= exported_functions(Module(raw))
     for path in events:
         event = json.loads(path.read_text())
         index = event["functionIndex"]

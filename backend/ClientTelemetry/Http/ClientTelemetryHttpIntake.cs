@@ -18,6 +18,7 @@ public static class ClientTelemetryHttpIntake
         group.MapPost("/batch", Batch);
         group.MapPost("/end", End);
         group.MapPost("/startup", Startup);
+        group.MapPost("/crash", Crash);
 
         return group;
     }
@@ -55,5 +56,21 @@ public static class ClientTelemetryHttpIntake
             return Results.BadRequest();
 
         return Results.Json(await links.Of(request.LinkId).AcceptStartup(TelemetryHttpMapping.ToStartupTrace(request), default));
+    }
+
+    private static async Task<IResult> Crash(HttpTelemetryCrash request, ClientTelemetryHttpLinks links)
+    {
+        if (request.LinkId == Guid.Empty)
+            return Results.BadRequest();
+
+        var connection = links.Of(request.LinkId);
+        var started = await connection.Start(TelemetryHttpMapping.ToCrashStart(request));
+
+        if (!started.Enabled || started.SessionId == Guid.Empty)
+            return Results.Json(started);
+
+        await connection.Accept(TelemetryHttpMapping.ToCrashBatch(started.SessionId, request));
+        await connection.End(new Shared.SharedClientTelemetry.SessionEnd { SessionId = started.SessionId });
+        return Results.Json(started);
     }
 }

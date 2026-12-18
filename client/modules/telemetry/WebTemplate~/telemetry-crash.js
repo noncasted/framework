@@ -192,60 +192,87 @@
         sentCount++;
 
         var linkId = newUuid();
-        var startPayload = {
-            linkId: linkId,
-            device: readDevice(),
-            tags: tags,
-            startupId: zeroGuid,
-            hasPrevious: false,
-            previous: { sessionId: zeroGuid }
+        var device = readDevice();
+        var errorItem = {
+            time: 0,
+            level: 'Exception',
+            message: entry.message,
+            stack: entry.stack,
+            repeat: 1,
+            category: entry.category
         };
 
-        postJson(baseUrl + '/start', startPayload).then(function (result) {
+        function sendLegacy() {
+            var startPayload = {
+                linkId: linkId,
+                device: device,
+                tags: tags,
+                startupId: zeroGuid,
+                hasPrevious: false,
+                previous: { sessionId: zeroGuid }
+            };
+
+            return postJson(baseUrl + '/start', startPayload).then(function (result) {
+                if (result.status < 200 || result.status >= 300)
+                    return;
+
+                var answer = null;
+
+                try {
+                    answer = JSON.parse(result.text);
+                } catch (error) {
+                    return;
+                }
+
+                if (!answer)
+                    return;
+
+                if (answer.enabled === false) {
+                    disabled = true;
+                    return;
+                }
+
+                if (!answer.sessionId)
+                    return;
+
+                var batchPayload = {
+                    linkId: linkId,
+                    sessionId: answer.sessionId,
+                    names: [],
+                    samples: [],
+                    errors: [errorItem],
+                    marks: []
+                };
+
+                return postJson(baseUrl + '/batch', batchPayload).then(function () {
+                    return postJson(baseUrl + '/end', {
+                        linkId: linkId,
+                        sessionId: answer.sessionId
+                    });
+                });
+            });
+        }
+
+        // Single atomic keepalive POST so page reloads/closes cannot drop the error body after /start.
+        postJson(baseUrl + '/crash', {
+            linkId: linkId,
+            device: device,
+            tags: tags,
+            errors: [errorItem]
+        }).then(function (result) {
+            if (result.status === 404 || result.status === 405)
+                return sendLegacy();
+
             if (result.status < 200 || result.status >= 300)
                 return;
 
-            var answer = null;
-
             try {
-                answer = JSON.parse(result.text);
+                var answer = JSON.parse(result.text);
+
+                if (answer && answer.enabled === false)
+                    disabled = true;
             } catch (error) {
-                return;
             }
-
-            if (!answer)
-                return;
-
-            if (answer.enabled === false) {
-                disabled = true;
-                return;
-            }
-
-            if (!answer.sessionId)
-                return;
-
-            var batchPayload = {
-                linkId: linkId,
-                sessionId: answer.sessionId,
-                names: [],
-                samples: [],
-                errors: [{
-                    time: 0,
-                    level: 'Exception',
-                    message: entry.message,
-                    stack: entry.stack,
-                    repeat: 1,
-                    category: entry.category
-                }],
-                marks: []
-            };
-
-            return postJson(baseUrl + '/batch', batchPayload).then(function () {
-                return postJson(baseUrl + '/end', {
-                    linkId: linkId,
-                    sessionId: answer.sessionId
-                });
-            });
         }).catch(function () {});
     }
 

@@ -72,7 +72,10 @@
     "^il2cpp::vm::Exception",
     "^il2cpp_codegen_raise",
     "^il2cpp::gc::",
-    "^il2cpp_(init|shutdown)"
+    "^il2cpp_(init|shutdown)",
+    "ApplicationWantsToQuit",
+    "AudioSource::RemoveFromManager",
+    "MonoBehaviour_CUSTOM_IsObjectMonoBehaviour"
   ],
   "il2cppPatterns": [
     "^il2cpp",

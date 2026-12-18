@@ -28,7 +28,7 @@ function loadPage({ now = () => 1000, fetchImpl, loadBootScript = false, loadErr
     const defaultFetch = (url, options) => {
         fetchCalls.push({ url, options, body: JSON.parse(options.body) });
 
-        if (url.endsWith('/start'))
+        if (url.endsWith('/start') || url.endsWith('/crash'))
             return Promise.resolve({ status: 200, text: () => Promise.resolve('{"enabled":true,"sessionId":"11111111-1111-4111-8111-111111111111"}') });
 
         if (url.endsWith('/batch'))
@@ -244,14 +244,45 @@ test('when active session batch is rejected, falls back to standalone crash sess
     assert.deepStrictEqual(calls.map(c => c.url), [
         'https://meta.example/api/telemetry/start',
         'https://meta.example/api/telemetry/batch',
+        'https://meta.example/api/telemetry/crash'
+    ]);
+    assert.deepStrictEqual(calls[2].body.tags, ['crash']);
+    assert.strictEqual(calls[2].body.device.gpu, 'Adreno 730');
+    assert.strictEqual(calls[2].body.errors[0].message, 'RuntimeError: unreachable');
+});
+
+test('standalone crash falls back to /start -> /batch -> /end when backend returns 404 on /crash', async () => {
+    const calls = [];
+    const page = loadPage({
+        loadBootScript: true,
+        fetchImpl: (url, options) => {
+            const body = JSON.parse(options.body);
+            calls.push({ url, body });
+
+            if (url.endsWith('/crash'))
+                return Promise.resolve({ status: 404, text: () => Promise.resolve('') });
+
+            if (url.endsWith('/start'))
+                return Promise.resolve({ status: 200, text: () => Promise.resolve('{"enabled":true,"sessionId":"22222222-2222-4222-8222-222222222222"}') });
+
+            return Promise.resolve({ status: 200, text: () => Promise.resolve('{"enabled":true}') });
+        }
+    });
+
+    page.window.telemetryCrash.configure({ baseUrl: 'https://meta.example/api/telemetry', buildVersion: '0.2.0' });
+    page.window.telemetryCrash.report('WASM load failed', 'at loader.js', 'BootCrash');
+    await flushMicrotasks();
+    await flushMicrotasks();
+    await flushMicrotasks();
+
+    assert.deepStrictEqual(calls.map(c => c.url), [
+        'https://meta.example/api/telemetry/crash',
         'https://meta.example/api/telemetry/start',
         'https://meta.example/api/telemetry/batch',
         'https://meta.example/api/telemetry/end'
     ]);
-    assert.deepStrictEqual(calls[2].body.tags, ['crash']);
-    assert.strictEqual(calls[2].body.device.gpu, 'Adreno 730');
-    assert.strictEqual(calls[3].body.sessionId, '22222222-2222-4222-8222-222222222222');
-    assert.strictEqual(calls[4].body.sessionId, '22222222-2222-4222-8222-222222222222');
+    assert.strictEqual(calls[2].body.sessionId, '22222222-2222-4222-8222-222222222222');
+    assert.strictEqual(calls[2].body.errors[0].message, 'WASM load failed');
 });
 
 test('crash between sessions after /end opens a standalone crash session', async () => {
@@ -281,12 +312,10 @@ test('crash between sessions after /end opens a standalone crash session', async
     assert.deepStrictEqual(urls, [
         'https://meta.example/api/telemetry/start',
         'https://meta.example/api/telemetry/end',
-        'https://meta.example/api/telemetry/start',
-        'https://meta.example/api/telemetry/batch',
-        'https://meta.example/api/telemetry/end'
+        'https://meta.example/api/telemetry/crash'
     ]);
     assert.deepStrictEqual(page.fetchCalls[2].body.tags, ['crash']);
-    assert.strictEqual(page.fetchCalls[3].body.errors[0].message, 'RuntimeError: unreachable');
+    assert.strictEqual(page.fetchCalls[2].body.errors[0].message, 'RuntimeError: unreachable');
 });
 
 test('cross-origin empty-stack Script error outside a session does not open a crash session', async () => {
@@ -350,17 +379,15 @@ test('pre-WASM boot script reports load failure and hands off cleanly to Telemet
     await flushMicrotasks();
 
     assert.deepStrictEqual(page.fetchCalls.map(c => c.url), [
-        'https://meta.example/api/telemetry/start',
-        'https://meta.example/api/telemetry/batch',
-        'https://meta.example/api/telemetry/end'
+        'https://meta.example/api/telemetry/crash'
     ]);
     assert.deepStrictEqual(page.fetchCalls[0].body.tags, ['boot_crash']);
     assert.strictEqual(page.fetchCalls[0].body.device.browser, 'Chrome');
     assert.strictEqual(page.fetchCalls[0].body.device.browserMajor, 130);
     assert.strictEqual(page.fetchCalls[0].body.device.os, 'Windows');
     assert.strictEqual(page.fetchCalls[0].body.device.buildVersion, '0.2.0');
-    assert.strictEqual(page.fetchCalls[1].body.errors[0].category, 'BootCrash');
-    assert.ok(!page.fetchCalls[1].body.errors[0].stack.includes('game.example'));
+    assert.strictEqual(page.fetchCalls[0].body.errors[0].category, 'BootCrash');
+    assert.ok(!page.fetchCalls[0].body.errors[0].stack.includes('game.example'));
 
     // Handoff when WebTelemetryHttp configures: boot script removes its listeners, only TelemetryHttp listens.
     page.configureHttp('https://meta.example/api/telemetry', '0.2.0');

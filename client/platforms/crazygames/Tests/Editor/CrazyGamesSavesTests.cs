@@ -1,10 +1,13 @@
 using System;
+using System.Text.RegularExpressions;
 using NUnit.Framework;
+using UnityEngine;
+using UnityEngine.TestTools;
 
 namespace Global.Publisher.CrazyGames.Tests;
 
-// The saves round trip through the Data module, a broken blob fails one start and is kept, a save above the limit of
-// the Data module is refused and leaves the stored one as it was.
+// The saves round trip through the Data module, a broken blob is backed up and recovered cleanly, a save above the
+// limit of the Data module is refused and leaves the stored one as it was.
 public class CrazyGamesSavesTests
 {
     private const string Key = "crazygames_save_v1";
@@ -68,27 +71,33 @@ public class CrazyGamesSavesTests
     }
 
     [Test]
-    public void CorruptSave_FailsOnce_KeptUnderOwnKey()
+    public void CorruptSave_RecoversCleanly_KeptUnderOwnKey()
     {
         const string blob = "{not json";
         var sdk = new FakeCrazyGamesSdk();
         sdk.SetData(Key, blob);
 
-        var exception = Assert.Catch<Exception>(() => Loaded(sdk));
-        StringAssert.Contains(CorruptKey, exception.Message);
+        LogAssert.Expect(LogType.Error, new Regex("crazygames_save_v1 is broken"));
+        var saves = Loaded(sdk);
 
-        Assert.DoesNotThrow(() => Loaded(sdk), "the same corrupt save fails every start");
+        Assert.AreEqual(0, saves.Get<SavedData>().Value);
         Assert.AreEqual(blob, sdk.Data[CorruptKey]);
+        Assert.IsFalse(sdk.Data.ContainsKey(Key));
+        Assert.DoesNotThrow(() => Loaded(sdk));
     }
 
     [Test]
-    public void BrokenEntry_FailsOnce()
+    public void BrokenEntry_RecoversCleanly()
     {
         var sdk = new FakeCrazyGamesSdk();
         sdk.SetData(Key, "{\"Entries\":[{\"Key\":\"a\",\"Value\":\"\"}]}");
 
-        Assert.Catch<Exception>(() => Loaded(sdk));
-        Assert.DoesNotThrow(() => Loaded(sdk));
+        LogAssert.Expect(LogType.Error, new Regex("crazygames_save_v1 is broken"));
+        var saves = Loaded(sdk);
+
+        Assert.AreEqual(0, saves.Get<SavedData>().Value);
+        Assert.IsTrue(sdk.Data.ContainsKey(CorruptKey));
+        Assert.IsFalse(sdk.Data.ContainsKey(Key));
     }
 
     [Test]

@@ -10,7 +10,7 @@ import unittest
 from pathlib import Path
 
 from player import sha
-from strip import BIN, FEATURES, GUFA_PASSES, PASSES, batch_ids, build, encode, rewrite
+from strip import BIN, FEATURES, GUFA_PASSES, PASSES, batch_ids, build, encode, exported_functions, rewrite
 from traces import calls
 from wasm_binary import Module, sleb
 
@@ -35,6 +35,7 @@ class TrapTests(unittest.TestCase):
             wasm = src.with_suffix(".wasm")
             src.write_text("""(module
               (import "test" "fn" (func))
+              (memory (export "memory") 1)
               (global (mut i32) (i32.const 0))
               (func (export "hit"))
               (func (export "first"))
@@ -85,6 +86,7 @@ class TrapTests(unittest.TestCase):
             src, wasm = folder / "test.wat", folder / "test.wasm"
             src.write_text("""(module
               (import "test" "fn" (func))
+              (memory (export "memory") 1)
               (global (mut i32) (i32.const 0))
               (func (export "hit"))
               (func (export "miss")))""")
@@ -117,6 +119,7 @@ class TrapTests(unittest.TestCase):
             src, wasm = folder / "test.wat", folder / "test.wasm"
             src.write_text("""(module
               (import "test" "fn" (func))
+              (memory (export "memory") 1)
               (global (mut i32) (i32.const 0))
               (func (export "play") (result i32) (i32.const 42)))""")
             subprocess.run(
@@ -151,6 +154,63 @@ class TrapTests(unittest.TestCase):
                     input=wasm.read_bytes(),
                 )
                 self.assertEqual(result.strip(), b"trap 1" if force else b"42")
+
+    def test_exported_functions_are_extracted_and_retained_by_build(self):
+        with tempfile.TemporaryDirectory() as work:
+            folder = Path(work)
+            src, wasm = folder / "test.wat", folder / "test.wasm"
+            src.write_text("""(module
+              (import "test" "fn" (func))
+              (memory (export "memory") 1)
+              (global (mut i32) (i32.const 0))
+              (func (export "hit"))
+              (func (export "cold_export") (result i32) (i32.const 7))
+              (func (result i32) (i32.const 9)))""")
+            subprocess.run(
+                [BIN / "wasm-as", src, "--all-features", "-o", wasm], check=True
+            )
+            data = wasm.read_bytes()
+            self.assertEqual(exported_functions(Module(data)), {1, 2})
+
+            # Instrument and execute only hit() so cold_export (2) and internal (3) are unobserved.
+            inst = folder / "inst.wasm"
+            subprocess.run(
+                [BIN / "wasm-split", "--instrument", "--all-features", wasm, "-o", inst],
+                check=True,
+            )
+            coverage = subprocess.check_output(
+                [
+                    "node",
+                    "-e",
+                    """
+                const mod = new WebAssembly.Module(require('fs').readFileSync(0));
+                const e = new WebAssembly.Instance(mod,{test:{fn(){}}}).exports;
+                e.hit();
+                const size = e.__write_profile(0, 0);
+                e.__write_profile(0, size);
+                process.stdout.write(Buffer.from(new Uint8Array(e.memory.buffer, 0, size)));
+                """,
+                ],
+                input=inst.read_bytes(),
+            )
+            src_build = folder / "src"
+            (src_build / "Build").mkdir(parents=True)
+            wasm_name = "0" * 32 + ".wasm.br"
+            (src_build / "index.html").write_text(wasm_name)
+            (src_build / "Build" / wasm_name).write_bytes(
+                subprocess.check_output(["brotli", "-c"], input=data)
+            )
+            profile = folder / "training"
+            profile.write_bytes(coverage)
+            (folder / "training.json").write_text(
+                json.dumps({"original": sha(data), "profile": sha(coverage)})
+            )
+            target = folder / "out"
+            build(src_build, target, profile, 0, strip_scope="legacy")
+            manifest = json.loads(Path(str(target) + ".json").read_text())
+            self.assertIn(2, manifest["retained"])
+            self.assertNotIn(2, manifest["removed"])
+            self.assertIn(3, manifest["removed"])
 
 
 if __name__ == "__main__":

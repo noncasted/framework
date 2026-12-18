@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Text;
 using Cysharp.Threading.Tasks;
+using Internal;
 using UnityEngine;
 
 namespace Global.Publisher.CrazyGames;
@@ -11,6 +12,8 @@ namespace Global.Publisher.CrazyGames;
 // the load completes in the call; its writes are sent by the SDK with a debounce of about a second.
 public class CrazyGamesSaves : ISaves
 {
+    private static readonly ILog _log = Logs.Of(typeof(CrazyGamesSaves));
+
     public CrazyGamesSaves(ICrazyGamesSdk sdk)
     {
         _sdk = sdk;
@@ -49,14 +52,24 @@ public class CrazyGamesSaves : ISaves
         }
         catch (Exception exception)
         {
-            // As ItchSaves: the start fails loudly once, the blob is kept for the report, the next start is empty.
+            // Keep the broken blob for diagnostics and recover with clean saves instead of aborting boot.
             _entries.Clear();
-            _sdk.SetData(CorruptKey, raw);
-            _sdk.DeleteData(Key);
 
-            throw new InvalidOperationException(
-                $"[CrazyGamesSaves] {Key} is broken, kept as {CorruptKey}: the saves start empty from the next start",
-                exception);
+            try
+            {
+                _sdk.SetData(CorruptKey, raw);
+                _sdk.DeleteData(Key);
+            }
+            catch (Exception backupException)
+            {
+                _log.Warning("Failed to back up corrupt save {Key}: {Message}", Key, backupException.Message);
+            }
+
+            _log.Error(
+                "{Key} is broken, kept as {CorruptKey}: recovered with empty saves ({Message})",
+                Key,
+                CorruptKey,
+                exception.Message);
         }
 
         return UniTask.CompletedTask;

@@ -35,6 +35,29 @@ internal static class TelemetryHttpMapping
         return new SharedClientTelemetry.SessionEnd { SessionId = end.SessionId };
     }
 
+    public static SharedClientTelemetry.SessionStart ToCrashStart(HttpTelemetryCrash crash)
+    {
+        return new SharedClientTelemetry.SessionStart
+        {
+            Device = ToDevice(crash.Device),
+            Tags = crash.Tags,
+            StartupId = Guid.Empty,
+            Previous = null
+        };
+    }
+
+    public static SharedClientTelemetry.Batch ToCrashBatch(Guid sessionId, HttpTelemetryCrash crash)
+    {
+        return new SharedClientTelemetry.Batch
+        {
+            SessionId = sessionId,
+            Names = [],
+            Samples = [],
+            Errors = Map(crash.Errors, ToError),
+            Marks = []
+        };
+    }
+
     public static SharedClientTelemetry.StartupTrace ToStartupTrace(HttpTelemetryStartupTrace trace)
     {
         return new SharedClientTelemetry.StartupTrace

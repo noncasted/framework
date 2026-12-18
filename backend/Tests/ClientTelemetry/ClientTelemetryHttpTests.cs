@@ -113,6 +113,33 @@ public class ClientTelemetryHttpTests : ClientTelemetryEndpointTest
         card.GetProperty("digest").GetProperty("warningCount").GetInt32().Should().Be(1);
     }
 
+    [Fact]
+    public async Task ACrashOverHttp_RecordsErrorAndEndsInOneRequest()
+    {
+        EnableFlag(true);
+        var host = await StartHttpHost();
+        var link = Guid.NewGuid();
+        var json = $$"""
+            {"linkId":"{{link}}","device":{"platform":"webgl","buildVersion":"1.0","browser":"Safari","browserMajor":18,"os":"iPadOS","osMajor":18,"gpu":"",
+             "cores":4,"memoryClass":0,"screenWidth":1080,"screenHeight":740,"dpr":2},"tags":["boot_crash"],
+             "errors":[{"time":0,"level":"Exception","message":"RuntimeError: unreachable","stack":"43326@wasm-function[43326]","repeat":1,"category":"BootCrash"}]}
+            """;
+
+        var (status, body) = await Post(host, "/crash", json);
+
+        status.Should().Be(HttpStatusCode.OK);
+        body.GetProperty("enabled").GetBoolean().Should().BeTrue();
+        var session = body.GetProperty("sessionId").GetGuid();
+        session.Should().NotBe(Guid.Empty);
+
+        await TestWait.Until(async () => (await Reader.GetSession(session))?.Status == TelemetrySessionStatus.Ended);
+        var errors = await Get(host, $"/sessions/{session}/errors");
+        var item = errors.GetProperty("items")[0];
+        item.GetProperty("category").GetString().Should().Be("BootCrash");
+        item.GetProperty("stack").GetString().Should().Contain("@wasm-function[<n>]");
+        item.GetProperty("stack").GetString().Should().NotContain("<email>");
+    }
+
     // The silence of a link is the close of a socket.
     [Fact]
     public async Task ALinkSilentForIdleAfter_ClosesItsSessionAsLost()

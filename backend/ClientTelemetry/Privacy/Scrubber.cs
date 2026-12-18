@@ -34,6 +34,8 @@ public static class Scrubber
     private static readonly Regex _queryOfPairs = new(@"[\w.\-%]+=[^&\s]*&[^\r\n]*", _options);
     private static readonly Regex _pathWithQuery = new(@"\S*[/\\]\S*[?#][^\r\n]*", _options);
     private static readonly Regex _email = new(@"[^\s<>()\[\],;:""']*@\S*", _options);
+    // Safari formats WASM stack frames as 43326@wasm-function[43326]: keep them out of the email rule.
+    private static readonly Regex _safariWasmFrame = new(@"\A[A-Za-z0-9_.$<>-]*@wasm-function\[\d+\]\z", _options);
     private static readonly Regex _guid = new(@"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}", _options);
     private static readonly Regex _ipV4 = new(@"\b[0-9]{1,3}(?:\.[0-9]{1,3}){3}\b", _options);
     private static readonly Regex _ipV6 = new(@"(^|[^0-9A-Za-z_:.<])((?:[0-9a-fA-F]{1,4})?(?::[0-9a-fA-F]{0,4}){2,7}(?:%\w+)?)", _options | RegexOptions.Multiline);
@@ -83,7 +85,7 @@ public static class Scrubber
         text = _queryAfterDelimiter.Replace(text, "<url>");
         text = _queryOfPairs.Replace(text, "<url>");
         text = _personalValue.Replace(text, ScrubPersonalValue);
-        text = _email.Replace(text, "<email>");
+        text = _email.Replace(text, ScrubEmail);
         text = _guid.Replace(text, "<guid>");
         text = _ipV4.Replace(text, "<ip>");
         text = _ipV6.Replace(text, ScrubIpV6);
@@ -106,6 +108,11 @@ public static class Scrubber
         text = _fileName.Replace(text, "<file>");
         text = _word.Replace(text, ScrubWord);
         return text;
+    }
+
+    private static string ScrubEmail(Match match)
+    {
+        return _safariWasmFrame.IsMatch(match.Value) ? match.Value : "<email>";
     }
 
     private static string ScrubBraced(Match match)
