@@ -37,4 +37,8 @@ internal sealed class LocalContentDistribution : IContentDistribution
     public void Forget(ContentCatalogBundleEntry bundle, ContentCatalogFileEntry file)
     {
     }
+
+    public void Evict(ContentCatalogBundleEntry bundle, ContentCatalogFileEntry file)
+    {
+    }
 }

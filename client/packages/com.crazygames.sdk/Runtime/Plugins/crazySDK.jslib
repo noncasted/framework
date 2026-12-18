@@ -55,36 +55,62 @@ mergeInto(LibraryManager.library, {
       }
     };
 
-    var script = document.createElement('script');
-    script.src = 'https://sdk.crazygames.com/crazygames-sdk-v3.js';
-    document.head.appendChild(script);
-    script.addEventListener('load', function () {
-      window.CrazyGames.SDK.init(initOptions).then(function () {
-        SendMessage('CrazySDKSingleton', 'JSLibCallback_Init');
-        window.CrazyGames.SDK.ad
-          .hasAdblock()
-          .then(function (result) {
-            SendMessage('CrazySDKSingleton', 'JSLibCallback_AdblockDetectionResult', result ? 1 : 0);
+    var initStarted = false;
+    function startInit() {
+      if (initStarted) {
+        return;
+      }
+      initStarted = true;
+      if (!window.CrazyGames || !window.CrazyGames.SDK || typeof window.CrazyGames.SDK.init !== 'function') {
+        window.UnitySDK.logError('CrazyGames SDK is unavailable after script load');
+        return;
+      }
+      try {
+        window.CrazyGames.SDK.init(initOptions)
+          .then(function () {
+            SendMessage('CrazySDKSingleton', 'JSLibCallback_Init');
+            window.CrazyGames.SDK.ad
+              .hasAdblock()
+              .then(function (result) {
+                SendMessage('CrazySDKSingleton', 'JSLibCallback_AdblockDetectionResult', result ? 1 : 0);
+              })
+              .catch(function (error) {
+                window.UnitySDK.logError('Error while checking adblock:', error);
+                SendMessage('CrazySDKSingleton', 'JSLibCallback_AdblockDetectionResult', 0);
+              });
+            window.CrazyGames.SDK.game.addSettingsChangeListener(function (newSettings) {
+              SendMessage('CrazySDKSingleton', 'JSLibCallback_SettingsChangeListener', JSON.stringify(newSettings));
+            });
+            if (window.CrazyGames.SDK.game.addQualityChangeListener) {
+              window.CrazyGames.SDK.game.addQualityChangeListener(function (newQuality) {
+                SendMessage('CrazySDKSingleton', 'JSLibCallback_QualityChangeListener', newQuality);
+              });
+            }
+            window.CrazyGames.SDK.ad.addAdblockPopupListener(function (e) {
+              if (e === 'open') {
+                window.UnitySDK.unlockPointer();
+              }
+            });
           })
           .catch(function (error) {
-            window.UnitySDK.logError('Error while checking adblock:', error);
-            SendMessage('CrazySDKSingleton', 'JSLibCallback_AdblockDetectionResult', 0);
+            window.UnitySDK.logError('Error while initializing SDK:', error);
           });
-        window.CrazyGames.SDK.game.addSettingsChangeListener(function (newSettings) {
-          SendMessage('CrazySDKSingleton', 'JSLibCallback_SettingsChangeListener', JSON.stringify(newSettings));
-        });
-        if (window.CrazyGames.SDK.game.addQualityChangeListener) {
-          window.CrazyGames.SDK.game.addQualityChangeListener(function (newQuality) {
-            SendMessage('CrazySDKSingleton', 'JSLibCallback_QualityChangeListener', newQuality);
-          });
-        }
-        window.CrazyGames.SDK.ad.addAdblockPopupListener(function (e) {
-          if (e === 'open') {
-            window.UnitySDK.unlockPointer();
-          }
-        });
+      } catch (error) {
+        window.UnitySDK.logError('Error while calling SDK.init:', error);
+      }
+    }
+
+    if (window.CrazyGames && window.CrazyGames.SDK && typeof window.CrazyGames.SDK.init === 'function') {
+      startInit();
+    } else {
+      var script = document.createElement('script');
+      script.src = 'https://sdk.crazygames.com/crazygames-sdk-v3.js';
+      script.addEventListener('load', startInit);
+      script.addEventListener('error', function (error) {
+        window.UnitySDK.logError('Error while loading CrazyGames SDK script:', error);
       });
-    });
+      document.head.appendChild(script);
+    }
   },
 
   RegisterAuthListenerSDK: function () {

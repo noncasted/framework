@@ -46,6 +46,12 @@ internal static class WebContentFetch
         WebContentFetch_KeepOnly(ContentShippedPaths.Folder, string.Join("\n", urls));
     }
 
+    // Removes a single URL from the Cache API after the engine fails to load its bytes.
+    public static void Evict(string url)
+    {
+        WebContentFetch_Evict(url);
+    }
+
     private static async UniTask Await(IReadOnlyLifetime lifetime, int fetch, string what)
     {
         var isOver = false;
@@ -95,5 +101,8 @@ internal static class WebContentFetch
     // per line; an entry is kept when its URL without the query is one of them.
     [DllImport("__Internal")]
     private static extern void WebContentFetch_KeepOnly(string directory, string urls);
+
+    [DllImport("__Internal")]
+    private static extern void WebContentFetch_Evict(string url);
 }
 #endif

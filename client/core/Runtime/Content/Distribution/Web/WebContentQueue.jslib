@@ -59,20 +59,36 @@ mergeInto(LibraryManager.library, {
         }
     },
 
-    // The cache of the page, or null without the Cache API (plain http, old browsers): then every opening fetches.
+    // The cache of the page, or null without the Cache API (plain http, old browsers, or privacy shields whose
+    // window.caches getter throws SecurityError): then every opening fetches.
     $WebContentFetchCache__deps: ['$WebContentFetches'],
     $WebContentFetchCache: function () {
         if (WebContentFetches.cache !== null)
             return WebContentFetches.cache;
 
-        if (typeof caches === 'undefined') {
+        var cacheApi;
+
+        try {
+            cacheApi = typeof caches === 'undefined' ? undefined : caches;
+        } catch (error) {
+            console.log('[Content] The Cache API getter threw (' + error + '): the content is fetched on every opening');
+            WebContentFetches.cache = Promise.resolve(null);
+            return WebContentFetches.cache;
+        }
+
+        if (cacheApi === undefined || typeof cacheApi.open !== 'function') {
             console.log('[Content] No Cache API on ' + location.protocol + ' : the content is fetched on every opening');
             WebContentFetches.cache = Promise.resolve(null);
         } else {
-            WebContentFetches.cache = caches.open('content').catch(function (error) {
-                console.log('[Content] The Cache API refused to open the cache (' + error + '): the content is fetched on every opening');
-                return null;
-            });
+            try {
+                WebContentFetches.cache = cacheApi.open('content').catch(function (error) {
+                    console.log('[Content] The Cache API refused to open the cache (' + error + '): the content is fetched on every opening');
+                    return null;
+                });
+            } catch (error) {
+                console.log('[Content] The Cache API threw on open (' + error + '): the content is fetched on every opening');
+                WebContentFetches.cache = Promise.resolve(null);
+            }
         }
 
         return WebContentFetches.cache;

@@ -172,6 +172,9 @@ internal sealed class ContentStoredBundle
         }
         catch (Exception)
         {
+            foreach (var file in _bundle.Files)
+                _distribution.Evict(_bundle, file);
+
             Unload(loaded);
             throw;
         }

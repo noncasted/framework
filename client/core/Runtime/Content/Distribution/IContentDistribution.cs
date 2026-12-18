@@ -21,4 +21,7 @@ internal interface IContentDistribution
 
     // The bundle was unloaded: a fetched copy goes (the cache of the page keeps its bytes for the next fetch).
     void Forget(ContentCatalogBundleEntry bundle, ContentCatalogFileEntry file);
+
+    // The engine failed to open the fetched file (e.g. corrupt or truncated archive): evict it from persistent cache too.
+    void Evict(ContentCatalogBundleEntry bundle, ContentCatalogFileEntry file);
 }

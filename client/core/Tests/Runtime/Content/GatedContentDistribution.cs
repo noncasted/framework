@@ -76,4 +76,8 @@ internal sealed class GatedContentDistribution : IContentDistribution
         Forgotten++;
         File.Delete(PathOf(bundle, file));
     }
+
+    public void Evict(ContentCatalogBundleEntry bundle, ContentCatalogFileEntry file)
+    {
+    }
 }

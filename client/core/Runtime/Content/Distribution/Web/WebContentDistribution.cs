@@ -76,6 +76,12 @@ internal sealed class WebContentDistribution : IContentDistribution
             File.Delete(PathOf(bundle, file));
     }
 
+    public void Evict(ContentCatalogBundleEntry bundle, ContentCatalogFileEntry file)
+    {
+        if (bundle.IsPreloaded == false)
+            WebContentFetch.Evict(UrlOf(bundle, file));
+    }
+
     // What the server holds: the file of the build, .gz for a bundle shipped in gzip.
     private string UrlOf(ContentCatalogBundleEntry bundle, ContentCatalogFileEntry file)
     {
