@@ -87,7 +87,8 @@
     "::Finalize\\(\\)$",
     "(webgl::|ScreenManagerWebGL::|LocalFileSystemWebGL::)",
     "GfxDeviceGLES::HandleInvalidState",
-    "InvokeDeepLinkActivated|OnActiveQualityLevelChanged"
+    "InvokeDeepLinkActivated|OnActiveQualityLevelChanged",
+    "IBinary(Integer|Float)ParseAndFormatInfo"
   ],
   "il2cppPatterns": [
     "^il2cpp",
