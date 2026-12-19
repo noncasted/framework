@@ -6,6 +6,7 @@ duration, audio stream information and a poster frame for the strip of thumbnail
 over a spectrogram, drawn by ffmpeg) and played by a <video> of its own player.
 """
 import json
+import shutil
 import subprocess
 from pathlib import Path
 
@@ -54,6 +55,37 @@ def video_info(path, poster):
         raise RuntimeError(f"{path}: no video stream")
     run("ffmpeg", "-v", "error", "-i", str(path), "-frames:v", "1", str(poster))
     return duration, "audio" in kinds
+
+
+def is_all_intra(path):
+    """True when the probed frames are all keyframes (no P/B frames that corrupt on WebKitGTK/GStreamer seeks)."""
+    probe = run("ffprobe", "-v", "error", "-select_streams", "v:0",
+                "-show_entries", "frame=key_frame", "-read_intervals", "%+#12",
+                "-of", "csv=p=0", str(path))
+    flags = [line.strip() for line in probe.splitlines() if line.strip()]
+    return bool(flags) and all(flag == "1" for flag in flags)
+
+
+def prepare_video(source, target, has_audio):
+    """Write a seek-safe MP4 snapshot: copy if already all-intra MP4, else transcode to all-intra baseline H.264.
+
+    WebKitGTK's GStreamer player can render grey P-frame macroblocks when seeking or looping inter-frame videos on the
+    shared timeline. Making every frame a keyframe (-g 1) eliminates seek and loop corruption.
+    """
+    source = Path(source)
+    if source.suffix.lower() in {".mp4", ".m4v"} and is_all_intra(source):
+        shutil.copyfile(source, target)
+        return
+    command = [
+        "ffmpeg", "-y", "-v", "error", "-i", str(source),
+        "-vf", "scale=trunc(iw/2)*2:trunc(ih/2)*2",
+        "-c:v", "libx264", "-profile:v", "baseline", "-level", "4.0", "-pix_fmt", "yuv420p",
+        "-g", "1", "-keyint_min", "1", "-bf", "0", "-preset", "ultrafast", "-crf", "18",
+        "-movflags", "+faststart",
+    ]
+    command.extend(["-c:a", "aac", "-b:a", "128k"] if has_audio else ["-an"])
+    command.append(str(target))
+    run(*command)
 
 
 def audio_info(path, picture):

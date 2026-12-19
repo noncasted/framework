@@ -59,6 +59,7 @@ class SoundBar {
     this.clock = element.querySelector(".clock");
     this.wanted = null;   // {time, play} asked before the file was loaded
     this.timer = 0;
+    this.renderedPlaying = null;
     this.button.addEventListener("click", () => { this.toggle(); this.button.blur(); });
     this.seek.addEventListener("input", () => this.moveTo(Number(this.seek.value)));
     PlaybackAudio.bindVolume(element.querySelector(".volume"));
@@ -143,11 +144,15 @@ class SoundBar {
 
   render() {
     const time = this.time, playing = this.playing || Boolean(this.wanted?.play);
-    this.button.textContent = playing ? "⏸" : "▶";
-    this.button.title = playing ? "Пауза" : "Слушать";
+    if (playing !== this.renderedPlaying) {
+      this.renderedPlaying = playing;
+      this.button.title = playing ? "Пауза" : "Слушать";
+      this.button.setAttribute("aria-label", this.button.title);
+      this.button.setAttribute("aria-pressed", String(playing));
+      this.element.classList.toggle("playing", playing);
+    }
     this.seek.value = time;
     this.clock.textContent = `${formatSeconds(time)} / ${formatSeconds(Number(this.seek.max))} с`;
-    this.element.classList.toggle("playing", playing);
     this.viewport.placePlayhead(time);
   }
 }
