@@ -2,6 +2,7 @@
 
 import argparse
 import json
+import re
 import struct
 import subprocess
 import tempfile
@@ -75,6 +76,95 @@ def exported_functions(module):
         if kind == 0:
             result.add(idx)
     return result
+
+
+def read_framework_js(source):
+    """Read Build/*.framework.js(.br) from a build directory, returning None if absent."""
+    build_dir = Path(source) / "Build"
+    if not build_dir.is_dir():
+        return None
+    for pattern in ("*.framework.js.br", "*.framework.js"):
+        matches = sorted(build_dir.glob(pattern))
+        if not matches:
+            continue
+        path = matches[0]
+        if path.suffix == ".br":
+            return subprocess.check_output(["brotli", "-d", "-c", path]).decode("utf-8", errors="replace")
+        return path.read_text(encoding="utf-8", errors="replace")
+    return None
+
+
+def verify_boundaries(raw, removed, *, symbol_map=None, framework_js=None, policy=None, scope=None):
+    """Static safety gate: verify stripped functions never violate JS<->WASM or protected closure invariants."""
+    removed_set = set(removed)
+    if not removed_set:
+        return []
+    violations = []
+    module = Module(raw)
+    exports = exported_functions(module)
+    stripped_exports = sorted(exports & removed_set)
+    if stripped_exports:
+        violations.append(f"Stripped WASM exports: {stripped_exports}")
+
+    edges = {}
+    funcs = {}
+    if symbol_map:
+        funcs = {int(k): v for k, v in symbol_map.get("functions", {}).items()}
+        edges = {int(k): v for k, v in symbol_map.get("edges", {}).items()}
+
+    if edges:
+        export_callees = sorted(
+            {callee for exp in exports for callee in edges.get(exp, ()) if callee in removed_set}
+        )
+        if export_callees:
+            violations.append(f"WASM exports directly call stripped functions: {export_callees[:10]}")
+
+    if framework_js and funcs:
+        send_methods = set(
+            re.findall(r"""SendMessage\s*\(\s*["'][^"']+["']\s*,\s*["']([A-Za-z0-9_]+)["']""", framework_js)
+        )
+        if send_methods:
+            for idx in sorted(removed_set):
+                info = funcs.get(idx)
+                if not info:
+                    continue
+                sig = info.get("signature") or info.get("name") or ""
+                for method in send_methods:
+                    if f"::{method}(" in sig:
+                        violations.append(f"Stripped SendMessage target [{idx}]: {info.get('key') or sig}")
+
+    if funcs and policy and scope and scope in policy.get("scopes", {}):
+        scope_cfg = policy["scopes"][scope]
+        unbounded_cats = {
+            cat for cat, depth in scope_cfg.get("closureDepthByCategory", {}).items() if int(depth) < 0
+        }
+        if int(scope_cfg.get("closureDepth", 1)) < 0:
+            unbounded_cats |= set(scope_cfg.get("protectedCategories", ()))
+        if unbounded_cats and edges:
+            dangling = []
+            for idx, info in funcs.items():
+                if idx in removed_set or info.get("category") not in unbounded_cats:
+                    continue
+                for callee in edges.get(idx, ()):
+                    if callee in removed_set:
+                        dangling.append((idx, callee))
+            if dangling:
+                violations.append(f"Protected {sorted(unbounded_cats)} root calls stripped target: {dangling[:10]}")
+
+        critical_re = re.compile(r"(::MainThreadCleanup\(|::RemoveFromManager\(|::Finalize\(\)$)")
+        stripped_critical = [
+            f"[{idx}] {funcs[idx].get('key') or funcs[idx].get('name')}"
+            for idx in sorted(removed_set)
+            if idx in funcs
+            and (
+                critical_re.search(funcs[idx].get("name") or "")
+                or critical_re.search(funcs[idx].get("signature") or "")
+            )
+        ]
+        if stripped_critical and scope in ("engine-bcl", "engine-bcl-1hop"):
+            violations.append(f"Stripped critical cleanup/finalizer functions: {stripped_critical[:10]}")
+
+    return violations
 
 
 def batch_ids(path, original):
@@ -170,6 +260,8 @@ def build(
             raise ValueError(f"Invalid trap or WASM SHA-256 mismatch: {path}")
         retained.add(index)
     profile_bytes = profile.read_bytes()
+    policy = None
+    effective_scope = strip_scope
     policy_summary = None
     smap = load_symbol_map(source, expected_original=original)
     if smap is not None and strip_scope != "legacy":
@@ -212,6 +304,17 @@ def build(
         raw, profile_bytes, minimum, force, retained,
         indexed=indexed, batch=selected,
     )
+    if selected is None and force is None:
+        violations = verify_boundaries(
+            raw,
+            removed,
+            symbol_map=smap,
+            framework_js=read_framework_js(source),
+            policy=policy,
+            scope=effective_scope,
+        )
+        if violations:
+            raise ValueError("Boundary verification failed:\n  - " + "\n  - ".join(violations))
     with tempfile.TemporaryDirectory() as work:
         path = Path(work) / "changed.wasm"
         path.write_bytes(changed)

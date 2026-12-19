@@ -71,8 +71,8 @@
     {
       "name": "browser stack",
       "text": "TypeError: Cannot read properties of undefined (reading 'first_name')\n    at _updateHud (https://game.example/Build/app.wasm:1:2345)\n    at wasm-function[6789]:0xabcdef\n    at Object.dynCall_v (blob:https://game.example/abc:8:99)",
-      "forbidden": ["first_name", "game.example", "6789", "0xabcdef", "2345"],
-      "kept": ["TypeError", "Cannot read properties of undefined", "_updateHud", "wasm-function", "Object.dynCall_v"]
+      "forbidden": ["first_name", "game.example", "2345"],
+      "kept": ["TypeError", "Cannot read properties of undefined", "_updateHud", "wasm-function[6789]:0xabcdef", "Object.dynCall_v"]
     },
     { "name": "span_get_url", "text": "GET https://api.game.example/users/123456?token=abc987", "forbidden": ["game.example", "users", "123456", "token", "abc987"], "kept": ["GET", "<url>"] },
     { "name": "span_post_url", "text": "POST http://10.0.0.5:8080/auth/login?name=Ivan", "forbidden": ["10.0.0.5", "8080", "auth", "Ivan"], "kept": ["POST", "<url>"] },

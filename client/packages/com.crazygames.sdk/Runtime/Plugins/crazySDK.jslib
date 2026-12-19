@@ -12,19 +12,37 @@ mergeInto(LibraryManager.library, {
       enableDebug: window.location.href.includes('sdk_debug=true'),
       pointerLockElement: undefined,
       unlockPointer: function () {
-        this.pointerLockElement = document.pointerLockElement || null;
-        if (this.pointerLockElement && document.exitPointerLock) {
-          document.exitPointerLock();
-          if (this.enableDebug) {
-            this.log('Pointer lock released from', this.pointerLockElement);
+        try {
+          this.pointerLockElement = document.pointerLockElement || null;
+          if (this.pointerLockElement && document.exitPointerLock) {
+            var exitResult = document.exitPointerLock();
+            if (exitResult && typeof exitResult.catch === 'function') {
+              exitResult.catch(function () {});
+            }
+            if (this.enableDebug) {
+              this.log('Pointer lock released from', this.pointerLockElement);
+            }
           }
+        } catch (e) {
+          this.logError('Error while unlocking pointer:', e);
         }
       },
       lockPointer: function () {
         if (this.pointerLockElement && this.pointerLockElement.requestPointerLock) {
-          this.pointerLockElement.requestPointerLock();
-          if (this.enableDebug) {
-            this.log('Pointer lock requested on', this.pointerLockElement);
+          try {
+            var lockResult = this.pointerLockElement.requestPointerLock();
+            if (lockResult && typeof lockResult.catch === 'function') {
+              lockResult.catch(function (e) {
+                if (window.UnitySDK && window.UnitySDK.enableDebug) {
+                  window.UnitySDK.logError('Pointer lock request rejected:', e);
+                }
+              });
+            }
+            if (this.enableDebug) {
+              this.log('Pointer lock requested on', this.pointerLockElement);
+            }
+          } catch (e) {
+            this.logError('Error while locking pointer:', e);
           }
         }
       },
@@ -114,15 +132,27 @@ mergeInto(LibraryManager.library, {
   },
 
   RegisterAuthListenerSDK: function () {
-    window.CrazyGames.SDK.user.addAuthListener(function (user) {
-      SendMessage('CrazySDKSingleton', 'JSLibCallback_AuthListener', JSON.stringify({ userJson: JSON.stringify(user) }));
-    });
+    try {
+      window.CrazyGames.SDK.user.addAuthListener(function (user) {
+        SendMessage('CrazySDKSingleton', 'JSLibCallback_AuthListener', JSON.stringify({ userJson: JSON.stringify(user) }));
+      });
+    } catch (e) {
+      window.UnitySDK.logError('Error while registering auth listener:', e);
+    }
   },
   RegisterJoinRoomListenerSDK: function () {
-    window.CrazyGames.SDK.game.addJoinRoomListener(window.UnitySDK.joinRoomListener);
+    try {
+      window.CrazyGames.SDK.game.addJoinRoomListener(window.UnitySDK.joinRoomListener);
+    } catch (e) {
+      window.UnitySDK.logError('Error while registering join room listener:', e);
+    }
   },
   RemoveJoinRoomListenerSDK: function () {
-    window.CrazyGames.SDK.game.removeJoinRoomListener(window.UnitySDK.joinRoomListener);
+    try {
+      window.CrazyGames.SDK.game.removeJoinRoomListener(window.UnitySDK.joinRoomListener);
+    } catch (e) {
+      window.UnitySDK.logError('Error while removing join room listener:', e);
+    }
   },
 
   /** SDK.ad module */
@@ -146,10 +176,18 @@ mergeInto(LibraryManager.library, {
         }
       }
     };
-    window.CrazyGames.SDK.ad.requestAd(adTypeStr, callbacks).catch(function (e) {
+    try {
+      var req = window.CrazyGames.SDK.ad.requestAd(adTypeStr, callbacks);
+      if (req && typeof req.catch === 'function') {
+        req.catch(function (e) {
+          window.UnitySDK.logError('Error while requesting ad:', e);
+          SendMessage('CrazySDKSingleton', 'JSLibCallback_AdError', JSON.stringify({ code: 'unknown', message: (e && e.message) || 'Unknown error' }));
+        });
+      }
+    } catch (e) {
       window.UnitySDK.logError('Error while requesting ad:', e);
-      SendMessage('CrazySDKSingleton', 'JSLibCallback_AdError', JSON.stringify({ code: 'unknown', message: e.message || 'Unknown error' }));
-    });
+      SendMessage('CrazySDKSingleton', 'JSLibCallback_AdError', JSON.stringify({ code: 'unknown', message: (e && e.message) || 'Unknown error' }));
+    }
   },
 
   /** SDK.banner module */
@@ -164,9 +202,14 @@ mergeInto(LibraryManager.library, {
 
   /** SDK.game module */
   GetInviteParamsSDK: function () {
-    var inviteParams = window.CrazyGames.SDK.game.inviteParams;
+    var inviteParams = null;
+    try {
+      inviteParams = window.CrazyGames.SDK.game.inviteParams;
+    } catch (e) {
+      window.UnitySDK.logError('Error while reading inviteParams:', e);
+    }
     var inviteParamsJson = JSON.stringify(null);
-    if (inviteParams !== null) {
+    if (inviteParams !== null && inviteParams !== undefined) {
       var entries = Object.keys(inviteParams).map(function (key) {
         return { key: key, value: inviteParams[key] };
       });
@@ -206,12 +249,21 @@ mergeInto(LibraryManager.library, {
     }
   },
   IsOfflineModeSDK: function () {
-    return window.CrazyGames.SDK.game.isOfflineMode;
+    try {
+      return !!(window.CrazyGames && window.CrazyGames.SDK && window.CrazyGames.SDK.game && window.CrazyGames.SDK.game.isOfflineMode);
+    } catch (e) {
+      window.UnitySDK.logError('Error while reading isOfflineMode:', e);
+      return false;
+    }
   },
   // FORK: the flag of the SDK, the URL param instantJoin of the frame as upstream when the SDK has none.
   IsInstantMultiplayerSDK: function () {
-    if (window.CrazyGames.SDK.game.isInstantMultiplayer === true) {
-      return true;
+    try {
+      if (window.CrazyGames && window.CrazyGames.SDK && window.CrazyGames.SDK.game && window.CrazyGames.SDK.game.isInstantMultiplayer === true) {
+        return true;
+      }
+    } catch (e) {
+      window.UnitySDK.logError('Error while reading isInstantMultiplayer:', e);
     }
     return new URLSearchParams(window.location.search).get('instantJoin') === 'true';
   },
@@ -272,7 +324,12 @@ mergeInto(LibraryManager.library, {
     return buffer;
   },
   GetGameSettingsJSONSDK: function () {
-    var settingsJson = JSON.stringify(window.CrazyGames.SDK.game.settings);
+    var settingsJson = '{}';
+    try {
+      settingsJson = JSON.stringify(window.CrazyGames.SDK.game.settings) || '{}';
+    } catch (e) {
+      window.UnitySDK.logError('Error while reading game settings:', e);
+    }
     var bufferSize = lengthBytesUTF8(settingsJson) + 1;
     var buffer = _malloc(bufferSize);
     stringToUTF8(settingsJson, buffer, bufferSize);
@@ -311,58 +368,83 @@ mergeInto(LibraryManager.library, {
 
   /** SDK.user module */
   IsUserAccountAvailableSDK: function () {
-    return window.CrazyGames.SDK.user.isUserAccountAvailable;
+    try {
+      return !!(window.CrazyGames && window.CrazyGames.SDK && window.CrazyGames.SDK.user && window.CrazyGames.SDK.user.isUserAccountAvailable);
+    } catch (e) {
+      window.UnitySDK.logError('Error while reading isUserAccountAvailable:', e);
+      return false;
+    }
   },
   ShowAuthPromptSDK: function () {
-    window.CrazyGames.SDK.user
-      .showAuthPrompt()
-      .then(function (user) {
-        SendMessage('CrazySDKSingleton', 'JSLibCallback_ShowAuthPrompt', JSON.stringify({ userJson: JSON.stringify(user) }));
-      })
-      .catch(function (error) {
-        SendMessage('CrazySDKSingleton', 'JSLibCallback_ShowAuthPrompt', JSON.stringify({ errorJson: JSON.stringify(error) }));
-      });
+    try {
+      Promise.resolve(window.CrazyGames.SDK.user.showAuthPrompt())
+        .then(function (user) {
+          SendMessage('CrazySDKSingleton', 'JSLibCallback_ShowAuthPrompt', JSON.stringify({ userJson: JSON.stringify(user) }));
+        })
+        .catch(function (error) {
+          SendMessage('CrazySDKSingleton', 'JSLibCallback_ShowAuthPrompt', JSON.stringify({ errorJson: JSON.stringify(error) }));
+        });
+    } catch (e) {
+      window.UnitySDK.logError('Error while calling showAuthPrompt:', e);
+      SendMessage('CrazySDKSingleton', 'JSLibCallback_ShowAuthPrompt', JSON.stringify({ errorJson: JSON.stringify({ code: 'unknown', message: (e && e.message) || 'Unknown error' }) }));
+    }
   },
   ShowAccountLinkPromptSDK: function () {
-    window.CrazyGames.SDK.user
-      .showAccountLinkPrompt()
-      .then(function (response) {
-        SendMessage('CrazySDKSingleton', 'JSLibCallback_ShowAccountLinkPrompt', JSON.stringify({ linkAccountResponseStr: JSON.stringify(response) }));
-      })
-      .catch(function (error) {
-        SendMessage('CrazySDKSingleton', 'JSLibCallback_ShowAccountLinkPrompt', JSON.stringify({ errorJson: JSON.stringify(error) }));
-      });
+    try {
+      Promise.resolve(window.CrazyGames.SDK.user.showAccountLinkPrompt())
+        .then(function (response) {
+          SendMessage('CrazySDKSingleton', 'JSLibCallback_ShowAccountLinkPrompt', JSON.stringify({ linkAccountResponseStr: JSON.stringify(response) }));
+        })
+        .catch(function (error) {
+          SendMessage('CrazySDKSingleton', 'JSLibCallback_ShowAccountLinkPrompt', JSON.stringify({ errorJson: JSON.stringify(error) }));
+        });
+    } catch (e) {
+      window.UnitySDK.logError('Error while calling showAccountLinkPrompt:', e);
+      SendMessage('CrazySDKSingleton', 'JSLibCallback_ShowAccountLinkPrompt', JSON.stringify({ errorJson: JSON.stringify({ code: 'unknown', message: (e && e.message) || 'Unknown error' }) }));
+    }
   },
   GetUserSDK: function () {
-    window.CrazyGames.SDK.user
-      .getUser()
-      .then(function (user) {
-        SendMessage('CrazySDKSingleton', 'JSLibCallback_GetUser', JSON.stringify({ userJson: JSON.stringify(user) }));
-      })
-      .catch(function (error) {
-        SendMessage('CrazySDKSingleton', 'JSLibCallback_GetUser', JSON.stringify({ errorJson: JSON.stringify(error) }));
-      });
+    try {
+      Promise.resolve(window.CrazyGames.SDK.user.getUser())
+        .then(function (user) {
+          SendMessage('CrazySDKSingleton', 'JSLibCallback_GetUser', JSON.stringify({ userJson: JSON.stringify(user) }));
+        })
+        .catch(function (error) {
+          SendMessage('CrazySDKSingleton', 'JSLibCallback_GetUser', JSON.stringify({ errorJson: JSON.stringify(error) }));
+        });
+    } catch (e) {
+      window.UnitySDK.logError('Error while calling getUser:', e);
+      SendMessage('CrazySDKSingleton', 'JSLibCallback_GetUser', JSON.stringify({ errorJson: JSON.stringify({ code: 'unknown', message: (e && e.message) || 'Unknown error' }) }));
+    }
   },
   GetUserTokenSDK: function (signingKeyType) {
     var signingKeyTypeStr = window.unityStringify(signingKeyType);
-    window.CrazyGames.SDK.user
-      .getUserToken(signingKeyTypeStr ? { signingKeyType: signingKeyTypeStr } : undefined)
-      .then(function (token) {
-        SendMessage('CrazySDKSingleton', 'JSLibCallback_GetUserToken', JSON.stringify({ token: token }));
-      })
-      .catch(function (error) {
-        SendMessage('CrazySDKSingleton', 'JSLibCallback_GetUserToken', JSON.stringify({ errorJson: JSON.stringify(error) }));
-      });
+    try {
+      Promise.resolve(window.CrazyGames.SDK.user.getUserToken(signingKeyTypeStr ? { signingKeyType: signingKeyTypeStr } : undefined))
+        .then(function (token) {
+          SendMessage('CrazySDKSingleton', 'JSLibCallback_GetUserToken', JSON.stringify({ token: token }));
+        })
+        .catch(function (error) {
+          SendMessage('CrazySDKSingleton', 'JSLibCallback_GetUserToken', JSON.stringify({ errorJson: JSON.stringify(error) }));
+        });
+    } catch (e) {
+      window.UnitySDK.logError('Error while calling getUserToken:', e);
+      SendMessage('CrazySDKSingleton', 'JSLibCallback_GetUserToken', JSON.stringify({ errorJson: JSON.stringify({ code: 'unknown', message: (e && e.message) || 'Unknown error' }) }));
+    }
   },
   GetXsollaUserTokenSDK: function () {
-    window.CrazyGames.SDK.user
-      .getXsollaUserToken()
-      .then(function (token) {
-        SendMessage('CrazySDKSingleton', 'JSLibCallback_GetXsollaUserToken', JSON.stringify({ token: token }));
-      })
-      .catch(function (error) {
-        SendMessage('CrazySDKSingleton', 'JSLibCallback_GetXsollaUserToken', JSON.stringify({ errorJson: JSON.stringify(error) }));
-      });
+    try {
+      Promise.resolve(window.CrazyGames.SDK.user.getXsollaUserToken())
+        .then(function (token) {
+          SendMessage('CrazySDKSingleton', 'JSLibCallback_GetXsollaUserToken', JSON.stringify({ token: token }));
+        })
+        .catch(function (error) {
+          SendMessage('CrazySDKSingleton', 'JSLibCallback_GetXsollaUserToken', JSON.stringify({ errorJson: JSON.stringify(error) }));
+        });
+    } catch (e) {
+      window.UnitySDK.logError('Error while calling getXsollaUserToken:', e);
+      SendMessage('CrazySDKSingleton', 'JSLibCallback_GetXsollaUserToken', JSON.stringify({ errorJson: JSON.stringify({ code: 'unknown', message: (e && e.message) || 'Unknown error' }) }));
+    }
   },
   AddUserScoreSDK: function (score) {
     try {
@@ -397,14 +479,18 @@ mergeInto(LibraryManager.library, {
   ListFriendsSDK: function (page, size) {
     page = parseInt(page);
     size = parseInt(size);
-    window.CrazyGames.SDK.user
-      .listFriends({ page, size })
-      .then(function (friendsPage) {
-        SendMessage('CrazySDKSingleton', 'JSLibCallback_ListFriends', JSON.stringify({ friendsPageJson: JSON.stringify(friendsPage) }));
-      })
-      .catch(function (error) {
-        SendMessage('CrazySDKSingleton', 'JSLibCallback_ListFriends', JSON.stringify({ errorJson: JSON.stringify(error) }));
-      });
+    try {
+      Promise.resolve(window.CrazyGames.SDK.user.listFriends({ page: page, size: size }))
+        .then(function (friendsPage) {
+          SendMessage('CrazySDKSingleton', 'JSLibCallback_ListFriends', JSON.stringify({ friendsPageJson: JSON.stringify(friendsPage) }));
+        })
+        .catch(function (error) {
+          SendMessage('CrazySDKSingleton', 'JSLibCallback_ListFriends', JSON.stringify({ errorJson: JSON.stringify(error) }));
+        });
+    } catch (e) {
+      window.UnitySDK.logError('Error while calling listFriends:', e);
+      SendMessage('CrazySDKSingleton', 'JSLibCallback_ListFriends', JSON.stringify({ errorJson: JSON.stringify({ code: 'unknown', message: (e && e.message) || 'Unknown error' }) }));
+    }
   },
 
   /** SDK.data module */
@@ -422,10 +508,10 @@ mergeInto(LibraryManager.library, {
     } catch (e) {
       window.UnitySDK.logError('Error while calling getItem:', e);
     }
-    // DataModule from Unity won't call this method if the key doesn't exist, it will return the default value
-    var bufferSize = lengthBytesUTF8(data + '') + 1;
+    var safe = data === null || data === undefined ? '' : String(data);
+    var bufferSize = lengthBytesUTF8(safe) + 1;
     var buffer = _malloc(bufferSize);
-    stringToUTF8(data, buffer, bufferSize);
+    stringToUTF8(safe, buffer, bufferSize);
     return buffer;
   },
   DataHasKeySDK: function (key) {
@@ -541,13 +627,17 @@ mergeInto(LibraryManager.library, {
 
   /** other */
   CopyToClipboardSDK: function (text) {
-    const elem = document.createElement('textarea');
-    elem.value = window.unityStringify(text);
-    document.body.appendChild(elem);
-    elem.select();
-    elem.setSelectionRange(0, 99999);
-    document.execCommand('copy');
-    document.body.removeChild(elem);
+    try {
+      var elem = document.createElement('textarea');
+      elem.value = window.unityStringify(text);
+      document.body.appendChild(elem);
+      elem.select();
+      elem.setSelectionRange(0, 99999);
+      document.execCommand('copy');
+      document.body.removeChild(elem);
+    } catch (e) {
+      window.UnitySDK.logError('Error while copying to clipboard:', e);
+    }
   },
   SyncUnityGameDataSDK: function () {
     try {
@@ -557,14 +647,24 @@ mergeInto(LibraryManager.library, {
     }
   },
   GetEnvironmentSDK: function () {
-    var environment = window.CrazyGames.SDK.environment;
+    var environment = 'disabled';
+    try {
+      environment = String(window.CrazyGames.SDK.environment || 'disabled');
+    } catch (e) {
+      window.UnitySDK.logError('Error while reading environment:', e);
+    }
     var bufferSize = lengthBytesUTF8(environment) + 1;
     var buffer = _malloc(bufferSize);
     stringToUTF8(environment, buffer, bufferSize);
     return buffer;
   },
   GetSystemInfoSDK: function () {
-    var systemInfoJson = JSON.stringify(window.CrazyGames.SDK.user.systemInfo);
+    var systemInfoJson = '{}';
+    try {
+      systemInfoJson = JSON.stringify(window.CrazyGames.SDK.user.systemInfo) || '{}';
+    } catch (e) {
+      window.UnitySDK.logError('Error while reading systemInfo:', e);
+    }
     var bufferSize = lengthBytesUTF8(systemInfoJson) + 1;
     var buffer = _malloc(bufferSize);
     stringToUTF8(systemInfoJson, buffer, bufferSize);

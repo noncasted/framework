@@ -162,14 +162,15 @@ class SymbolsPolicyTests(unittest.TestCase):
             self.assertEqual(res_all["keep"], {1, 5})
 
     def test_four_scopes_and_one_hop_closure_depth(self):
-        # Call chain: game_cold(2) -> fw_cold(3) -> hop1_bcl(4) -> hop2_bcl(5)
-        # Plus observed game_hot(1), emscripten(6), unused_invoker(7)
+        # Call chain 1: game_cold(2) -> fw_cold(3) -> hop1_bcl(4) -> hop2_bcl(5)
+        # Call chain 2: emscripten(6) -> native_hop1(8) -> native_hop2(9)
+        # Plus observed game_hot(1), unused_invoker(7)
         smap = {
             "version": 1,
             "original": "0" * 64,
             "imports": 1,
-            "count": 7,
-            "namedCount": 7,
+            "count": 9,
+            "namedCount": 9,
             "functions": {
                 "1": {"name": "hot", "category": "game", "assembly": "Gameplay", "signature": "A", "key": "managed:Gameplay::A", "size": 50},
                 "2": {"name": "cold", "category": "game", "assembly": "Gameplay", "signature": "B", "key": "managed:Gameplay::B", "size": 50},
@@ -178,18 +179,21 @@ class SymbolsPolicyTests(unittest.TestCase):
                 "5": {"name": "bcl2", "category": "bcl", "assembly": "System.Private.CoreLib", "signature": "E", "key": "managed:System.Private.CoreLib::E", "size": 50},
                 "6": {"name": "fullscreenChangeEventhandlerFunc", "category": "emscripten", "assembly": None, "signature": None, "key": "native:fullscreenChangeEventhandlerFunc", "size": 50},
                 "7": {"name": "RuntimeInvoker_Unused", "category": "il2cpp", "assembly": None, "signature": None, "key": "native:RuntimeInvoker_Unused", "size": 50},
+                "8": {"name": "NativeHelper1", "category": "native", "assembly": None, "signature": None, "key": "native:NativeHelper1", "size": 50},
+                "9": {"name": "NativeHelper2", "category": "native", "assembly": None, "signature": None, "key": "native:NativeHelper2", "size": 50},
             },
-            "edges": {"2": [3], "3": [4], "4": [5]},
+            "edges": {"2": [3], "3": [4], "4": [5], "6": [8], "8": [9]},
         }
         empty_reg = {"version": 1, "symbols": {}}
-        # 1. engine-bcl: full transitive closure + il2cpp -> keeps all 7
-        self.assertEqual(evaluate_policy(smap, {1}, scope="engine-bcl", registry=empty_reg)["keep"], {1, 2, 3, 4, 5, 6, 7})
-        # 2. engine-bcl-1hop: keeps game(1,2), framework(3), emscripten(6) + 1-hop callee of 3 (4); drops hop2(5) and unused il2cpp(7)!
-        self.assertEqual(evaluate_policy(smap, {1}, scope="engine-bcl-1hop", registry=empty_reg)["keep"], {1, 2, 3, 4, 6, 7})
-        # 3. game-only: keeps game(1,2), emscripten(6) + 1-hop callee of 2 (3); drops bcl1(4), bcl2(5), il2cpp(7)!
-        self.assertEqual(evaluate_policy(smap, {1}, scope="game-only", registry=empty_reg)["keep"], {1, 2, 3, 6})
-        # 4. all: keeps observed(1), emscripten(6) only; drops game_cold(2), fw(3), bcl(4,5), il2cpp(7)!
-        self.assertEqual(evaluate_policy(smap, {1}, scope="all", registry=empty_reg)["keep"], {1, 6})
+        # 1. engine-bcl: full transitive closure + il2cpp -> keeps all 9
+        self.assertEqual(evaluate_policy(smap, {1}, scope="engine-bcl", registry=empty_reg)["keep"], {1, 2, 3, 4, 5, 6, 7, 8, 9})
+        # 2. engine-bcl-1hop: unbounded closure from game(1,2) & framework(3) keeps bcl1(4) AND bcl2(5),
+        #    while emscripten(6) stays 1-hop -> keeps native_hop1(8), drops native_hop2(9)!
+        self.assertEqual(evaluate_policy(smap, {1}, scope="engine-bcl-1hop", registry=empty_reg)["keep"], {1, 2, 3, 4, 5, 6, 7, 8})
+        # 3. game-only: keeps game(1,2), emscripten(6) + 1-hop callees (3, 8); drops bcl(4,5), il2cpp(7), native_hop2(9)!
+        self.assertEqual(evaluate_policy(smap, {1}, scope="game-only", registry=empty_reg)["keep"], {1, 2, 3, 6, 8})
+        # 4. all: keeps observed(1), emscripten(6) + 1-hop callee (8); drops game_cold(2), fw(3), bcl(4,5), il2cpp(7), native_hop2(9)!
+        self.assertEqual(evaluate_policy(smap, {1}, scope="all", registry=empty_reg)["keep"], {1, 6, 8})
 
     def test_post_dead_data_layout_allows_previously_zeroed_bytes(self):
         from post_dead_data import check_layout_allowing_zeroed

@@ -362,6 +362,9 @@ def evaluate_policy(symbol_map, observed, *, scope=None, policy=None, extra_reta
     scope_cfg = policy['scopes'][scope]
     protected_cats = set(scope_cfg.get('protectedCategories', ()))
     closure_depth = int(scope_cfg.get('closureDepth', 1))
+    closure_by_cat = {
+        cat: int(depth) for cat, depth in scope_cfg.get('closureDepthByCategory', {}).items()
+    }
     native_res = [re.compile(p) for p in policy.get('protectedNativePatterns', ())]
 
     functions = {int(k): v for k, v in symbol_map['functions'].items()}
@@ -371,11 +374,22 @@ def evaluate_policy(symbol_map, observed, *, scope=None, policy=None, extra_reta
     for index, info in functions.items():
         if info['category'] in protected_cats:
             by_policy.add(index)
-        elif info['name'] and any(rx.search(info['name']) for rx in native_res):
-            by_policy.add(index)
+        else:
+            name_or_sig = info.get('name') or ''
+            sig = info.get('signature') or ''
+            if (name_or_sig and any(rx.search(name_or_sig) for rx in native_res)) or (
+                sig and any(rx.search(sig) for rx in native_res)
+            ):
+                by_policy.add(index)
 
     direct_keep = (set(observed) | set(extra_retained) | by_policy) & functions.keys()
     full_keep = compute_closure(direct_keep, edges, max_depth=closure_depth)
+    for cat, cat_depth in closure_by_cat.items():
+        if cat_depth == closure_depth:
+            continue
+        cat_roots = {i for i in direct_keep if functions[i]['category'] == cat}
+        if cat_roots:
+            full_keep |= compute_closure(cat_roots, edges, max_depth=cat_depth)
     by_closure = full_keep - direct_keep
 
     breakdown = {}

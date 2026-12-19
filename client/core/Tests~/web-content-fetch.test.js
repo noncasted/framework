@@ -54,15 +54,17 @@ test('an entry outside the content folder stays', async () => {
 });
 
 // WebContentFetchGunzip: a .gz body sent as it is is unpacked, a body the browser decoded already goes as it is.
-function gunzip() {
+function gunzip({ withDecompressionStream = true } = {}) {
     const library = {};
     const context = vm.createContext({
         LibraryManager: { library },
         mergeInto: (target, added) => Object.assign(target, added),
-        Response, Blob, DecompressionStream, Uint8Array, Promise
+        Response, Blob, Uint8Array, Int32Array, Math, Error, Promise,
+        ...(withDecompressionStream ? { DecompressionStream } : {})
     });
 
     vm.runInContext(source, context);
+    context.WebContentFetchGunzipFallback = library.$WebContentFetchGunzipFallback;
     return library.$WebContentFetchGunzip;
 }
 
@@ -84,7 +86,7 @@ test('a body that is no gzip is taken as it is', async () => {
 
 const queueSource = fs.readFileSync(path.join(__dirname, '..', 'Runtime', 'Content', 'Distribution', 'Web', 'WebContentQueue.jslib'), 'utf8');
 
-function loadFull({ cachesDescriptor, cache, fetchImpl, setTimeoutImpl } = {}) {
+function loadFull({ cachesDescriptor, cache, fetchImpl, setTimeoutImpl, withDecompressionStream = true } = {}) {
     const library = {};
     const written = new Map();
     const logs = [];
@@ -102,7 +104,8 @@ function loadFull({ cachesDescriptor, cache, fetchImpl, setTimeoutImpl } = {}) {
         fetch: fetchImpl || (() => Promise.reject(new Error('unexpected fetch'))),
         setTimeout: setTimeoutImpl || ((fn) => { const t = setImmediate(fn); return t; }),
         clearTimeout: clearImmediate,
-        Response, Blob, DecompressionStream, Uint8Array, Promise, Error, DOMException, AbortController, Set
+        Response, Blob, Uint8Array, Int32Array, Math, Promise, Error, DOMException, AbortController, Set,
+        ...(withDecompressionStream ? { DecompressionStream } : {})
     };
     const context = vm.createContext(ctxObj);
     if (cachesDescriptor) {
@@ -235,4 +238,46 @@ test('WebContentFetch_Evict deletes the given URL from the cache', async () => {
     library.WebContentFetch_Evict(`${content}/Broken.bundle`);
     await new Promise(resolve => setImmediate(resolve));
     assert.deepStrictEqual(deleted, [`${content}/Broken.bundle`]);
+});
+
+test('missing DecompressionStream unpacks gzip via pure-JS fallback (stored, fixed, dynamic blocks)', async () => {
+    const zlib = require('node:zlib');
+    const unpack = gunzip({ withDecompressionStream: false });
+    const samples = [
+        Buffer.from('UnityFS\0short'),
+        Buffer.from('UnityFS\0' + 'neon-dodge-pattern-0123456789! '.repeat(2000)),
+        Buffer.concat([Buffer.from('UnityFS\0'), Buffer.from(Array.from({ length: 40000 }, (_, i) => (i * 73 + (i >> 3)) & 255))]),
+    ];
+    for (const level of [0, 1, 6, 9]) {
+        for (const raw of samples) {
+            const packed = zlib.gzipSync(raw, { level });
+            const ab = packed.buffer.slice(packed.byteOffset, packed.byteOffset + packed.length);
+            const unpacked = await unpack(ab);
+            assert.deepStrictEqual(Buffer.from(unpacked), raw, `mismatch at level=${level} len=${raw.length}`);
+        }
+    }
+});
+
+test('missing DecompressionStream unpacks full end-to-end WebContentFetch_Start .bundle.gz', async () => {
+    const zlib = require('node:zlib');
+    const raw = Buffer.concat([VALID_BUNDLE, Buffer.from('extra-content-'.repeat(120))]);
+    const packed = zlib.gzipSync(raw, { level: 9 });
+    const { library, written, errors } = loadFull({
+        withDecompressionStream: false,
+        cache: { match: async () => undefined, put: async () => {}, delete: async () => true },
+        fetchImpl: async () => new Response(packed, { status: 200 })
+    });
+
+    const status = await runFetch(library, `${content}/More.scenes.bundle.gz`, '/tmp/More.scenes.bundle', true);
+    assert.strictEqual(status, 1);
+    assert.deepStrictEqual(written.get('/tmp/More.scenes.bundle'), raw);
+    assert.strictEqual(errors.length, 0);
+});
+
+test('missing DecompressionStream rejects truncated/corrupt gzip cleanly', async () => {
+    const zlib = require('node:zlib');
+    const packed = zlib.gzipSync(VALID_BUNDLE);
+    const truncated = packed.subarray(0, packed.length - 5);
+    const ab = truncated.buffer.slice(truncated.byteOffset, truncated.byteOffset + truncated.length);
+    await assert.rejects(() => gunzip({ withDecompressionStream: false })(ab));
 });

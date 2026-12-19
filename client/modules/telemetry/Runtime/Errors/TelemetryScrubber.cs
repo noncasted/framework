@@ -39,8 +39,11 @@ public static class TelemetryScrubber
     private static readonly Regex _queryOfPairs = Rule(@"[\w.\-%]+=[^&\s]*&[^\r\n]*");
     private static readonly Regex _pathWithQuery = Rule(@"\S*[/\\]\S*[?#][^\r\n]*");
     private static readonly Regex _email = Rule(@"[^\s<>()\[\],;:""']*@\S*");
-    // Safari formats WASM stack frames as 43326@wasm-function[43326]: keep them out of the email rule.
-    private static readonly Regex _safariWasmFrame = Rule(@"\A[A-Za-z0-9_.$<>-]*@wasm-function\[\d+\]\z");
+    // Safari/WebKit formats WASM stack frames as 43326@wasm-function[43326], <?>.wasm-function[43326]@[wasm code],
+    // wasm-stub@[wasm code], or wasm-function[43326]@<url>: keep them out of the email rule.
+    private static readonly Regex _safariWasmFrame = Rule(
+        @"\A(?:[A-Za-z0-9_.$<>-]*@wasm-function\[\d+\](?::(?:0x[0-9a-fA-F]+|\d+))?|[A-Za-z0-9_.$<>-]*@\[wasm|[A-Za-z0-9_.$<>-]*wasm-(?:function\[\d+\]|stub)@<url>)\z");
+    private static readonly Regex _urlWasmSuffix = Rule(@":wasm-function\[\d+\](?::(?:0x[0-9a-fA-F]+|\d+))?\z");
     private static readonly Regex _guid = Rule(@"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}");
     private static readonly Regex _ipV4 = Rule(@"\b[0-9]{1,3}(?:\.[0-9]{1,3}){3}\b");
     private static readonly Regex _ipV6 = Rule(@"(^|[^0-9A-Za-z_:.<])((?:[0-9a-fA-F]{1,4})?(?::[0-9a-fA-F]{0,4}){2,7}(?:%\w+)?)", _options | RegexOptions.Multiline);
@@ -71,7 +74,8 @@ public static class TelemetryScrubber
     private static readonly Regex _fileName = Rule(@"[\w\-.]+\.(?:" + _fileExtensions + @")\b");
 
     // A backtick with digits is the arity of a generic type (List`1), kept as a part of the name of a method.
-    private static readonly Regex _word = Rule(@"`[0-9]{1,2}\b|[A-Za-z0-9_]+");
+    // wasm-function[N]:0x... is build metadata (not PII) needed to symbolicate stripped WASM traps.
+    private static readonly Regex _word = Rule(@"wasm-function\[\d+\](?::(?:0x[0-9a-fA-F]+|\d+))?|`[0-9]{1,2}\b|[A-Za-z0-9_]+");
 
     // After a key: the frame of a method, CancellationToken:ThrowIfCancellationRequested (), not a value.
     private static readonly Regex _frameAfterKey = Rule(@"\A\w+\s*\(");
@@ -81,7 +85,7 @@ public static class TelemetryScrubber
     public static string Scrub(string text)
     {
         text = ReplaceLongRuns(text);
-        text = _url.Replace(text, "<url>");
+        text = _url.Replace(text, ScrubUrl);
         text = _urlWithoutHost.Replace(text, "<url>");
         text = _jwt.Replace(text, "<secret>");
         text = _authScheme.Replace(text, "$1 <secret>");
@@ -144,6 +148,12 @@ public static class TelemetryScrubber
         return result == null ? text : result.Append(text, copied, text.Length - copied).ToString();
     }
 
+    private static string ScrubUrl(Match match)
+    {
+        var wasmSuffix = _urlWasmSuffix.Match(match.Value);
+        return wasmSuffix.Success ? "<url>" + wasmSuffix.Value : "<url>";
+    }
+
     private static string ScrubEmail(Match match)
     {
         return _safariWasmFrame.IsMatch(match.Value) ? match.Value : "<email>";
@@ -174,7 +184,7 @@ public static class TelemetryScrubber
     {
         var word = match.Value;
 
-        if (word[0] == '`')
+        if (word[0] == '`' || word.StartsWith("wasm-function[", StringComparison.Ordinal))
             return word;
 
         if (IsAllDigits(word))

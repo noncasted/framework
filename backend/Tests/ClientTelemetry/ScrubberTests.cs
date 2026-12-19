@@ -44,12 +44,23 @@ public class ScrubberTests
     }
 
     [Fact]
-    public void SafariWasmFrames_AreNotScrubbedAsEmails()
+    public void SafariWasmFrames_AreNotScrubbedAsEmails_AndKeepFunctionIndices()
     {
-        var scrubbed = Scrubber.Scrub("RuntimeError: Unreachable\n43326@wasm-function[43326]\n894@wasm-function[894]");
+        var scrubbed = Scrubber.Scrub(
+            "RuntimeError: Unreachable\n" +
+            "43326@wasm-function[43326]\n" +
+            "894@wasm-function[894]\n" +
+            "<?>.wasm-function[11759]@[wasm code]\n" +
+            "wasm-stub@[wasm code]\n" +
+            "    at https://game.example/Build/a.wasm.br:wasm-function[46561]:0x4a2f");
 
         scrubbed.Should().NotContain("<email>");
-        scrubbed.Should().Contain("@wasm-function[<n>]");
+        scrubbed.Should().Contain("@wasm-function[43326]");
+        scrubbed.Should().Contain("@wasm-function[894]");
+        scrubbed.Should().Contain("wasm-function[11759]@[wasm code]");
+        scrubbed.Should().Contain("wasm-stub@[wasm code]");
+        scrubbed.Should().Contain("wasm-function[46561]:0x4a2f");
+        Scrubber.Scrub(scrubbed).Should().Be(scrubbed);
     }
 
     [Theory]

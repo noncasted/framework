@@ -14,6 +14,7 @@ public static class TelemetryErrorFingerprint
     private const int _hexLength = 16;
 
     private static readonly Regex _variablePart = new("<(?:n|id)>", _options);
+    private static readonly Regex _wasmFrameIndex = new(@"wasm-function\[\d+\](?::(?:0x[0-9a-fA-F]+|\d+))?", _options);
     private static readonly Regex _space = new(@"\s+", _options);
 
     public static string Of(TelemetryErrorLevel level, string message, string stack, string? category)
@@ -29,6 +30,7 @@ public static class TelemetryErrorFingerprint
 
     private static string Normalize(string text)
     {
+        text = _wasmFrameIndex.Replace(text, match => match.Value.Contains(':') ? "wasm-function[]:" : "wasm-function[]");
         return _space.Replace(_variablePart.Replace(text, ""), " ").Trim();
     }
 }

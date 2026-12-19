@@ -48,7 +48,14 @@ var LibraryTelemetryPage = {
         telemetryPageState.isHidden = document.hidden;
 
         function notify(kind) {
-            {{{ makeDynCall('vi', 'telemetryPageState.onLifecycle') }}}(kind);
+            if (!telemetryPageState.onLifecycle)
+                return;
+
+            try {
+                {{{ makeDynCall('vi', 'telemetryPageState.onLifecycle') }}}(kind);
+            } catch (_) {
+                // Ignore page lifecycle callbacks firing after WASM abort/teardown.
+            }
         }
 
         function setHidden(isHidden) {
@@ -57,8 +64,12 @@ var LibraryTelemetryPage = {
 
             telemetryPageState.isHidden = isHidden;
 
-            if (isHidden)
-                {{{ makeDynCall('v', 'telemetryPageState.onBecameHidden') }}}();
+            if (isHidden && telemetryPageState.onBecameHidden) {
+                try {
+                    {{{ makeDynCall('v', 'telemetryPageState.onBecameHidden') }}}();
+                } catch (_) {
+                }
+            }
         }
 
         document.addEventListener('visibilitychange', function () {
@@ -128,7 +139,13 @@ var LibraryTelemetryPage = {
             if (cssWidth === state.cssWidth && cssHeight === state.cssHeight && bufferWidth === state.bufferWidth && bufferHeight === state.bufferHeight)
                 return;
 
-            {{{ makeDynCall('viiii', 'telemetryPageState.onResized') }}}(state.cssWidth, state.cssHeight, state.bufferWidth, state.bufferHeight);
+            if (!telemetryPageState.onResized)
+                return;
+
+            try {
+                {{{ makeDynCall('viiii', 'telemetryPageState.onResized') }}}(state.cssWidth, state.cssHeight, state.bufferWidth, state.bufferHeight);
+            } catch (_) {
+            }
         }
 
         function onResize() {

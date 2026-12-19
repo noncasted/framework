@@ -10,7 +10,18 @@ import unittest
 from pathlib import Path
 
 from player import sha
-from strip import BIN, FEATURES, GUFA_PASSES, PASSES, batch_ids, build, encode, exported_functions, rewrite
+from strip import (
+    BIN,
+    FEATURES,
+    GUFA_PASSES,
+    PASSES,
+    batch_ids,
+    build,
+    encode,
+    exported_functions,
+    rewrite,
+    verify_boundaries,
+)
 from traces import calls
 from wasm_binary import Module, sleb
 
@@ -211,6 +222,51 @@ class TrapTests(unittest.TestCase):
             self.assertIn(2, manifest["retained"])
             self.assertNotIn(2, manifest["removed"])
             self.assertIn(3, manifest["removed"])
+
+    def test_verify_boundaries_catches_stripped_exports_sendmessage_and_cleanup(self):
+        with tempfile.TemporaryDirectory() as work:
+            folder = Path(work)
+            src, wasm = folder / "test.wat", folder / "test.wasm"
+            src.write_text("""(module
+              (import "test" "fn" (func))
+              (memory (export "memory") 1)
+              (func (export "hit"))
+              (func (export "cold_export") (result i32) (i32.const 7))
+              (func (result i32) (i32.const 9))
+              (func (result i32) (i32.const 11)))""")
+            subprocess.run([BIN / "wasm-as", src, "--all-features", "-o", wasm], check=True)
+            data = wasm.read_bytes()
+            smap = {
+                "functions": {
+                    "1": {"name": "hit", "category": "game", "signature": "System.Void Game::Hit()", "key": "managed:Game::Hit"},
+                    "2": {"name": "cold_export", "category": "emscripten", "signature": None, "key": "native:cold_export"},
+                    "3": {"name": "cb", "category": "framework", "signature": "System.Void CrazySDK::JSLibCallback_Init()", "key": "managed:CrazyGames.SDK::JSLibCallback_Init"},
+                    "4": {"name": "AudioSource::MainThreadCleanup()", "category": "native", "signature": None, "key": "native:AudioSource::MainThreadCleanup()"},
+                },
+                "edges": {"1": [3]},
+            }
+            policy = {
+                "scopes": {
+                    "engine-bcl-1hop": {
+                        "protectedCategories": ["game", "framework", "emscripten", "il2cpp"],
+                        "closureDepth": 1,
+                        "closureDepthByCategory": {"game": -1, "framework": -1},
+                    }
+                }
+            }
+            fw_js = 'SendMessage("CrazySDKSingleton", "JSLibCallback_Init");'
+            self.assertEqual(
+                verify_boundaries(data, [], symbol_map=smap, framework_js=fw_js, policy=policy, scope="engine-bcl-1hop"),
+                [],
+            )
+            violations = verify_boundaries(
+                data, [2, 3, 4], symbol_map=smap, framework_js=fw_js, policy=policy, scope="engine-bcl-1hop"
+            )
+            joined = "\n".join(violations)
+            self.assertIn("Stripped WASM exports", joined)
+            self.assertIn("JSLibCallback_Init", joined)
+            self.assertIn("Protected", joined)
+            self.assertIn("AudioSource::MainThreadCleanup()", joined)
 
 
 if __name__ == "__main__":

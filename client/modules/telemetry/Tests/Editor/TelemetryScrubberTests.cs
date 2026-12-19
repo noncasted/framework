@@ -129,4 +129,23 @@ public class TelemetryScrubberTests
         StringAssert.StartsWith("Lost ", scrubbed);
         StringAssert.EndsWith(" here", scrubbed);
     }
+
+    [Test]
+    public void Scrub_WasmFrames_KeepFunctionIndicesAndSafariStacks()
+    {
+        var raw = "RuntimeError: Unreachable\n" +
+                  "43326@wasm-function[43326]\n" +
+                  "<?>.wasm-function[11759]@[wasm code]\n" +
+                  "wasm-stub@[wasm code]\n" +
+                  "    at https://game.example/Build/a.wasm.br:wasm-function[46561]:0x4a2f";
+
+        var scrubbed = TelemetryScrubber.Scrub(raw);
+
+        StringAssert.DoesNotContain("<email>", scrubbed);
+        StringAssert.Contains("@wasm-function[43326]", scrubbed);
+        StringAssert.Contains("wasm-function[11759]@[wasm code]", scrubbed);
+        StringAssert.Contains("wasm-stub@[wasm code]", scrubbed);
+        StringAssert.Contains("wasm-function[46561]:0x4a2f", scrubbed);
+        Assert.AreEqual(scrubbed, TelemetryScrubber.Scrub(scrubbed));
+    }
 }

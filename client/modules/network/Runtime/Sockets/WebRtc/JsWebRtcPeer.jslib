@@ -15,26 +15,35 @@ var LibraryJsWebRtcPeer = {
     $jsWebRtcCall__deps: ['$jsWebRtcState'],
     $jsWebRtcCall: {
         strings: function (callback, id, values) {
-            const buffers = values.map(function (value) {
-                const length = lengthBytesUTF8(value) + 1;
-                const buffer = _malloc(length);
-                stringToUTF8(value, buffer, length);
-                return buffer;
-            });
+            if (!callback) {
+                return;
+            }
+
+            var buffers = [];
 
             try {
+                buffers = values.map(function (value) {
+                    const text = value === null || value === undefined ? "" : String(value);
+                    const length = lengthBytesUTF8(text) + 1;
+                    const buffer = _malloc(length);
+                    stringToUTF8(text, buffer, length);
+                    return buffer;
+                });
+
                 if (buffers.length === 1) {
                     {{{ makeDynCall('vii', 'callback') }}}(id, buffers[0]);
                 } else {
                     {{{ makeDynCall('viii', 'callback') }}}(id, buffers[0], buffers[1]);
                 }
+            } catch (_) {
+                // Ignore callbacks arriving after WASM abort/teardown.
             } finally {
                 buffers.forEach(function (buffer) { _free(buffer); });
             }
         },
 
         lost: function (handler, reason) {
-            if (handler.isLost) {
+            if (!handler || handler.isLost) {
                 return;
             }
 
@@ -44,12 +53,22 @@ var LibraryJsWebRtcPeer = {
 
         // The local description goes before the candidates: the peer applies a candidate only after the description.
         describe: function (handler) {
+            if (!handler || handler.isLost || !handler.pc) {
+                return;
+            }
+
             const description = handler.pc.localDescription;
+            if (!description) {
+                return;
+            }
+
             jsWebRtcCall.strings(jsWebRtcState.onDescription, handler.id, [description.type, description.sdp]);
             handler.isDescribed = true;
 
             handler.pendingCandidates.forEach(function (candidate) {
-                jsWebRtcCall.strings(jsWebRtcState.onCandidate, handler.id, [candidate.candidate, candidate.sdpMid || ""]);
+                if (!handler.isLost) {
+                    jsWebRtcCall.strings(jsWebRtcState.onCandidate, handler.id, [candidate.candidate, candidate.sdpMid || ""]);
+                }
             });
 
             handler.pendingCandidates = [];
@@ -57,7 +76,16 @@ var LibraryJsWebRtcPeer = {
 
         // setRemoteDescription and addIceCandidate are asynchronous: run in order, a candidate after its description.
         enqueue: function (handler, name, operation) {
-            handler.chain = handler.chain.then(operation).catch(function (error) {
+            if (!handler || handler.isLost || !handler.pc) {
+                return;
+            }
+
+            handler.chain = handler.chain.then(function () {
+                if (handler.isLost || !handler.pc) {
+                    return;
+                }
+                return operation();
+            }).catch(function (error) {
                 jsWebRtcCall.lost(handler, name + " failed: " + error);
             });
         },
@@ -72,23 +100,37 @@ var LibraryJsWebRtcPeer = {
             channel.binaryType = "arraybuffer";
 
             channel.onopen = function () {
-                {{{ makeDynCall('vi', 'jsWebRtcState.onOpen') }}}(handler.id);
+                if (handler.isLost || !jsWebRtcState.onOpen) {
+                    return;
+                }
+                try {
+                    {{{ makeDynCall('vi', 'jsWebRtcState.onOpen') }}}(handler.id);
+                } catch (_) {
+                }
             };
 
             channel.onmessage = function (event) {
+                if (handler.isLost || !jsWebRtcState.onMessage) {
+                    return;
+                }
+
                 if (!(event.data instanceof ArrayBuffer)) {
                     jsWebRtcCall.lost(handler, "text message on the binary channel");
                     return;
                 }
 
                 const data = new Uint8Array(event.data);
-                const buffer = _malloc(data.length);
-                HEAPU8.set(data, buffer);
+                var buffer = 0;
 
                 try {
+                    buffer = _malloc(data.length);
+                    HEAPU8.set(data, buffer);
                     {{{ makeDynCall('viii', 'jsWebRtcState.onMessage') }}}(handler.id, buffer, data.length);
+                } catch (_) {
                 } finally {
-                    _free(buffer);
+                    if (buffer !== 0) {
+                        _free(buffer);
+                    }
                 }
             };
 
@@ -116,9 +158,19 @@ var LibraryJsWebRtcPeer = {
     JsWebRtcCreate: function (iceServersPtr) {
         const servers = UTF8ToString(iceServersPtr).split("\n").filter(function (url) { return url.length > 0; });
         const id = jsWebRtcState.lastId++;
-        const pc = new RTCPeerConnection({
-            iceServers: servers.map(function (url) { return { urls: url }; })
-        });
+        var pc = null;
+        var createError = null;
+
+        try {
+            if (typeof RTCPeerConnection !== "function") {
+                throw new Error("RTCPeerConnection is unavailable");
+            }
+            pc = new RTCPeerConnection({
+                iceServers: servers.map(function (url) { return { urls: url }; })
+            });
+        } catch (error) {
+            createError = error;
+        }
 
         const handler = {
             id: id,
@@ -130,9 +182,18 @@ var LibraryJsWebRtcPeer = {
             pendingCandidates: []
         };
 
+        jsWebRtcState.handlers[id] = handler;
+
+        if (!pc) {
+            Promise.resolve().then(function () {
+                jsWebRtcCall.lost(handler, "create failed: " + createError);
+            });
+            return id;
+        }
+
         pc.onicecandidate = function (event) {
             // null: the gathering is complete.
-            if (!event.candidate || !event.candidate.candidate) {
+            if (handler.isLost || !event.candidate || !event.candidate.candidate) {
                 return;
             }
 
@@ -162,14 +223,20 @@ var LibraryJsWebRtcPeer = {
             }
         };
 
-        jsWebRtcState.handlers[id] = handler;
         return id;
     },
 
     JsWebRtcCreateChannel__deps: ['$jsWebRtcCall'],
     JsWebRtcCreateChannel: function (id, labelPtr) {
         const handler = jsWebRtcState.handlers[id];
-        jsWebRtcCall.setupChannel(handler, handler.pc.createDataChannel(UTF8ToString(labelPtr), { ordered: true }));
+        if (!handler || handler.isLost || !handler.pc) {
+            return;
+        }
+        try {
+            jsWebRtcCall.setupChannel(handler, handler.pc.createDataChannel(UTF8ToString(labelPtr), { ordered: true }));
+        } catch (error) {
+            jsWebRtcCall.lost(handler, "create channel failed: " + error);
+        }
     },
 
     JsWebRtcSetRemoteDescription__deps: ['$jsWebRtcCall'],
@@ -199,28 +266,37 @@ var LibraryJsWebRtcPeer = {
     },
 
     // 0: sent; -1: the channel is not open.
+    JsWebRtcSend__deps: ['$jsWebRtcCall'],
     JsWebRtcSend: function (id, bufferPtr, length) {
         const handler = jsWebRtcState.handlers[id];
 
-        if (!handler.channel || handler.channel.readyState !== "open") {
+        if (!handler || handler.isLost || !handler.channel || handler.channel.readyState !== "open") {
             return -1;
         }
 
-        handler.channel.send(HEAPU8.slice(bufferPtr, bufferPtr + length));
-        return 0;
+        try {
+            handler.channel.send(HEAPU8.slice(bufferPtr, bufferPtr + length));
+            return 0;
+        } catch (error) {
+            jsWebRtcCall.lost(handler, "send failed: " + error);
+            return -1;
+        }
     },
 
     // The negotiated limit of the SCTP transport; a browser without RTCSctpTransport (old Safari) gets the size every
     // browser accepts.
     JsWebRtcMaxMessageSize: function (id) {
         const handler = jsWebRtcState.handlers[id];
-        const sctp = handler.pc.sctp;
+        const sctp = handler && handler.pc ? handler.pc.sctp : null;
         return sctp ? Math.min(sctp.maxMessageSize, 2147483647) : 65536;
     },
 
     // Events after the free must not reach C#: the handlers are detached before the close.
     JsWebRtcFree: function (id) {
         const handler = jsWebRtcState.handlers[id];
+        if (!handler) {
+            return;
+        }
         delete jsWebRtcState.handlers[id];
         handler.isLost = true;
 
@@ -229,14 +305,16 @@ var LibraryJsWebRtcPeer = {
             handler.channel.onmessage = null;
             handler.channel.onclose = null;
             handler.channel.onerror = null;
-            handler.channel.close();
+            try { handler.channel.close(); } catch (_) {}
         }
 
-        handler.pc.onicecandidate = null;
-        handler.pc.onnegotiationneeded = null;
-        handler.pc.ondatachannel = null;
-        handler.pc.onconnectionstatechange = null;
-        handler.pc.close();
+        if (handler.pc) {
+            handler.pc.onicecandidate = null;
+            handler.pc.onnegotiationneeded = null;
+            handler.pc.ondatachannel = null;
+            handler.pc.onconnectionstatechange = null;
+            try { handler.pc.close(); } catch (_) {}
+        }
     }
 };
 

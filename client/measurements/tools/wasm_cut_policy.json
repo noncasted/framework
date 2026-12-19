@@ -13,14 +13,18 @@
       "closureDepth": -1
     },
     "engine-bcl-1hop": {
-      "description": "Recommended safe mode: protect 100% of game, framework, Emscripten/DOM and IL2CPP runtime/invoker functions plus 1-hop direct callees; strip uncalled UnityEngine.*, .NET BCL and Unity C++ functions.",
+      "description": "Recommended safe mode: protect 100% of game, framework, Emscripten/DOM and IL2CPP runtime/invoker functions with unbounded direct closure from game/framework roots and 1-hop direct callees elsewhere; strip uncalled UnityEngine.*, .NET BCL and Unity C++ functions.",
       "protectedCategories": [
         "game",
         "framework",
         "emscripten",
         "il2cpp"
       ],
-      "closureDepth": 1
+      "closureDepth": 1,
+      "closureDepthByCategory": {
+        "game": -1,
+        "framework": -1
+      }
     },
     "game-only": {
       "description": "Strip unused framework code too: protect 100% of game and Emscripten/DOM functions plus observed profile and 1-hop direct callees.",
@@ -74,8 +78,16 @@
     "^il2cpp::gc::",
     "^il2cpp_(init|shutdown)",
     "ApplicationWantsToQuit",
-    "AudioSource::RemoveFromManager",
-    "MonoBehaviour_CUSTOM_IsObjectMonoBehaviour"
+    "ApplicationQuit_UnmanagedCallers",
+    "(::MainThreadCleanup\\(|::RemoveFromManager\\()",
+    "MonoBehaviour_CUSTOM_IsObjectMonoBehaviour",
+    "Coroutine|WaitForSeconds|YieldInstruction|DelayedCallManager::HasDelayedCall",
+    "UnityWebRequest|DownloadHandler|WebRequestUtils|PlatformWebRequest",
+    "MarshallingAccessor|StringMarshaller",
+    "::Finalize\\(\\)$",
+    "(webgl::|ScreenManagerWebGL::|LocalFileSystemWebGL::)",
+    "GfxDeviceGLES::HandleInvalidState",
+    "InvokeDeepLinkActivated|OnActiveQualityLevelChanged"
   ],
   "il2cppPatterns": [
     "^il2cpp",

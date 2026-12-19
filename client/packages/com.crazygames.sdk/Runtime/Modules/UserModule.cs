@@ -628,14 +628,14 @@ namespace CrazyGames
         {
             var response = JsonUtility.FromJson<LinkAccountResponseCallbackReply>(responseStr);
             var linkAccountResponse = response.Response;
-            _accountLinkPromptCallback(response.Error, linkAccountResponse != null && linkAccountResponse.response == "yes");
+            _accountLinkPromptCallback?.Invoke(response.Error, linkAccountResponse != null && linkAccountResponse.response == "yes");
             _accountLinkPromptCallback = null;
         }
 
         private void JSLibCallback_ShowAuthPrompt(string responseStr)
         {
             var response = JsonUtility.FromJson<UserCallbackReply>(responseStr);
-            _authPromptCallback(response.Error, response.User);
+            _authPromptCallback?.Invoke(response.Error, response.User);
             _authPromptCallback = null;
         }
 

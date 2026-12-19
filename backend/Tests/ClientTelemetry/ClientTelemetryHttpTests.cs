@@ -136,7 +136,7 @@ public class ClientTelemetryHttpTests : ClientTelemetryEndpointTest
         var errors = await Get(host, $"/sessions/{session}/errors");
         var item = errors.GetProperty("items")[0];
         item.GetProperty("category").GetString().Should().Be("BootCrash");
-        item.GetProperty("stack").GetString().Should().Contain("@wasm-function[<n>]");
+        item.GetProperty("stack").GetString().Should().Contain("@wasm-function[43326]");
         item.GetProperty("stack").GetString().Should().NotContain("<email>");
     }
 
