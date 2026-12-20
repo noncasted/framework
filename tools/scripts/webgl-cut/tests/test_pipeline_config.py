@@ -63,17 +63,20 @@ class PipelineConfigTests(unittest.TestCase):
         self.assertIsNone(minimal.release_bare)
         self.assertIsNone(minimal.persist_registry)
         self.assertIsNone(minimal.negative_check)
+        self.assertIsNone(minimal.harden)
         self.assertTrue(resolve_bool(minimal.release_bare, None, True))
         self.assertTrue(resolve_bool(minimal.persist_registry, None, True))
         self.assertTrue(resolve_bool(minimal.negative_check, None, True))
+        self.assertTrue(resolve_bool(minimal.harden, None, True))
         self.assertFalse(resolve_bool(minimal.release_bare, False, True))
 
         opt_out = parser.parse_args(
-            ["--platform", "crazygames", "--no-release-bare", "--no-persist-registry", "--no-negative-check"]
+            ["--platform", "crazygames", "--no-release-bare", "--no-persist-registry", "--no-negative-check", "--no-harden"]
         )
         self.assertFalse(resolve_bool(opt_out.release_bare, True, True))
         self.assertFalse(resolve_bool(opt_out.persist_registry, True, True))
         self.assertFalse(resolve_bool(opt_out.negative_check, True, True))
+        self.assertFalse(resolve_bool(opt_out.harden, True, True))
 
         out_default = resolve_out_dir(Path("/tmp/demo-game"), None, "crazygames", {})
         self.assertEqual(out_default.parent, Path("/tmp/demo-game/builds").resolve())

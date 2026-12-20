@@ -18,10 +18,12 @@ from strip import build as strip_build
 from symbols import (
     summarize_profile,
     classify_function,
+    decode_stack,
     evaluate_policy,
     extract_symbol_map,
     load_policy,
     load_symbol_registry,
+    parse_wasm_frames,
     save_symbol_registry,
     sidecar_path,
 )
@@ -271,6 +273,24 @@ class SymbolsPolicyTests(unittest.TestCase):
             self.assertIn("managed:System.Xml::System.Void System.Xml.Reader::Read()", new_syms)
             saved = load_symbol_registry(work_reg)
             self.assertIn("managed:System.Xml::System.Void System.Xml.Reader::Read()", saved["symbols"])
+
+            # Verify Chrome + Safari 18 stack decoding against packed & indexed cut builds.
+            mixed_stack = (
+                f"RuntimeError: unreachable\n"
+                f"    at https://cdn.example/{wasm_name}:wasm-function[4]:0x{unreachable_offset:x}\n"
+                f"<?>.wasm-function[4]@[wasm code]\n"
+                f"1@wasm-function[1]\n"
+            )
+            frames = parse_wasm_frames(mixed_stack)
+            self.assertEqual([(f[0], f[1]) for f in frames], [(4, unreachable_offset), (4, None), (1, None)])
+            decoded = decode_stack(packed, mixed_stack, cut_build=cand)
+            self.assertEqual(len(decoded), 3)
+            self.assertTrue(decoded[0]["stubTrap"])
+            self.assertEqual(decoded[0]["originalIndex"], 4)
+            self.assertEqual(decoded[0]["symbol"], "managed:System.Xml::System.Void System.Xml.Reader::Read()")
+            self.assertTrue(decoded[1]["stubTrap"])
+            self.assertEqual(decoded[1]["originalIndex"], 4)
+            self.assertFalse(decoded[2].get("stubTrap", False))
 
 
 if __name__ == "__main__":

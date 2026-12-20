@@ -6,7 +6,7 @@ import re
 from pathlib import Path
 
 from player import file, read, sha
-from symbols import load_symbol_map, resolve_index
+from symbols import WASM_FRAME_RE, load_symbol_map, parse_wasm_frames, resolve_index
 from wasm_binary import Module, sleb, uleb
 
 

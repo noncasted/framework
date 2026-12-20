@@ -16,11 +16,12 @@ import sys
 import urllib.request
 from pathlib import Path
 
+from harden import harden_build
 from player import BIN, file as build_file, read, sha
 from post_dead_data import find_dead_data_project
 from profile import instrument, merge
 from retention import portable, remember as remember_shapes
-from strip import build as strip_build
+from strip import build as strip_build, verify_bare_exports
 from symbols import (
     POLICY_PATH,
     load_symbol_map,
@@ -94,6 +95,38 @@ def dir_hashes(build_dir):
     return result
 
 
+def warn_stale_chromium():
+    """Warn if pre-existing headless Chromium/SwiftShader processes are burning high host CPU."""
+    if not shutil.which("ps"):
+        return []
+    try:
+        out = subprocess.check_output(
+            ["ps", "-eo", "pid=,pcpu=,etime=,args="], text=True, stderr=subprocess.DEVNULL
+        )
+    except Exception:
+        return []
+    hot = []
+    for line in out.splitlines():
+        parts = line.strip().split(None, 3)
+        if len(parts) < 4:
+            continue
+        pid, pcpu, etime, cmd = parts
+        try:
+            cpu_val = float(pcpu)
+        except ValueError:
+            continue
+        if cpu_val >= 50.0 and ("chrom" in cmd.lower()) and ("headless" in cmd.lower() or "swiftshader" in cmd.lower()):
+            hot.append({"pid": int(pid), "cpu": cpu_val, "etime": etime})
+    if hot:
+        summary = ", ".join(f"pid={p['pid']} ({p['cpu']:.0f}% CPU, {p['etime']})" for p in hot[:6])
+        print(
+            f"[pipeline] WARNING: detected {len(hot)} pre-existing high-CPU Chromium/SwiftShader process(es): "
+            f"{summary}. Stale browser instances can cause training timeouts and P2P lag.",
+            file=sys.stderr,
+        )
+    return hot
+
+
 def check_preflight(project_root, cluster_url=None, unit_test_commands=None, run_tests=True):
     for tool in ("brotli", "node", "python3"):
         if not shutil.which(tool):
@@ -101,6 +134,7 @@ def check_preflight(project_root, cluster_url=None, unit_test_commands=None, run
     for binary in ("wasm-opt", "wasm-split", "wasm-dis"):
         if not (BIN / binary).is_file():
             raise RuntimeError(f"Missing Binaryen tool: {BIN / binary}")
+    warn_stale_chromium()
     if cluster_url:
         try:
             with urllib.request.urlopen(cluster_url, timeout=3) as resp:
@@ -341,8 +375,20 @@ def write_markdown_report(path, summary):
             "",
             f"- **Cases**: `{val['passed']}/{val['total']}` passed (`{val['failed']}` failed, `{val['traps']}` traps)",
             f"- **Audio verified cases**: `{val['audioVerifiedCases']}`",
-            "",
         ]
+        bare_val = summary.get("bareValidationSummary")
+        if bare_val:
+            lines.append(
+                f"- **Bare verify cases**: `{bare_val['passed']}/{bare_val['total']}` passed (`{bare_val['failed']}` failed, `{bare_val['traps']}` traps)"
+            )
+        if summary.get("hardening"):
+            h = summary["hardening"]
+            lines.append(
+                f"- **Player hardening**: `storageGuarded={h.get('storageGuarded')}`, `audioDecodeGuarded={h.get('audioDecodeGuarded')}`"
+            )
+        if summary.get("bareDiagnosticExports") is not None:
+            lines.append(f"- **Bare diagnostic exports**: `{len(summary['bareDiagnosticExports'])}`")
+        lines.append("")
     Path(path).write_text("\n".join(lines) + "\n")
 
 
@@ -369,6 +415,7 @@ def run_pipeline(args):
     release_bare = resolve_bool(args.release_bare, cfg.get("releaseBare"), True)
     persist_registry = resolve_bool(args.persist_registry, cfg.get("persistRegistry"), True)
     negative_check = resolve_bool(args.negative_check, cfg.get("negativeCheck"), True)
+    enable_harden = resolve_bool(args.harden, cfg.get("harden"), True)
     bare_verify_groups = args.bare_verify_groups or cfg.get("bareVerifyGroups") or args.groups
     if "BINARYEN_CORES" not in os.environ:
         os.environ["BINARYEN_CORES"] = str(min(6, os.cpu_count() or 1))
@@ -488,6 +535,7 @@ def run_pipeline(args):
     last_candidate_manifest = None
     rounds_run = 0
 
+    last_hardening = None
     for r in range(1, args.max_rounds + 1):
         rounds_run = r
         base_cand = out / f"round-{r}-base"
@@ -510,6 +558,8 @@ def run_pipeline(args):
             symbol_registry_path=work_registry,
             extra_retained=extra_retained,
         )
+        if enable_harden:
+            last_hardening = harden_build(base_cand, window=args.window)
         candidate = apply_post_strip_hook(project_root, base_cand, final_cand, post_strip_cmd)
         last_candidate_dir = candidate
         last_candidate_manifest = json.loads(Path(str(candidate) + ".json").read_text())
@@ -552,6 +602,7 @@ def run_pipeline(args):
     reproducible = False
     negative_res = None
     bare_val_report = None
+    bare_diag_exports = None
     ship_dir = out / "ship"
     if winner_dir is not None:
         final_source = winner_dir
@@ -576,7 +627,14 @@ def run_pipeline(args):
                 symbol_registry_path=work_registry,
                 extra_retained=extra_retained,
             )
+            if enable_harden:
+                last_hardening = harden_build(bare_base, window=args.window)
             final_source = apply_post_strip_hook(project_root, bare_base, bare_final, post_strip_cmd)
+            bare_diag_exports = verify_bare_exports(read(final_source, ".wasm.br"))
+            if bare_diag_exports:
+                raise RuntimeError(
+                    f"Bare release WASM leaked forbidden diagnostic exports: {bare_diag_exports}"
+                )
             final_manifest = json.loads(Path(str(final_source) + ".json").read_text())
             print(f"[pipeline] Stage 6b: Verifying bare release build ({bare_verify_groups})")
             bare_code, bare_val_report = run_suite_cmd(
@@ -611,6 +669,8 @@ def run_pipeline(args):
             symbol_registry_path=work_registry,
             extra_retained=extra_retained,
         )
+        if enable_harden:
+            harden_build(repro_base, window=args.window)
         repro_dir = apply_post_strip_hook(project_root, repro_base, repro_final, post_strip_cmd)
         h_win = dir_hashes(final_source)
         h_rep = dir_hashes(repro_dir)
@@ -662,6 +722,8 @@ def run_pipeline(args):
         "postDeadData": use_post_dd,
         "postDeadDataStats": (report_manifest or {}).get("postDeadData"),
         "releaseBare": release_bare,
+        "hardening": last_hardening,
+        "bareDiagnosticExports": bare_diag_exports,
         "removedCount": len(removed_list) if isinstance(removed_list, list) else int(removed_list),
         "rounds": rounds_run,
         "reproducible": reproducible,
@@ -737,6 +799,8 @@ def build_parser():
     cli.add_argument("--no-persist-registry", dest="persist_registry", action="store_false")
     cli.add_argument("--negative-check", action="store_true", default=None, help="Run forced-trap negative self-test (default: on)")
     cli.add_argument("--no-negative-check", dest="negative_check", action="store_false")
+    cli.add_argument("--harden", action="store_true", default=None, help="Apply storage/audio player hardening (default: on)")
+    cli.add_argument("--no-harden", dest="harden", action="store_false")
     cli.add_argument("--skip-preflight", action="store_true")
     cli.add_argument("--skip-unit-tests", action="store_true")
     return cli

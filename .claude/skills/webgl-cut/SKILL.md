@@ -1,21 +1,30 @@
 ---
 name: webgl-cut
-description: Profile-guided symbol-aware WebGL WASM cutting, lossless global-metadata.dat repacking (v2) and automated parallel browser verification for any framework game (`tools/framework/tools/scripts/webgl-cut/`). Protects 100% of game, framework, Emscripten/DOM and IL2CPP RuntimeInvoker code (`engine-bcl-1hop`), strips uncalled UnityEngine.*, .NET BCL and native C++ engine code, runs second-pass dead-data zeroing, emits reproducible bare release builds, and verifies traps, audio, boot spans and visual motion. Use when cutting a WebGL build for size, configuring `.claude/webgl-cut.json` or a game suite adapter, resolving a `WASM_TRAP_COLD_ID`, or running `/webgl-cut`.
+description: Profile-guided symbol-aware WebGL WASM cutting, lossless global-metadata.dat repacking (v2), automatic player runtime hardening, static boundary verification, and automated parallel browser verification for any framework game (`tools/framework/tools/scripts/webgl-cut/`). Protects 100% of game, framework, Emscripten/DOM, IL2CPP RuntimeInvoker, and anonymous thunk code with unbounded game/framework call-graph closure (`engine-bcl-1hop`), enforces static boundary and bare-export gates, guards storage/WebAudio load crashes (`harden.py`), runs second-pass dead-data zeroing, emits reproducible bare release builds, and verifies traps, audio, boot spans, WASM heap budgets, and visual motion. Use when cutting a WebGL build for size, configuring `.claude/webgl-cut.json` or a game suite adapter, resolving a `WASM_TRAP_COLD_ID` or Chrome/Safari WASM stack, or running `/webgl-cut`.
 ---
 
 # WebGL Cut
 
 Shared framework pipeline in `tools/framework/tools/scripts/webgl-cut/` (core engine & canonical policy in `tools/framework/client/measurements/tools/{wasm_cut.py,wasm_cut_policy.json,data_repack.py}`).
 
+**Consolidated crash postmortem & prevention catalog:** `tools/framework/tools/scripts/webgl-cut/WEBGL_CRASH_CATALOG.md` (read before touching stripping policies, `.jslib` plugins, or adding a new game adapter).
+
 ```bash
 WC=tools/framework/tools/scripts/webgl-cut
 ```
 
-## Policy (`engine-bcl-1hop`, default)
+## Policy & Safety Gates (`engine-bcl-1hop`, default)
 
-- **Always protected:** 100% of game assemblies, 100% of framework assemblies, Emscripten/DOM event callbacks, IL2CPP `RuntimeInvoker_*` (called indirectly via function tables), Apple GPU / WebKit WebGL2 roughness LUT (`NHxRoughness`), mobile `PlayerPrefs` native hooks, plus 1-hop direct callees and the game's portable `retained-symbols.json`.
-- **Stripped:** uncalled `UnityEngine.*`, `.NET BCL`, and Unity C++ engine functions not reached during automated profiling.
-- **Never ship `--strip-scope all`:** stripping unprofiled game/framework functions causes rare gameplay/mobile branch traps in production. Keep `engine-bcl-1hop` (or `engine-bcl` for unbounded transitive closure).
+- **Always protected:**
+  - `100%` of `game`, `framework`, `emscripten`, `il2cpp` (`RuntimeInvoker_*`), and `anonymous` thunk functions.
+  - **Unbounded direct-call closure** (`closureDepthByCategory: {"game": -1, "framework": -1}`) from all game and framework roots (prevents multi-hop cold BCL/Unity helper traps such as `Int32::Parse`, `IBinary(Integer|Float)ParseAndFormatInfo`, score encryption, DST boundaries), while keeping `1`-hop closure for `emscripten`/`il2cpp`.
+  - **All WASM exports** (`kind == 0`: `SetFullscreen`, `SendPasteEvent`, `GetMetricsInfo`, `RefreshHeadingUpdatesEnabled`, etc.) retained unconditionally in both `strip.py` and `wasm_cut.py`.
+  - **Universal engine/BCL patterns** matched against both `name` and `signature`: exception/stacktrace/logging (`Exception`, `StackTrace`, `RuntimeType::GetMethods`, `BindingsAllocator_CUSTOM_AllocateCoreString`), engine shutdown (`ApplicationWantsToQuit`, `ApplicationQuit_UnmanagedCallers`, `::MainThreadCleanup(`, `::RemoveFromManager(`), GC finalizers (`::Finalize()`), coroutines (`MonoBehaviour_CUSTOM_*Coroutine*`, `YieldInstruction`), `UnityWebRequest`/`DownloadHandler`, `MarshallingAccessor`, `webgl::`/`ScreenManagerWebGL::`/`LocalFileSystemWebGL::`, `GfxDeviceGLES::HandleInvalidState`, `NHxRoughness`, `PlayerPrefs`, deep-link/quality callbacks, and `IBinary(Integer|Float)ParseAndFormatInfo`.
+- **Automatic static & release gates:**
+  - `strip.py:verify_boundaries`: fails the cut before optimization if any WASM export (or 1–2 hop callee), `framework.js` `SendMessage` target (or 1-hop callee), `game`/`framework` direct callee, or critical cleanup/finalizer/coroutine hook is stripped.
+  - `harden.py` (default on, `--no-harden` to opt out): idempotently patches Unity `loader.js` (`window.indexedDB` / `window.caches` `SecurityError` guard for Brave/Firefox ETP/Safari ITP) and `framework.js` (`WEBAudio.audioContext.decodeAudioData` Promise rejection + silent buffer fallback).
+  - `pipeline.py:verify_bare_exports`: asserts that `ship/Build/*.wasm.br` has **0 diagnostic exports** (`__cold_id`, `__write_profile`).
+- **Never ship `--strip-scope all`:** stripping unprofiled game/framework functions causes rare gameplay/mobile branch traps in production. Keep `engine-bcl-1hop` (or `engine-bcl`).
 
 ## Wiring a game (`.claude/webgl-cut.json`)
 
@@ -25,6 +34,8 @@ Place project values in `<game>/.claude/webgl-cut.json` (no game code or paths i
 {
   "adapter": "tools/scripts/webgl_size/game_suite.mjs",
   "symbolRegistry": "tools/scripts/webgl_size/retained-symbols.json",
+  "protectAllShapes": true,
+  "shapesRegistry": "tools/scripts/webgl_size/retained-shapes.txt",
   "exportCmd": ["bash", "tools/scripts/webgl_size/control.sh", "{rev}", "{platform}", "lean", "{export}"],
   "packCmd": ["python3", "tools/scripts/webgl_size/lean.py", "{export}", "{packed}"],
   "postStripCmd": null,
@@ -40,17 +51,22 @@ Place project values in `<game>/.claude/webgl-cut.json` (no game code or paths i
 The game adapter exports:
 - `ALL_GROUPS`: array of scenario group names (e.g. `['boot', 'tutorial', 'gameplay', 'menus', 'lifecycle', 'multiplayer', 'faults']`).
 - `detectPlatform(buildDir)`: returns platform string.
-- `buildPlan(platform, mode, ctx)`: returns array of `CaseSpec` (`id`, `group`, `command`, `args`, `browsers`, `serialGroup`, `visual`, `checkAudio`, `requireBootSpans`, `allowConsoleError`).
+- `buildPlan(platform, mode, ctx)`: returns array of `CaseSpec` (`id`, `group`, `command`, `args`, `browsers`, `serialGroup`, `visual`, `checkAudio`, `requireBootSpans`, `allowConsoleError`, optional `maxWasmMB`, optional `maxWasmUsedMB`).
 - `verifyCaseExtra(item, caseDir, ctx)` *(optional)*: game-specific assertions (verdict files, save persistence, etc.).
 
-**Mobile emulation in training:** any mobile scenario must set a mobile User-Agent (`Emulation.setUserAgentOverride`) and `Emulation.setTouchEmulationEnabled({ enabled: true, maxTouchPoints: 5 })` **before** navigation so mobile-only branches (`AutoFrameRate`, `AdaptiveResolution`, touch controls, `PlayerPrefs`) are profiled automatically.
+**Mandatory fault & lifecycle coverage for every adapter** (see `WEBGL_CRASH_CATALOG.md` §7):
+- Mobile emulation (`Emulation.setUserAgentOverride` + `Emulation.setTouchEmulationEnabled` **before** navigation) so mobile-only branches (`AutoFrameRate`, `AdaptiveResolution`, touch controls, `PlayerPrefs`) are profiled.
+- Privacy-shield storage throws (`window.caches` / `window.indexedDB` `SecurityError`), corrupt cloud save JSON, rejecting `SDK.init()`, rejected `decodeAudioData()`.
+- Lazy bundle HTTP 503 + corrupt `Cache API` entry + missing `DecompressionStream` on raw `.bundle.gz` + unrecoverable boot/transition abort showing visible Reload UI (including on bare Portal HTML without `index.html`).
+- Constrained WebGL2 float FBO (`getExtension('EXT_color_buffer_[half_]float') -> null`), `WEBGL_lose_context`, `?glcheck` synthetic `GL.recordError`.
+- Lifecycle & host boundaries: `unityInstance.Quit()`, `unityInstance.SetFullscreen(1/0)`, `Ctrl+V` paste, `lockPointer` without gesture, non-whitelisted host (`SiteLock`, validate-only), and `maxWasmUsedMB` / `maxWasmMB` heap budget on cold boot.
 
 ## Common commands (from the game root)
 
-Production defaults are **on by default**: `engine-bcl-1hop`, `--release-bare`, `--persist-registry`, `--negative-check`, `BINARYEN_CORES=min(6, cpus)`, and auto `--out builds/<platform>-cut-<timestamp>` (override with `--out`, `--no-release-bare`, `--no-persist-registry`, `--no-negative-check`, or `.claude/webgl-cut.json`).
+Production defaults are **on by default**: `engine-bcl-1hop`, `--harden`, `--release-bare`, `--persist-registry`, `--negative-check`, `BINARYEN_CORES=min(6, cpus)`, and auto `--out builds/<platform>-cut-<timestamp>` (override with `--out`, `--no-harden`, `--no-release-bare`, `--no-persist-registry`, `--no-negative-check`, or `.claude/webgl-cut.json`).
 
 ```bash
-# Full end-to-end cut, auto-converge, bare release, reproducibility check, and negative self-test
+# Full end-to-end cut, hardening, auto-converge, bare release, reproducibility check, and negative self-test
 python3 "$WC/pipeline.py" --platform crazygames
 
 # Reuse an existing packed build + coverage profile (fast iteration)
@@ -58,13 +74,16 @@ python3 "$WC/pipeline.py" \
   --platform crazygames \
   --reuse-packed builds/e2e/packed \
   --reuse-profile builds/e2e/observed.profile \
-  --out builds/cut-v2 \
-  --strip-scope engine-bcl-1hop \
-  --release-bare \
-  --negative-check
+  --out builds/cut-v2
 
 # Resolve a __cold_id trap index from a real device or browser console
 python3 "$WC/symbols.py" resolve builds/e2e/packed <cold_id>
+
+# Symbolicate a Chrome or Safari 18 WASM crash stack from production telemetry
+python3 "$WC/symbols.py" decode-stack builds/e2e/packed crash.log --cut-build builds/e2e/round-1
+
+# Apply storage/WebAudio hardening standalone to any Unity WebGL build
+python3 "$WC/harden.py" builds/my-webgl-build
 ```
 
 ## Mandatory real-device gate

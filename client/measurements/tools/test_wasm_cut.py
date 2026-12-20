@@ -98,15 +98,28 @@ class WasmCutTests(unittest.TestCase):
         self.assertEqual(wasm_cut.classify_function('RuntimeInvoker_Void', method_map, policy)['category'], 'il2cpp')
         self.assertEqual(wasm_cut.classify_function('emscripten_webgl_create', method_map, policy)['category'], 'emscripten')
 
-        # Graph: 1 (game) -> 3 (unity) -> 4 (bcl); 2 (framework) isolated; 5 (il2cpp) isolated
+        # Graph: 1 (game) -> 3 (unity) -> 4 (bcl); 2 (framework) isolated; 5 (il2cpp) isolated;
+        #        6 (emscripten) -> 7 (native) -> 8 (native)
         bodies = [
             b'\x00\x10\x03\x0b',
             b'\x00\x0b',
             b'\x00\x10\x04\x0b',
             b'\x00\x0b',
             b'\x00\x0b',
+            b'\x00\x10\x07\x0b',
+            b'\x00\x10\x08\x0b',
+            b'\x00\x0b',
         ]
-        names = {1: 'Meas_Run', 2: 'Fw_Tick', 3: 'Unity_Log', 4: 'Bcl_Fmt', 5: 'RuntimeInvoker_Void'}
+        names = {
+            1: 'Meas_Run',
+            2: 'Fw_Tick',
+            3: 'Unity_Log',
+            4: 'Bcl_Fmt',
+            5: 'RuntimeInvoker_Void',
+            6: 'emscripten_webgl_create',
+            7: 'NativeHelper1',
+            8: 'NativeHelper2',
+        }
         named = _build_wasm(bodies, names=names)
         stripped = _build_wasm(bodies, names=None)
         # Write temporary method map via classify directly:
@@ -118,16 +131,42 @@ class WasmCutTests(unittest.TestCase):
             smap['functions'][str(idx)] = info
 
         res_unbounded = wasm_cut.evaluate_policy(smap, observed=set(), scope='engine-bcl', policy=policy)
-        self.assertEqual(res_unbounded['keep'], {1, 2, 3, 4, 5})
+        self.assertEqual(res_unbounded['keep'], {1, 2, 3, 4, 5, 6, 7, 8})
 
+        # engine-bcl-1hop: unbounded closure from game(1) keeps 3 -> 4, while emscripten(6) stays 1-hop -> keeps 7, drops 8!
         res_1hop = wasm_cut.evaluate_policy(smap, observed=set(), scope='engine-bcl-1hop', policy=policy)
-        self.assertEqual(res_1hop['keep'], {1, 2, 3, 5})
+        self.assertEqual(res_1hop['keep'], {1, 2, 3, 4, 5, 6, 7})
 
         res_game = wasm_cut.evaluate_policy(smap, observed=set(), scope='game-only', policy=policy)
-        self.assertEqual(res_game['keep'], {1, 3})
+        self.assertEqual(res_game['keep'], {1, 3, 6, 7})
 
         res_all = wasm_cut.evaluate_policy(smap, observed={1}, scope='all', policy=policy)
-        self.assertEqual(res_all['keep'], {1, 3})
+        self.assertEqual(res_all['keep'], {1, 3, 6, 7})
+
+    def test_signature_pattern_protection_and_exported_functions(self):
+        policy = wasm_cut.load_policy()
+        smap = {
+            'version': 1,
+            'original': '0' * 64,
+            'imports': 1,
+            'count': 4,
+            'namedCount': 4,
+            'functions': {
+                '1': {'name': 'm1', 'category': 'bcl', 'assembly': 'System.Private.CoreLib', 'signature': 'System.Reflection.MethodInfo[] System.RuntimeType::GetMethods(System.Reflection.BindingFlags)', 'key': 'managed:CoreLib::GetMethods', 'size': 40},
+                '2': {'name': 'm2', 'category': 'bcl', 'assembly': 'System.Private.CoreLib', 'signature': 'System.Void UnityEngine.Networking.UnityWebRequest::Finalize()', 'key': 'managed:UWR::Finalize', 'size': 40},
+                '3': {'name': 'm3', 'category': 'bcl', 'assembly': 'System.Private.CoreLib', 'signature': 'System.Boolean System.Number::TryParseInt32<System.Int32,IBinaryIntegerParseAndFormatInfo>()', 'key': 'managed:CoreLib::Parse', 'size': 40},
+                '4': {'name': 'm4', 'category': 'bcl', 'assembly': 'System.Xml', 'signature': 'System.Void System.Xml.Unused::Read()', 'key': 'managed:Xml::Read', 'size': 40},
+            },
+            'edges': {},
+        }
+        res = wasm_cut.evaluate_policy(smap, observed=set(), scope='engine-bcl-1hop', policy=policy)
+        self.assertEqual(res['keep'], {1, 2, 3})
+
+        # Verify exported_functions and exported_names parse Export section properly.
+        raw = _build_wasm([b'\x00\x0b', b'\x00\x0b'])
+        raw_with_exp, _ = wasm_cut.extend_section(raw, 7, b'\x04play\x00\x01')
+        self.assertEqual(wasm_cut.exported_functions(raw_with_exp), {1})
+        self.assertEqual(wasm_cut.exported_names(raw_with_exp), ['play'])
 
     def test_rewrite_wasm_indexed_and_bare(self):
         raw = _build_wasm([b'\x00\x01\x0b', b'\x00\x01\x01\x0b'])

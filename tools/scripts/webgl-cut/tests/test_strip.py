@@ -20,6 +20,7 @@ from strip import (
     encode,
     exported_functions,
     rewrite,
+    verify_bare_exports,
     verify_boundaries,
 )
 from traces import calls
@@ -230,6 +231,7 @@ class TrapTests(unittest.TestCase):
             src.write_text("""(module
               (import "test" "fn" (func))
               (memory (export "memory") 1)
+              (global (mut i32) (i32.const 0))
               (func (export "hit"))
               (func (export "cold_export") (result i32) (i32.const 7))
               (func (result i32) (i32.const 9))
@@ -267,6 +269,27 @@ class TrapTests(unittest.TestCase):
             self.assertIn("JSLibCallback_Init", joined)
             self.assertIn("Protected", joined)
             self.assertIn("AudioSource::MainThreadCleanup()", joined)
+
+            # Verify 2-hop export callees, SendMessage 1-hop callees, coroutine hooks, and bare export checks.
+            smap_deep = {
+                "functions": {
+                    "1": {"name": "hit", "category": "emscripten", "signature": None, "key": "native:hit"},
+                    "2": {"name": "exp_mid", "category": "native", "signature": None, "key": "native:exp_mid"},
+                    "3": {"name": "exp_leaf", "category": "native", "signature": None, "key": "native:exp_leaf"},
+                    "4": {"name": "MonoBehaviour_CUSTOM_StartCoroutineManaged2", "category": "native", "signature": None, "key": "native:MonoBehaviour_CUSTOM_StartCoroutineManaged2"},
+                },
+                "edges": {"1": [2], "2": [3]},
+            }
+            v2 = verify_boundaries(data, [3, 4], symbol_map=smap_deep, framework_js="", policy=policy, scope="engine-bcl-1hop")
+            joined2 = "\n".join(v2)
+            self.assertIn("within 2 hops", joined2)
+            self.assertIn("StartCoroutineManaged2", joined2)
+
+            coverage = struct.pack("<QIIII", 0, 1, 1, 1, 0)
+            diag_wasm, _ = rewrite(data, coverage, 0, indexed=True)
+            bare_wasm, _ = rewrite(data, coverage, 0, indexed=False)
+            self.assertEqual(verify_bare_exports(diag_wasm), ["__cold_id"])
+            self.assertEqual(verify_bare_exports(bare_wasm), [])
 
 
 if __name__ == "__main__":

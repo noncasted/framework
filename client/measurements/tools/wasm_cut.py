@@ -98,6 +98,40 @@ def replace_section(data, tag, body):
     return prefix + encode_uleb(len(body)) + body + data[end:]
 
 
+def exported_functions(raw_or_module):
+    """Return all function indices exported from a WASM module (Export section kind == 0)."""
+    module = raw_or_module if isinstance(raw_or_module, wb.Module) else wb.Module(raw_or_module)
+    sec = module.section(7)
+    if sec is None:
+        return set()
+    _, _, p, _ = sec
+    count, p = wb.uleb(module.data, p)
+    result = set()
+    for _ in range(count):
+        _, p = wb.name(module.data, p)
+        kind = module.data[p]
+        idx, p = wb.uleb(module.data, p + 1)
+        if kind == 0:
+            result.add(idx)
+    return result
+
+
+def exported_names(raw_or_module):
+    """Return all export names from a WASM module (all export kinds)."""
+    module = raw_or_module if isinstance(raw_or_module, wb.Module) else wb.Module(raw_or_module)
+    sec = module.section(7)
+    if sec is None:
+        return []
+    _, _, p, _ = sec
+    count, p = wb.uleb(module.data, p)
+    result = []
+    for _ in range(count):
+        exp_name, p = wb.name(module.data, p)
+        _, p = wb.uleb(module.data, p + 1)
+        result.append(exp_name)
+    return result
+
+
 def extend_section(data, tag, entry):
     _, _, first, last = wb.Module(data).section(tag)
     count, start = wb.uleb(data, first)
@@ -620,6 +654,10 @@ def cut_build(editor, project, output, cut_config, *, overwrite_output=True):
             shutil.rmtree(train_dir, ignore_errors=True)
 
     observed = parse_profile(stripped_raw, profile_path.read_bytes())
+    exp_ids = exported_functions(stripped_raw)
+    base_retained = set(exp_ids)
+    for exp_idx in exp_ids:
+        base_retained.update(symbol_map.get('edges', {}).get(str(exp_idx), ()))
     recovered = set()
     recovered_symbols = []
     policy_result = None
@@ -629,7 +667,13 @@ def cut_build(editor, project, output, cut_config, *, overwrite_output=True):
     verify_dir = cut_dir / 'Verify-WebGL'
     try:
         for round_num in range(1, max_rounds + 1):
-            policy_result = evaluate_policy(symbol_map, observed, scope=scope, policy=policy, extra_retained=recovered)
+            policy_result = evaluate_policy(
+                symbol_map,
+                observed,
+                scope=scope,
+                policy=policy,
+                extra_retained=base_retained | recovered,
+            )
             rewritten, removed = rewrite_wasm(stripped_raw, policy_result['keep'], indexed=True)
             indexed_wasm = optimize_cut(rewritten, binaryen, gufa=gufa)
             _write_temp_build(output, verify_dir, indexed_wasm, quality=5)

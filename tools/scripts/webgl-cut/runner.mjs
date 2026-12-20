@@ -25,8 +25,8 @@ import { verifyVisuals } from './visual.mjs';
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const DEFAULT_CWD = process.cwd();
 
-const DEFAULT_FORBIDDEN_STRICT = /\bEXCEPTION |RuntimeError|STRIPPED_FUNCTION_CALLED|console\.error |DIALOG|Uncaught |desync detected/i;
-const DEFAULT_FORBIDDEN_ALLOW_ERR = /\bEXCEPTION |RuntimeError|STRIPPED_FUNCTION_CALLED|DIALOG|Uncaught |desync detected/i;
+const DEFAULT_FORBIDDEN_STRICT = /\bEXCEPTION |RuntimeError|STRIPPED_FUNCTION_CALLED|console\.error |DIALOG|Uncaught |UNHANDLEDREJECTION|Unhandled Promise rejection|desync detected/i;
+const DEFAULT_FORBIDDEN_ALLOW_ERR = /\bEXCEPTION |RuntimeError|STRIPPED_FUNCTION_CALLED|DIALOG|Uncaught |UNHANDLEDREJECTION|Unhandled Promise rejection|desync detected/i;
 const UNITY_BOOT_SPANS = [
     'Unity: framework to preRun',
     'Unity: preRun to runtime',
@@ -137,11 +137,27 @@ export function verifyGenericCase(item, caseDir, candidate, { bootSpans, adapter
         if (!visual.ok) reasons.push(...visual.issues.map((m) => `Visual: ${m}`));
     }
 
-    // 5. Audio telemetry extraction (run.json -> audio).
+    // 5. Audio telemetry & optional WASM heap budget checks (run.json).
     let audio = null;
     const runPath = path.join(caseDir, 'run.json');
     const run = fs.existsSync(runPath) ? readJson(runPath) : null;
     if (run?.audio) audio = run.audio;
+    if (item.maxWasmMB !== undefined) {
+        const totalMB = run?.wasmTotalMB ?? run?.wasmHeapMB;
+        if (typeof totalMB !== 'number') {
+            reasons.push(`Missing wasmTotalMB in run.json (budget <= ${item.maxWasmMB} MB)`);
+        } else if (totalMB > item.maxWasmMB) {
+            reasons.push(`WASM total heap ${totalMB} MB exceeds budget ${item.maxWasmMB} MB`);
+        }
+    }
+    if (item.maxWasmUsedMB !== undefined) {
+        const usedMB = run?.wasmUsedMB;
+        if (typeof usedMB !== 'number') {
+            reasons.push(`Missing wasmUsedMB in run.json (budget <= ${item.maxWasmUsedMB} MB)`);
+        } else if (usedMB > item.maxWasmUsedMB) {
+            reasons.push(`WASM used heap ${usedMB} MB exceeds budget ${item.maxWasmUsedMB} MB`);
+        }
+    }
 
     // 6. Game-specific extra assertions via adapter.
     if (typeof adapter.verifyCaseExtra === 'function') {

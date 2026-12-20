@@ -8,12 +8,30 @@ pipelines share a single source of truth (`wasm_cut_policy.json`).
 import argparse
 import datetime
 import json
+import re
 import struct
 from pathlib import Path
 
 from player import read, sha
 import wasm_cut
-from wasm_binary import Module
+from wasm_binary import Module, sleb, uleb
+
+WASM_FRAME_RE = re.compile(
+    r"(?:(?P<file>[^\s@()]+?):)?wasm-function\[(?P<idx>\d+)\](?::0x(?P<off>[\da-fA-F]+))?"
+)
+
+
+def parse_wasm_frames(text):
+    """Extract ordered (index, offset_or_none, filename_or_none) tuples from Chrome or Safari WASM stacks."""
+    frames = []
+    for match in WASM_FRAME_RE.finditer(text or ""):
+        idx = int(match.group("idx"))
+        off = int(match.group("off"), 16) if match.group("off") else None
+        fname = match.group("file")
+        if fname:
+            fname = fname.rstrip(".")
+        frames.append((idx, off, fname or None))
+    return frames
 
 POLICY_PATH = wasm_cut.POLICY_PATH
 SYMBOLS_REGISTRY_PATH = Path("retained-symbols.json")
@@ -138,6 +156,44 @@ def summarize_profile(build_dir, profile_path=None, scope="engine-bcl-1hop", pol
     }
 
 
+def decode_stack(packed_build, text, cut_build=None):
+    """Decode Chrome and Safari WASM stack frames against packed `.symbols.json` (and optional cut build)."""
+    smap = load_symbol_map(packed_build)
+    if smap is None:
+        raise FileNotFoundError(f"Missing symbol map: {sidecar_path(packed_build)}")
+    cut_bodies = None
+    cut_raw = None
+    if cut_build is not None:
+        cut_raw = read(Path(cut_build), ".wasm.br")
+        cut_bodies = {i: (start, end) for i, start, end in Module(cut_raw).bodies()}
+    decoded = []
+    for func_idx, offset, fname in parse_wasm_frames(text):
+        entry = {"frameIndex": func_idx, "offset": hex(offset) if offset is not None else None, "file": fname}
+        resolved_idx = func_idx
+        if cut_bodies is not None and func_idx in cut_bodies:
+            start, end = cut_bodies[func_idx]
+            body = cut_raw[start:end]
+            if body[:2] == b"\x00\x41":
+                orig_idx, p = sleb(body, 2)
+                if p < len(body) and body[p] == 0x24:
+                    _, q = uleb(body, p + 1)
+                    if body[q:] == b"\x00\x0b":
+                        entry["stubTrap"] = True
+                        entry["originalIndex"] = orig_idx
+                        resolved_idx = orig_idx
+            elif body == b"\x00\x00\x0b":
+                entry["stubTrap"] = True
+                entry["bareStub"] = True
+        if cut_bodies is None or entry.get("originalIndex") is not None:
+            sym = resolve_index(smap, resolved_idx)
+            if sym:
+                entry["symbol"] = sym.get("key") or sym.get("name")
+                entry["category"] = sym.get("category")
+                entry["assembly"] = sym.get("assembly")
+        decoded.append(entry)
+    return decoded
+
+
 def cli_main():
     cli = argparse.ArgumentParser(description=__doc__)
     sub = cli.add_subparsers(dest="cmd", required=True)
@@ -150,6 +206,10 @@ def cli_main():
     p_sum.add_argument("--scope", default="engine-bcl-1hop")
     p_sum.add_argument("--policy", type=Path, default=POLICY_PATH)
     p_sum.add_argument("--registry", type=Path, default=None)
+    p_stk = sub.add_parser("decode-stack", help="Decode Chrome or Safari WASM crash stack frames")
+    p_stk.add_argument("build", type=Path, help="Packed build directory with .symbols.json")
+    p_stk.add_argument("log", type=Path, help="Crash log or stack trace file (use '-' for stdin)")
+    p_stk.add_argument("--cut-build", type=Path, default=None, help="Optional indexed/bare cut build to inspect trap stubs")
     args = cli.parse_args()
     if args.cmd == "resolve":
         smap = load_symbol_map(args.build)
@@ -170,6 +230,11 @@ def cli_main():
                 indent=2,
             )
         )
+    elif args.cmd == "decode-stack":
+        import sys
+
+        text = sys.stdin.read() if str(args.log) == "-" else args.log.read_text(errors="replace")
+        print(json.dumps(decode_stack(args.build, text, cut_build=args.cut_build), indent=2))
 
 
 if __name__ == "__main__":

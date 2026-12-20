@@ -3,22 +3,24 @@
   "defaultScope": "engine-bcl-1hop",
   "scopes": {
     "engine-bcl": {
-      "description": "Strictest safe mode: protect 100% of game, framework, Emscripten/DOM and IL2CPP runtime/invoker functions plus unbounded direct call-graph closure; strip only uncalled UnityEngine.*, .NET BCL and Unity C++ engine functions.",
+      "description": "Strictest safe mode: protect 100% of game, framework, Emscripten/DOM, IL2CPP runtime/invoker, and anonymous thunk functions plus unbounded direct call-graph closure; strip only uncalled UnityEngine.*, .NET BCL and Unity C++ engine functions.",
       "protectedCategories": [
         "game",
         "framework",
         "emscripten",
-        "il2cpp"
+        "il2cpp",
+        "anonymous"
       ],
       "closureDepth": -1
     },
     "engine-bcl-1hop": {
-      "description": "Recommended safe mode: protect 100% of game, framework, Emscripten/DOM and IL2CPP runtime/invoker functions with unbounded direct closure from game/framework roots and 1-hop direct callees elsewhere; strip uncalled UnityEngine.*, .NET BCL and Unity C++ functions.",
+      "description": "Recommended safe mode: protect 100% of game, framework, Emscripten/DOM, IL2CPP runtime/invoker, and anonymous thunk functions with unbounded direct closure from game/framework roots and 1-hop direct callees elsewhere; strip uncalled UnityEngine.*, .NET BCL and Unity C++ functions.",
       "protectedCategories": [
         "game",
         "framework",
         "emscripten",
-        "il2cpp"
+        "il2cpp",
+        "anonymous"
       ],
       "closureDepth": 1,
       "closureDepthByCategory": {
@@ -53,6 +55,7 @@
   ],
   "frameworkAssemblies": [
     "Internal",
+    "CrazyGames.SDK",
     "MemoryPack.Core",
     "UniTask",
     "__Generated"
@@ -66,9 +69,10 @@
   "gameAssemblies": [],
   "strippableAssemblies": [],
   "protectedNativePatterns": [
+    "(?i)(exception|stack_?trace|logger|loghandler|logformat|logmessage|debuglog|backtrace|logstring|stackframe)",
     "(?i)(fullscreen|visibility|focus|blur|resize|orientation|touch|mouse|key|pointer|wheel|gamepad|beforeunload|unload|pagehide|pageshow).*(callback|handler|event|listener)",
     "(?i)^(js_?web|emscripten_|_emscripten_|__cxa_|__wasm_|__start_|_start$|main$)",
-    "(?i)(JsWebSocket|JsWebRtc|WebAudio|AudioContext|Clipboard|NameInput|IDBFS|WebGLInput)",
+    "(?i)(JsWebSocket|JsWebRtc|WebAudio|AudioContext|Clipboard|NameInput|CrazyGames|IDBFS|WebGLInput)",
     "NHxRoughness",
     "PlayerPrefs_CUSTOM_|PlayerPrefs::",
     "^ReversePInvokeWrapper_",
@@ -88,7 +92,10 @@
     "(webgl::|ScreenManagerWebGL::|LocalFileSystemWebGL::)",
     "GfxDeviceGLES::HandleInvalidState",
     "InvokeDeepLinkActivated|OnActiveQualityLevelChanged",
-    "IBinary(Integer|Float)ParseAndFormatInfo"
+    "IBinary(Integer|Float)ParseAndFormatInfo",
+    "System\\.RuntimeType::GetMethods",
+    "MethodBase::get_MethodImplementationFlags",
+    "BindingsAllocator_CUSTOM_AllocateCoreString"
   ],
   "il2cppPatterns": [
     "^il2cpp",

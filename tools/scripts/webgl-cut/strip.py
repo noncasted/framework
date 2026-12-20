@@ -18,9 +18,12 @@ from symbols import (
     load_symbol_map,
     load_symbol_registry,
 )
+import wasm_cut
 
 from player import BIN, MARKER, copy_build, read, replace, sha
 from wasm_binary import Module, name, uleb
+
+DIAGNOSTIC_EXPORTS = frozenset({"__cold_id", "__write_profile"})
 
 FEATURES = [
     "--enable-simd",
@@ -63,19 +66,13 @@ def extend(raw, tag, entry):
 
 def exported_functions(module):
     """Return all function indices exported from the WASM module (Export section kind == 0)."""
-    sec = module.section(7)
-    if sec is None:
-        return set()
-    _, _, p, _ = sec
-    count, p = uleb(module.data, p)
-    result = set()
-    for _ in range(count):
-        _, p = name(module.data, p)
-        kind = module.data[p]
-        idx, p = uleb(module.data, p + 1)
-        if kind == 0:
-            result.add(idx)
-    return result
+    return wasm_cut.exported_functions(module)
+
+
+def verify_bare_exports(raw):
+    """Return any forbidden diagnostic export names (__cold_id, __write_profile) present in raw WASM."""
+    present = set(wasm_cut.exported_names(raw))
+    return sorted(present & DIAGNOSTIC_EXPORTS)
 
 
 def read_framework_js(source):
@@ -113,25 +110,34 @@ def verify_boundaries(raw, removed, *, symbol_map=None, framework_js=None, polic
         edges = {int(k): v for k, v in symbol_map.get("edges", {}).items()}
 
     if edges:
-        export_callees = sorted(
-            {callee for exp in exports for callee in edges.get(exp, ()) if callee in removed_set}
-        )
+        hop1 = {callee for exp in exports for callee in edges.get(exp, ())}
+        hop2 = {callee for fn in hop1 for callee in edges.get(fn, ())}
+        export_callees = sorted((hop1 | hop2) & removed_set)
         if export_callees:
-            violations.append(f"WASM exports directly call stripped functions: {export_callees[:10]}")
+            violations.append(f"WASM exports call stripped functions within 2 hops: {export_callees[:10]}")
 
     if framework_js and funcs:
         send_methods = set(
             re.findall(r"""SendMessage\s*\(\s*["'][^"']+["']\s*,\s*["']([A-Za-z0-9_]+)["']""", framework_js)
         )
         if send_methods:
-            for idx in sorted(removed_set):
-                info = funcs.get(idx)
-                if not info:
+            send_roots = set()
+            for idx, info in funcs.items():
+                if info.get("category") not in ("game", "framework", "unity"):
                     continue
                 sig = info.get("signature") or info.get("name") or ""
                 for method in send_methods:
                     if f"::{method}(" in sig:
-                        violations.append(f"Stripped SendMessage target [{idx}]: {info.get('key') or sig}")
+                        send_roots.add(idx)
+                        if idx in removed_set:
+                            violations.append(f"Stripped SendMessage target [{idx}]: {info.get('key') or sig}")
+                        break
+            if edges and send_roots:
+                send_callees = sorted(
+                    {callee for root in send_roots for callee in edges.get(root, ()) if callee in removed_set}
+                )
+                if send_callees:
+                    violations.append(f"SendMessage targets call stripped functions: {send_callees[:10]}")
 
     if funcs and policy and scope and scope in policy.get("scopes", {}):
         scope_cfg = policy["scopes"][scope]
@@ -151,7 +157,11 @@ def verify_boundaries(raw, removed, *, symbol_map=None, framework_js=None, polic
             if dangling:
                 violations.append(f"Protected {sorted(unbounded_cats)} root calls stripped target: {dangling[:10]}")
 
-        critical_re = re.compile(r"(::MainThreadCleanup\(|::RemoveFromManager\(|::Finalize\(\)$)")
+        critical_re = re.compile(
+            r"(::MainThreadCleanup\(|::RemoveFromManager\(|::Finalize\(\)$"
+            r"|MonoBehaviour_CUSTOM_(?:Start|Stop)Coroutine"
+            r"|Application(?:WantsToQuit|Quit_UnmanagedCallers))"
+        )
         stripped_critical = [
             f"[{idx}] {funcs[idx].get('key') or funcs[idx].get('name')}"
             for idx in sorted(removed_set)
@@ -162,7 +172,7 @@ def verify_boundaries(raw, removed, *, symbol_map=None, framework_js=None, polic
             )
         ]
         if stripped_critical and scope in ("engine-bcl", "engine-bcl-1hop"):
-            violations.append(f"Stripped critical cleanup/finalizer functions: {stripped_critical[:10]}")
+            violations.append(f"Stripped critical cleanup/finalizer/coroutine functions: {stripped_critical[:10]}")
 
     return violations
 
@@ -247,7 +257,10 @@ def build(
     # so host/portal JS wrappers and browser DOM event listeners can never trap on a stripped export.
     retained = protected(original) | set(extra_retained)
     if selected is None:
-        retained |= exported_functions(Module(raw))
+        exp_ids = exported_functions(Module(raw))
+        retained |= exp_ids
+    else:
+        exp_ids = set()
     for path in events:
         event = json.loads(path.read_text())
         index = event["functionIndex"]
@@ -277,6 +290,11 @@ def build(
         observed = {
             i for (i, _, _), (hit,) in zip(Module(raw).bodies(), flags, strict=True) if hit
         }
+        # Retain 1-hop callees of WASM exports so evaluate_policy's 1-hop closure protects exports to depth 2.
+        if exp_ids and smap.get("edges"):
+            edges_map = smap["edges"]
+            for exp_idx in exp_ids:
+                retained.update(edges_map.get(str(exp_idx), ()))
         policy_result = evaluate_policy(
             smap,
             observed,
