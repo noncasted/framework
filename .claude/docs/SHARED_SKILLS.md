@@ -14,6 +14,15 @@ drops the `model` / `effort` of an Agent call, so the per-step models of `orches
 live in `.claude/skills/audit-swarm/agents`; its `install.sh`, run once per machine, links them into the user agents of that profile
 (`~/.claude-opencode/agents`), so no project keeps an agents folder for them and the profile of the subscription never sees them.
 
+Use Lightbox only for user-facing images. `lightbox-show` shows one preview (`--history` for unrelated entries).
+For choices use `lightbox-pick` with separate files. Wait for JSON in the same turn and honor the note as well as
+the selection. `--wait TICKET` recovers the answer during this desktop login even after a command disconnects.
+`--ack TICKET` tells the desktop Stop hook the agent has read the result. Exit 3 is cancellation.
+`tools/scripts/lightbox/install.sh --agents` installs the launchers, personal Codex and Antigravity rules and
+hooks. Review the Codex Stop hook in `/hooks` and start new conversations. Codex uses CODEX_THREAD_ID,
+Antigravity gets a LIGHTBOX_SESSION prefix at SessionStart. The hooks request one continuation for missed answers.
+Run `python3 -m unittest discover -s tools/scripts/lightbox` for the picker tests.
+
 For 3D comparisons, `visualize` passes individual model paths to `lightbox-pick` with the same labels and JSON answer
 as image picks. Blender is a local dependency only for model files. The offline WebGL viewer ships in
 `tools/scripts/lightbox/ui/renderer.min.js`. Rebuild it after changing `tools/scripts/lightbox/Source~/renderer.js`

@@ -1,5 +1,6 @@
-"""The window of the terminal that runs this Claude Code session: find the terminal, start its window, send a request."""
+"""The window of this desktop or terminal session: find the terminal, start its window, send a request."""
 import fcntl
+import hashlib
 import json
 import os
 import shlex
@@ -43,6 +44,11 @@ class Session:
             active = hyprctl_json("activeworkspace")
             self.terminal_pid, self.workspace, self.monitor = None, active["name"], active["monitorID"]
             key = "detached"
+        # Desktop chats can share the same GUI process. Keep the key short for AF_UNIX.
+        thread = os.environ.get("CODEX_THREAD_ID") or os.environ.get("LIGHTBOX_SESSION")
+        if thread:
+            key += "_" + hashlib.sha256(thread.encode()).hexdigest()[:16]
+        key += "_v2"  # The picker now returns a ticket immediately.
         self.app_id = f"lightbox.t{key}"
         self.socket = RUNTIME / f"lightbox-{key}.sock"
         self.cache = RUNTIME / f"lightbox-{key}"

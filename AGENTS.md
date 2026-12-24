@@ -50,7 +50,7 @@ tools/scripts/          scripts shared by the projects; deploy/: `prod`, the dep
                         over ssh (skill backend-logs); web-bench/: the headless stand and the devices of the web client
                         (skill device-lab; thermal/ the heat of a device and its cooldown); webgl-cut/: symbol-aware profile-guided
                         WASM cutting, lossless global-metadata.dat repacking and parallel browser verification (skill webgl-cut);
-                        lightbox/: the image window of Claude Code, `lightbox-show` and `lightbox-pick`
+                        lightbox/: the media viewer and picker for desktop and terminal agents, `lightbox-show` and `lightbox-pick`
                         (skill visualize), linked into ~/.local/bin by its install.sh; merge-check/: the work of Claude Code
                         sessions not in main of any repository, its skill and hooks (global, installed by its install.sh)
 releases/               releases: X.Y.Z.md with the steps a game takes to update, unreleased.md, README.md (format, versions)
@@ -91,9 +91,13 @@ At the start of framework work, read `.agents/docs/INDEX.md` and `.agents/docs/A
 Use the index to find documents by keyword. In a game, the shared index and principles are also available under
 `tools/framework/.claude/docs/`. Keep shared patterns here and game-specific rules in the game.
 
-When showing image variants for the user to compare or choose, always launch `lightbox-pick` with the individual variants.
-Follow the Lightbox steps in the project's `visualize` skill (`.agents/skills/visualize/SKILL.md`), including the Codex
-Desktop launch instructions. This applies even when the user does not name the skill.
+Show user-facing images only in Lightbox, including screenshots and final previews. Never embed them in chat.
+Use `lightbox-show --from "source" file.png` for one informational preview. For alternatives, comparison or approval,
+always run `lightbox-pick --title "Выбор" --from "source" "A=a.png:idea" "B=b.png:idea"` with individual files.
+Stay in the same turn until JSON arrives. In Codex poll the same session with `write_stdin`, in Antigravity follow
+the command with `command_status`. Resume an interrupted wait with `lightbox-pick --wait TICKET`. Read both
+`selected` and `note`, run `lightbox-pick --ack TICKET` when prompted, then act on the answer. Cancellation is no
+approval. Follow the Lightbox steps in `.agents/skills/visualize/SKILL.md` even without an explicit skill request.
 
 ## Tests
 

@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Lightbox (Лайтбокс): the media viewer and visual picker of a Claude Code session, one small GTK4 + WebKit window per
-terminal.
+"""Lightbox (Лайтбокс): the media viewer and visual picker for desktop and terminal agents.
 
-  lightbox.py show --from TEXT <path>...          add media to the viewer, each captioned with its origin
+  lightbox.py show --from TEXT [--history] <path>...          add media to the viewer, each captioned with its origin
   lightbox.py show --hook                         read a PostToolUse(Read) JSON from stdin
   lightbox.py pick --title T --from TEXT [--delay MS] "A=<path>:<caption>" ...
                                                   show a grid of variants, block until the user answers, print JSON
+  lightbox.py pick --wait TICKET                 resume a pick or read its saved answer
   lightbox.py app ...                             the window itself (started by the commands above)
   lightbox.py debug eval <js> | snapshot <png>    drive the window from a script (checks)
 
@@ -31,10 +31,13 @@ store.py the snapshots and the history, media.py decodes GIFs and probes videos 
 """
 import argparse
 import json
+import os
 import string
 import sys
 from pathlib import Path
 
+import tickets
+from agent_hook import marker
 from media import AUDIO_SUFFIXES, VIDEO_SUFFIXES
 from models import MODEL_SUFFIXES
 from session import request
@@ -70,6 +73,9 @@ def command_show(args):
     else:
         if not args.paths:
             raise SystemExit("usage: lightbox-show --from '<where the media came from>' <path>...")
+        if len(args.paths) > 1 and not args.history:
+            raise SystemExit("lightbox-show: for multiple images use lightbox-pick --title 'Выбор' --from 'source' "
+                             "A.png B.png and wait for JSON. For unrelated history entries use --history.")
         if not args.source:
             raise SystemExit("lightbox-show: --from is required: say where the media came from "
                              "(the tool, scene, script or URL that produced it), e.g. "
@@ -93,6 +99,42 @@ def parse_variant(index, text):
 
 
 def command_pick(args):
+    session = os.environ.get("CODEX_THREAD_ID") or os.environ.get("LIGHTBOX_SESSION")
+    if (args.wait or args.ack) and (args.variants or args.title or args.source):
+        raise SystemExit("usage: lightbox-pick (--wait | --ack) TICKET")
+    if args.ack:
+        if not session:
+            raise SystemExit("lightbox-pick: no desktop session")
+        path = marker(session)
+        if not path.exists() or path.read_text() != args.ack:
+            raise SystemExit("lightbox-pick: no matching pending ticket")
+        state = json.loads((tickets.directory() / args.ack).read_text())
+        if "pid" in state and Path(f"/proc/{state['pid']}").exists():
+            raise SystemExit("lightbox-pick: still waiting for the user")
+        path.unlink()
+        return
+    if args.wait:
+        ticket = args.wait
+    else:
+        if session and marker(session).exists():
+            pending = marker(session).read_text()
+            raise SystemExit(f"lightbox-pick: read the previous choice first: lightbox-pick --wait {pending}")
+        ticket = open_pick(args)
+        if session:
+            marker(session).write_text(ticket)
+    print(f"Waiting for Lightbox. Do not finish the turn. If interrupted: lightbox-pick --wait {ticket}",
+          file=sys.stderr, flush=True)
+    answer = tickets.wait(ticket)
+    print(json.dumps(answer, ensure_ascii=False), flush=True)
+    if session and marker(session).exists() and marker(session).read_text() == ticket:
+        print(f"After reading the answer run: lightbox-pick --ack {ticket}", file=sys.stderr)
+    if "cancelled" in answer:
+        sys.exit(EXIT_CANCELLED)
+
+
+def open_pick(args):
+    if not args.title or not args.variants:
+        raise SystemExit("usage: lightbox-pick --title TITLE --from SOURCE A.png B.png")
     if not args.source:
         raise SystemExit("lightbox-pick: --from is required: where the variants came from "
                          "(the generator, render setup or script)")
@@ -103,9 +145,7 @@ def command_pick(args):
     answer = request({"cmd": "pick", "title": args.title, "from": args.source, "delay": args.delay, "items": items})
     if "error" in answer:
         raise SystemExit(f"lightbox-pick: {answer['error']}")
-    print(json.dumps(answer, ensure_ascii=False))
-    if "cancelled" in answer:
-        sys.exit(EXIT_CANCELLED)
+    return answer["ticket"]
 
 
 def command_debug(args):
@@ -128,15 +168,19 @@ def main():
 
     show = commands.add_parser("show")
     show.add_argument("--from", dest="source", help="where the media came from")
+    show.add_argument("--history", action="store_true", help="multiple independent viewer entries")
     show.add_argument("--hook", action="store_true", help="read a PostToolUse(Read) JSON from stdin")
     show.add_argument("paths", nargs="*")
     show.set_defaults(handler=command_show)
 
     pick = commands.add_parser("pick")
-    pick.add_argument("--title", required=True, help="what is being chosen")
+    action = pick.add_mutually_exclusive_group()
+    action.add_argument("--wait", help="resume a pick by ticket")
+    action.add_argument("--ack", help="confirm the agent has read the JSON answer")
+    pick.add_argument("--title", help="what is being chosen")
     pick.add_argument("--from", dest="source", help="where the variants came from")
     pick.add_argument("--delay", type=int, default=100, help="ms per frame of a folder of frames")
-    pick.add_argument("variants", nargs="+", help='"A=<path>:<caption>" (the label is optional: A, B, C... by order)')
+    pick.add_argument("variants", nargs="*", help='"A=<path>:<caption>" (the label is optional: A, B, C... by order)')
     pick.set_defaults(handler=command_pick)
 
     debug = commands.add_parser("debug")

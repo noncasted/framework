@@ -6,7 +6,7 @@ description: For visual tasks - before changing the project, produce N distinct 
 # Visualize Skill
 
 `/visualize [N] [conditions / style]` - the visual is **not** put into the project first. Make N variants, compose
-them into one sheet, show it, and wait for the choice. Only the chosen variant goes into the project.
+a reference sheet, open the individual files in Lightbox, and wait for the choice. Only the chosen variant goes into the project.
 
 - `N` - number of variants, default 4 (more than 9 - split into several sheets of up to 9).
 - conditions / style - everything else in the message: what to draw, palette, mood, references, limits. The subject
@@ -109,30 +109,30 @@ Choice: <empty until the user answers>
 Then give one line per variant and a recommendation with the reason, and let the user choose (a mix is fine: "B with
 the frame of D"). Do not implement before the answer.
 
-- Always open Lightbox when showing image variants for comparison or selection. Pass each source separately so it can
-  be zoomed on its own. Use `lightbox-pick` from `PATH` or the launcher at `tools/scripts/lightbox/lightbox-pick`
-  (`tools/framework/tools/scripts/lightbox/lightbox-pick` in a game checkout). If a comparison sheet is also shown in chat,
-  open Lightbox as well.
+- Use Lightbox exclusively for user-facing images. Keep contact sheets on disk for review. Never embed images in
+  chat or use a sequence of viewer calls for alternatives. For a single informational preview only, use
+  `lightbox-show --from "source" file.png`. For any choice use one foreground command with individual sources:
   ```
   lightbox-pick --title "<topic>: <short brief>" --from "/visualize <topic>: <tools that drew them>" \
       "A=<dir>/A_<slug>.png:<caption>" "B=<dir>/B_<slug>/:<caption>" ...
   ```
-  In Codex Desktop, use `exec_command` with a short `yield_time_ms` and poll the returned session with `write_stdin`
-  until the user answers. Lightbox needs access to the local Hyprland session. If the sandbox blocks `hyprctl` or the
-  Lightbox runtime socket, use `sandbox_permissions: "require_escalated"` for the picker if the environment supports it.
-  In Claude Code, use `run_in_background: true` and wait for the background command's result.
-
-  The command's JSON is the answer. `note` carries a mix of variants. An empty `selected` with a note means none fits,
-  so make new variants based on the note.
+  Use PATH or `~/.local/bin`. The repository launchers live in `tools/scripts/lightbox` (under `tools/framework`
+  in games). The window needs the local Hyprland session and runtime socket.
+- Stay in the same turn. Do not send a final reply, start another picker or implement while waiting.
+  In Codex Desktop use `exec_command`, then repeat `write_stdin` with the returned session_id, empty chars and
+  yield_time_ms 30000 until exit. In Antigravity prefix all calls with the supplied `LIGHTBOX_SESSION` assignment
+  and follow the command ID with `command_status` until exit. In Claude Code wait for the command result.
+  An empty poll or a running process is no answer. If interrupted, use `lightbox-pick --wait TICKET` from stderr.
+- Read JSON and run `lightbox-pick --ack TICKET` when prompted. Reflect all labels and the note in the next step.
+  An empty `selected` with feedback means revise the variants according to the note.
   For 3D use the same command with `"A=<dir>/A_<slug>.blend:<caption>" "B=<dir>/B_<slug>.glb:<caption>"`.
   Lightbox runs Blender in the background for BLEND, GLB, glTF, OBJ, FBX, STL and PLY. Keep external textures
   and companion files beside the sources. The preview is static (visible active scene, glTF-compatible materials,
   studio lighting, each model fitted independently). Drag to orbit, middle-drag to pan, wheel to zoom, 0 to reset.
   The grid links rotations and zoom by default. Double-click to enlarge and use left/right to compare at that angle.
   A folder of frames plays at `--delay` ms; GIFs, videos and folders share one timeline with a slider (the longest
-  sets its length, a shorter one holds its last frame). A cancelled pick (exit 3) is no answer: ask in text.
-- If Lightbox cannot be launched after the available recovery steps, report the specific blocker, show the sheet in chat,
-  and ask in text.
+  sets its length, a shorter one holds its last frame). On cancellation (exit 3), stop the choice without implementing.
+- If Lightbox cannot be launched after the available recovery steps, report the specific blocker in text and leave the choice open.
 
 Under `/auto` the user is not there: take the recommended variant, record the choice and the alternatives in the
 decisions file (`auto` skill), and continue - the sheet stays for the user to overrule.

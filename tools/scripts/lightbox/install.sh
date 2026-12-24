@@ -26,3 +26,7 @@ The images Claude reads are not shown yet: add to ~/.claude/settings.json, under
   "PostToolUse": [{ "matcher": "Read", "hooks": [{ "type": "command", "command": "lightbox-show --hook 2>/dev/null || true", "async": true }] }]
 HOOK
 fi
+
+if [[ ${1:-} == --agents ]]; then
+  python3 "$here/install_agents.py"
+fi

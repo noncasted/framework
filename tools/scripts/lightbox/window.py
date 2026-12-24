@@ -1,7 +1,6 @@
 """The window: a GTK4 application with a WebKit view of ui/, a Unix socket for the requests, the snapshots of the images."""
 import json
 import os
-import select
 import shutil
 import socket
 import subprocess
@@ -10,6 +9,7 @@ import threading
 import time
 from pathlib import Path
 
+import tickets
 from media_server import MediaServer
 from models import prepare_models
 from session import hypr_dispatch, hyprctl_json
@@ -35,9 +35,7 @@ class App:
         self.args = args
         self.store = Store(Path(args.cache))
         self.ready = False
-        self.outbox = []
         self.picks = {}
-        self.pick_counter = 0
         self.monitor_size = tuple(int(v) for v in args.monitor_size.split("x"))
         self.application = Gtk.Application(application_id=args.app_id, flags=Gio.ApplicationFlags.NON_UNIQUE)
         self.application.connect("activate", self.on_activate)
@@ -77,6 +75,7 @@ class App:
     def watch_terminal(self):
         if Path(f"/proc/{self.args.terminal_pid}").exists():
             return True
+        self.cancel_all("window closed")
         shutil.rmtree(self.args.cache, ignore_errors=True)
         Path(self.args.socket).with_suffix(".lock").unlink(missing_ok=True)
         self.application.quit()
@@ -115,10 +114,7 @@ class App:
             self.ready = True
             self.push({"type": "history", "items": self.store.history, "mediaBase": self.media_server.base_url})
             for pick in self.picks.values():
-                self.push({"type": "pick", "pick": pick["view"]})
-            for queued in self.outbox:
-                self.push(queued)
-            self.outbox.clear()
+                self.push({"type": "pick", "pick": pick})
         elif kind == "pick-result":
             self.finish_pick(message["id"], {"selected": message["selected"], "note": message["note"]})
         elif kind == "pick-cancel":
@@ -128,7 +124,7 @@ class App:
 
     def push(self, message):
         if not self.ready:
-            self.outbox.append(message)
+            # The ready event sends the current history and open pick in full.
             return
         script = f"window.cv.receive({json.dumps(message, ensure_ascii=False)})"
         self.view.evaluate_javascript(script, -1, None, None, None, None, None)
@@ -175,13 +171,12 @@ class App:
 
                     self.GLib.idle_add(dispatch)
                     dispatched.wait()
-            while not done.wait(0.3):
-                # A pick whose caller went away (its shell was killed) is withdrawn from the window.
-                readable, _, _ = select.select([connection], [], [], 0)
-                if readable and not connection.recv(1, socket.MSG_PEEK):
-                    self.GLib.idle_add(lambda: self.abandon(message.get("_pick_id")))
-                    return
-            connection.sendall((json.dumps(box["answer"], ensure_ascii=False) + "\n").encode())
+            done.wait()
+            try:
+                connection.sendall((json.dumps(box["answer"], ensure_ascii=False) + "\n").encode())
+            except BrokenPipeError:
+                # The answer remains available by ticket even if the command was interrupted.
+                return
 
     def dispatch(self, message, reply):
         try:
@@ -214,31 +209,25 @@ class App:
         self.view.get_snapshot(WebKit.SnapshotRegion.VISIBLE, WebKit.SnapshotOptions.NONE, None, done)
 
     def start_pick(self, message, reply):
-        for pick_id in list(self.picks):
-            self.finish_pick(pick_id, {"cancelled": "replaced by a newer pick"})
-        self.pick_counter += 1
-        pick_id = self.pick_counter
-        message["_pick_id"] = pick_id
+        if self.picks:
+            reply({"error": "another choice is pending in this window; finish it before starting a new one"})
+            return
         items = [{"label": item["label"], "caption": item["caption"], "path": item["path"],
                   "media": self.store.media(item, message["delay"] / 1000)} for item in message["items"]]
+        self.enlarge()
+        pick_id = tickets.create()
         view = {"id": pick_id, "title": message["title"], "from": message["from"],
                 "time": time.strftime("%H:%M:%S"), "items": items}
-        self.picks[pick_id] = {"reply": reply, "view": view}
+        self.picks[pick_id] = view
         self.push({"type": "pick", "pick": view})
-        self.enlarge()
+        reply({"ticket": pick_id})
 
     def finish_pick(self, pick_id, answer):
-        pick = self.picks.pop(pick_id, None)
-        if pick is None:
+        if pick_id not in self.picks:
             return
-        pick["reply"](answer)
+        tickets.finish(pick_id, answer)
+        del self.picks[pick_id]
         self.push({"type": "pick-closed", "id": pick_id, "answer": answer})
-
-    def abandon(self, pick_id):
-        pick = self.picks.pop(pick_id, None)
-        if pick is not None:
-            self.push({"type": "pick-closed", "id": pick_id, "answer": {"cancelled": "the caller went away"}})
-        return False
 
     def cancel_all(self, reason):
         for pick_id in list(self.picks):

@@ -189,13 +189,11 @@ function closePick(id, answer) {
   sent.hidden = false;
   if (answer.selected) {
     const chosen = answer.selected.length ? answer.selected.join(", ") : "без выбора";
-    sent.textContent = `Ответ отправлен: ${chosen}${answer.note ? ` — «${answer.note}»` : ""}. `
+    sent.textContent = `Ответ сохранён: ${chosen}${answer.note ? ` — «${answer.note}»` : ""}. `
       + "Этот выбор закрыт, следующий откроется здесь же.";
   } else {
     const reasons = {
       "the user cancelled the pick": "отменён",
-      "replaced by a newer pick": "пришёл новый выбор",
-      "the caller went away": "Claude больше не ждёт ответа",
     };
     sent.textContent = `Этот выбор закрыт (${reasons[answer.cancelled] ?? answer.cancelled}), ответ на него уже не ждут: `
       + "отметить здесь ничего нельзя. Следующий выбор откроется здесь же.";
