@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.Scripting;
 
 namespace Internal;
 
@@ -8,6 +9,7 @@ namespace Internal;
 // start): every bundle with its files and its dependencies, and where the lazy targets are - each object a reference
 // can point at (the GUID of its asset and its local id) and each scene, with its bundle. Built by ContentCatalogWriter.
 [Serializable]
+[Preserve]
 public sealed class ContentCatalog
 {
     public const int CurrentVersion = 1;

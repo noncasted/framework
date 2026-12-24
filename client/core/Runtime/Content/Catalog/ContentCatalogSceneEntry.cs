@@ -1,10 +1,12 @@
 using System;
 using UnityEngine;
+using UnityEngine.Scripting;
 
 namespace Internal;
 
 // The entry of a scene in the catalog: its GUID, its bundle and its path, the name the engine loads it by.
 [Serializable]
+[Preserve]
 public sealed class ContentCatalogSceneEntry
 {
     public ContentCatalogSceneEntry(string guid, string bundle, string path)

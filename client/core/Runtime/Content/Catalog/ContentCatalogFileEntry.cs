@@ -1,5 +1,6 @@
 using System;
 using UnityEngine;
+using UnityEngine.Scripting;
 
 namespace Internal;
 
@@ -7,6 +8,7 @@ namespace Internal;
 // so a server and the Cache API keep it forever. Size: the bytes of the bundle (the progress of a fetch); the scenes
 // of a bundle have a file of their own.
 [Serializable]
+[Preserve]
 public sealed class ContentCatalogFileEntry
 {
     public ContentCatalogFileEntry(string name, long size, bool isScenes)

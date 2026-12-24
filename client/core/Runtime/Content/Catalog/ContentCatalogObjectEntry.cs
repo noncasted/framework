@@ -1,5 +1,6 @@
 using System;
 using UnityEngine;
+using UnityEngine.Scripting;
 
 namespace Internal;
 
@@ -7,6 +8,7 @@ namespace Internal;
 // is in the bundle under its GUID; SubName is the name of a sub-asset (a sprite of a texture), empty for the main
 // object or a component of a prefab.
 [Serializable]
+[Preserve]
 public sealed class ContentCatalogObjectEntry
 {
     public ContentCatalogObjectEntry(string guid, long localId, string bundle, string subName)

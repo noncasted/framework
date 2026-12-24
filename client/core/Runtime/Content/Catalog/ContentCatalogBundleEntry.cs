@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.Scripting;
 
 namespace Internal;
 
@@ -9,6 +10,7 @@ namespace Internal;
 // every one of them, so the list is closed), its roots, whether a WebGL player has it in the .data file and whether
 // a fetched one is shipped in gzip.
 [Serializable]
+[Preserve]
 public sealed class ContentCatalogBundleEntry
 {
     public ContentCatalogBundleEntry(string name, IReadOnlyList<ContentCatalogFileEntry> files,

@@ -55,6 +55,14 @@ public static partial class MemoryPackFormatterProvider
     public static void Register<T>()
         where T : IMemoryPackFormatterRegister
     {
+        // Unity 7000.0.0b1 IL2CPP (_fshared) emits il2cpp_codegen_get_runtime_static_constrained_call_data(L_0)
+        // with a NULL methodPointer when T is a [MemoryPackUnion] interface, causing RuntimeError: null function.
+        if (typeof(T).IsInterface)
+        {
+            TryInvokeRegisterFormatter(typeof(T));
+            return;
+        }
+
         T.RegisterFormatter();
     }
 
