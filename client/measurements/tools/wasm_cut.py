@@ -400,17 +400,26 @@ def evaluate_policy(symbol_map, observed, *, scope=None, policy=None, extra_reta
         cat: int(depth) for cat, depth in scope_cfg.get('closureDepthByCategory', {}).items()
     }
     native_res = [re.compile(p) for p in policy.get('protectedNativePatterns', ())]
+    unbounded_res = [re.compile(p) for p in policy.get('unboundedNativePatterns', ())]
 
     functions = {int(k): v for k, v in symbol_map['functions'].items()}
     edges = {int(k): v for k, v in symbol_map.get('edges', {}).items()}
 
     by_policy = set()
+    by_unbounded_pattern = set()
     for index, info in functions.items():
+        name_or_sig = info.get('name') or ''
+        sig = info.get('signature') or ''
+        matched_unbounded = (name_or_sig and any(rx.search(name_or_sig) for rx in unbounded_res)) or (
+            sig and any(rx.search(sig) for rx in unbounded_res)
+        )
+        if matched_unbounded:
+            by_policy.add(index)
+            by_unbounded_pattern.add(index)
+            continue
         if info['category'] in protected_cats:
             by_policy.add(index)
         else:
-            name_or_sig = info.get('name') or ''
-            sig = info.get('signature') or ''
             if (name_or_sig and any(rx.search(name_or_sig) for rx in native_res)) or (
                 sig and any(rx.search(sig) for rx in native_res)
             ):
@@ -418,6 +427,8 @@ def evaluate_policy(symbol_map, observed, *, scope=None, policy=None, extra_reta
 
     direct_keep = (set(observed) | set(extra_retained) | by_policy) & functions.keys()
     full_keep = compute_closure(direct_keep, edges, max_depth=closure_depth)
+    if by_unbounded_pattern:
+        full_keep |= compute_closure(by_unbounded_pattern & functions.keys(), edges, max_depth=-1)
     for cat, cat_depth in closure_by_cat.items():
         if cat_depth == closure_depth:
             continue

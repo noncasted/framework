@@ -168,6 +168,26 @@ class WasmCutTests(unittest.TestCase):
         self.assertEqual(wasm_cut.exported_functions(raw_with_exp), {1})
         self.assertEqual(wasm_cut.exported_names(raw_with_exp), ['play'])
 
+    def test_unbounded_native_patterns_cover_serialization_and_ugui_depth2(self):
+        policy = wasm_cut.load_policy()
+        smap = {
+            'version': 1,
+            'original': '0' * 64,
+            'imports': 1,
+            'count': 5,
+            'namedCount': 5,
+            'functions': {
+                '1': {'name': 'void Transfer_String<StreamedBinaryWrite, true>(void const*, RuntimeSerializationCommandInfo&)', 'category': 'native', 'assembly': None, 'signature': None, 'key': 'native:Transfer_String', 'size': 40},
+                '2': {'name': 'HelperDepth1', 'category': 'native', 'assembly': None, 'signature': None, 'key': 'native:HelperDepth1', 'size': 20},
+                '3': {'name': 'HelperDepth2', 'category': 'native', 'assembly': None, 'signature': None, 'key': 'native:HelperDepth2', 'size': 20},
+                '4': {'name': 'Selectable_OnApplicationFocus', 'category': 'unity', 'assembly': 'UnityEngine.UI', 'signature': 'System.Void UnityEngine.UI.Selectable::OnApplicationFocus(System.Boolean)', 'key': 'managed:UnityEngine.UI::Selectable::OnApplicationFocus', 'size': 40},
+                '5': {'name': 'UnusedNative', 'category': 'native', 'assembly': None, 'signature': None, 'key': 'native:UnusedNative', 'size': 40},
+            },
+            'edges': {'1': [2], '2': [3]},
+        }
+        res = wasm_cut.evaluate_policy(smap, observed=set(), scope='engine-bcl-1hop', policy=policy)
+        self.assertEqual(res['keep'], {1, 2, 3, 4})
+
     def test_rewrite_wasm_indexed_and_bare(self):
         raw = _build_wasm([b'\x00\x01\x0b', b'\x00\x01\x01\x0b'])
         idx_wasm, removed = wasm_cut.rewrite_wasm(raw, keep_set={1}, indexed=True)

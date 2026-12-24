@@ -160,7 +160,11 @@ def verify_boundaries(raw, removed, *, symbol_map=None, framework_js=None, polic
         critical_re = re.compile(
             r"(::MainThreadCleanup\(|::RemoveFromManager\(|::Finalize\(\)$"
             r"|MonoBehaviour_CUSTOM_(?:Start|Stop)Coroutine"
-            r"|Application(?:WantsToQuit|Quit_UnmanagedCallers))"
+            r"|Application(?:WantsToQuit|Quit_UnmanagedCallers)"
+            r"|RuntimeSerializationCommandInfo|ExecuteSerializationCommands"
+            r"|Object_CUSTOM_Internal_(?:Instantiate|Clone)"
+            r"|::OnApplication(?:Focus|Pause|Quit)\("
+            r"|UnityEngine\.EventSystems\.ExecuteEvents::Execute\()"
         )
         stripped_critical = [
             f"[{idx}] {funcs[idx].get('key') or funcs[idx].get('name')}"

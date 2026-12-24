@@ -97,6 +97,18 @@
     "MethodBase::get_MethodImplementationFlags",
     "BindingsAllocator_CUSTOM_AllocateCoreString"
   ],
+  "unboundedNativePatterns": [
+    "RuntimeSerializationCommandInfo|ExecuteSerializationCommands",
+    "SerializationBackendV2|SerializationBackendManagedCommands",
+    "(?:^|::|<)(?:JSONRead|JSONWrite)(?:$|::|>|,)",
+    "Object_CUSTOM_Internal_(?:Instantiate|Clone)",
+    "VirtualRedirectTransfer\\((?:StreamedBinaryWrite|StreamedBinaryRead|RemapPPtrTransfer)&\\)",
+    "::OnApplication(?:Focus|Pause|Quit)\\(",
+    "UnityEngine\\.EventSystems\\.ExecuteEvents::Execute\\(",
+    "(?:UnityEngine\\.UI\\.|TMPro\\.TMP_InputField|TMPro\\.TMP_Dropdown).*::On(?:Pointer|Drag|BeginDrag|EndDrag|InitializePotentialDrag|Drop|Scroll|Select|Deselect|UpdateSelected|Submit|Cancel|Move|Focus|Enable|Disable|Destroy|RectTransformDimensionsChange|CanvasGroupChanged|TransformParentChanged|BeforeTransformParentChanged|DidApplyAnimationProperties|CullingChanged|FinishSubmit)\\(",
+    "(?:UnityEngine\\.UI\\.(?:Selectable|Button|Toggle|Slider|ScrollRect|Scrollbar|Dropdown|InputField)|TMPro\\.TMP_InputField|TMPro\\.TMP_Dropdown)::",
+    "TMPro\\.TMP_FontAsset::(?:HasCharacter|TryAddCharacter|TryAddGlyph)"
+  ],
   "il2cppPatterns": [
     "^il2cpp",
     "^RuntimeInvoker_",
