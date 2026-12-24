@@ -129,7 +129,8 @@
     "CanvasGroup::|CanvasRenderer::|Canvas::|RectTransform::",
     "^(?:GameObject|MonoBehaviour|Behaviour|Transform|Unity::Component)::(?:~|Release|Activate|Deactivate|Awake|SetActive|Send|GetComponent|Broadcast|CheckConsistency)",
     "::\\.cctor\\(\\)$",
-    "_CUSTOM_",
+    "(?i)_custom_",
+    "ProxyFunctionPointers_|_UnmanagedCallers_",
     "System\\.(?:Globalization\\.(?:TimeSpan|DateTime)|DateTime|TimeSpan|Number|Enum|Guid|Convert)::",
     "_AdjustorThunk$",
     "^UnresolvedVirtualCall_"
