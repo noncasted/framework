@@ -51,6 +51,7 @@ A game stands on a release, not on a random commit, and gets the list of what to
 | [0.25.2](0.25.2.md) | 2026-12-17 | Pure-JS WebGL crash reporting for HTTP client telemetry (`TelemetryHttp.jslib`, `TelemetryBrowserErrors.jslib`, `WebTemplate~/telemetry-crash.js`) | No |
 | [0.25.3](0.25.3.md) | 2026-12-17 | `webgl-cut` production defaults on (`--release-bare`, `--persist-registry`, `--negative-check`, auto `--out`, `bareVerifyGroups` config) | No |
 | [0.25.4](0.25.4.md) | 2026-12-20 | WebGL bundle recovery, crash reports, WASM retention, CrazyGames startup and saves, Lightbox playback | No |
+| [0.25.5](0.25.5.md) | 2026-12-24 | WebGL Cut safety checks, portal packaging, WASM diagnostics and browser recovery | No |
 
 ## Versions
 
