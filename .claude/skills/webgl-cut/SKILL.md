@@ -46,6 +46,23 @@ Place project values in `<game>/.claude/webgl-cut.json` (no game code or paths i
 }
 ```
 
+### Optional release patches
+
+Leave `policy` unset to inherit fixes from the canonical policy. Keep symbol and shape registries in the game.
+For a first run with `protectAllShapes`, create the configured empty shapes file before training.
+Use the following `postStripCmd` array in the game config, keeping only the options the player needs.
+
+```json
+["python3", "tools/framework/tools/scripts/webgl-cut/post_strip.py", "{src}", "{dst}",
+ "--scene", "Lobby", "--scene", "Arena", "--heap-growth", "18", "--telemetry", "--portal"]
+```
+
+- Each `--scene NAME` selects a hashed `NAME.scenes.<hash>.bundle.gz` in the framework content queue. Retry once after ten seconds without headers. Cancellation still wins.
+- `--heap-growth N` changes the Unity 7000.0.0b1 geometric growth expression from 20 percent to N (1–19). Measure the game's heap on cold boot before choosing this value.
+- `--telemetry` requires the framework crash script in `<script data-telemetry-crash>` and the telemetry module in Unity. Only indexed players report `WasmStrip.Build_<hash>.Function_<index>`. Keep the indexed player, its sibling JSON and the packed symbols together.
+- `--portal` also requires `--telemetry`, HTTPS `telemetry-url` metadata, `<script data-startup-trace>` and the boot block from `const bootTags =` through the line before `const loadingCover =`. That block defines `pageStage` and `reportLoadFailure`. For older exports pass `--template PATH` to read the missing handler. The loader then reports failures on hosts that replace index.html.
+- The patches check the generated JS layout. Inspect changed Unity glue on mismatch. Games needing a custom content step can call `post_strip.build` with a `content_patch(content_dir, framework_bytes)` callback returning updated bytes and a manifest dictionary.
+
 ### Suite adapter contract (ESM module)
 
 The game adapter exports:
@@ -81,6 +98,13 @@ python3 "$WC/symbols.py" resolve builds/e2e/packed <cold_id>
 
 # Symbolicate a Chrome or Safari 18 WASM crash stack from production telemetry
 python3 "$WC/symbols.py" decode-stack builds/e2e/packed crash.log --cut-build builds/e2e/round-1
+
+# Resolve a telemetry category against its matching indexed build
+python3 "$WC/resolve_strip.py" "$CATEGORY" builds/e2e/round-1 builds/e2e/packed
+
+# For portals supplying HTML, package Build and StreamingAssets only.
+# Check the startup budget separately. The ZIP command checks release evidence and file hashes.
+python3 "$WC/portal_zip.py" builds/e2e builds/portal.zip
 
 # Apply storage/WebAudio hardening standalone to any Unity WebGL build
 python3 "$WC/harden.py" builds/my-webgl-build
