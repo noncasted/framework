@@ -401,6 +401,7 @@ def evaluate_policy(symbol_map, observed, *, scope=None, policy=None, extra_reta
     }
     native_res = [re.compile(p) for p in policy.get('protectedNativePatterns', ())]
     unbounded_res = [re.compile(p) for p in policy.get('unboundedNativePatterns', ())]
+    protected_asms = set(policy.get('protectedAssemblies', ())) if scope_cfg.get('protectAssemblies') else set()
 
     functions = {int(k): v for k, v in symbol_map['functions'].items()}
     edges = {int(k): v for k, v in symbol_map.get('edges', {}).items()}
@@ -410,7 +411,8 @@ def evaluate_policy(symbol_map, observed, *, scope=None, policy=None, extra_reta
     for index, info in functions.items():
         name_or_sig = info.get('name') or ''
         sig = info.get('signature') or ''
-        matched_unbounded = (name_or_sig and any(rx.search(name_or_sig) for rx in unbounded_res)) or (
+        matched_asm = bool(protected_asms and info.get('assembly') in protected_asms)
+        matched_unbounded = matched_asm or (name_or_sig and any(rx.search(name_or_sig) for rx in unbounded_res)) or (
             sig and any(rx.search(sig) for rx in unbounded_res)
         )
         if matched_unbounded:

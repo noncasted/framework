@@ -117,7 +117,7 @@ class SymbolsPolicyTests(unittest.TestCase):
                 "game_hot\tSystem.Void Player::Tick()\tGameplay\n"
                 "game_cold\tSystem.Void Room::JoinByCode()\tLobby\n"
                 "bcl_dead\tSystem.Void System.Xml.Reader::Read()\tSystem.Xml\n"
-                "unity_dead\tSystem.Void UnityEngine.Audio::Unused()\tUnityEngine.AudioModule\n"
+                "unity_dead\tSystem.Void UnityEngine.Physics::Unused()\tUnityEngine.PhysicsModule\n"
             )
             smap = extract_symbol_map(named, stripped, mmap)
             self.assertEqual(smap["count"], 6)
@@ -223,7 +223,7 @@ class SymbolsPolicyTests(unittest.TestCase):
                 "game_hot\tSystem.Void Player::Tick()\tGameplay\n"
                 "game_cold\tSystem.Void Room::JoinByCode()\tLobby\n"
                 "bcl_dead\tSystem.Void System.Xml.Reader::Read()\tSystem.Xml\n"
-                "unity_dead\tSystem.Void UnityEngine.Audio::Unused()\tUnityEngine.AudioModule\n"
+                "unity_dead\tSystem.Void UnityEngine.Physics::Unused()\tUnityEngine.PhysicsModule\n"
             )
             packed = w / "packed"
             write_fake_build(packed, stripped)

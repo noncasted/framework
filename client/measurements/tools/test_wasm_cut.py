@@ -188,6 +188,24 @@ class WasmCutTests(unittest.TestCase):
         res = wasm_cut.evaluate_policy(smap, observed=set(), scope='engine-bcl-1hop', policy=policy)
         self.assertEqual(res['keep'], {1, 2, 3, 4})
 
+        # Verify protectedAssemblies protects UnityEngine.UI with unbounded closure in engine-bcl-1hop,
+        # while still respecting aggressive 'game-only' scope.
+        smap_ui = {
+            'version': 1,
+            'original': '0' * 64,
+            'imports': 1,
+            'count': 3,
+            'namedCount': 3,
+            'functions': {
+                '1': {'name': 'Layout_Set', 'category': 'unity', 'assembly': 'UnityEngine.UI', 'signature': 'System.Void UnityEngine.UI.HorizontalOrVerticalLayoutGroup::SetChildrenAlongAxis(System.Int32,System.Boolean)', 'key': 'managed:UnityEngine.UI::Layout', 'size': 40},
+                '2': {'name': 'BclHelper1', 'category': 'bcl', 'assembly': 'System.Private.CoreLib', 'signature': 'System.Void System.Helper1::Run()', 'key': 'managed:CoreLib::H1', 'size': 20},
+                '3': {'name': 'BclHelper2', 'category': 'bcl', 'assembly': 'System.Private.CoreLib', 'signature': 'System.Void System.Helper2::Run()', 'key': 'managed:CoreLib::H2', 'size': 20},
+            },
+            'edges': {'1': [2], '2': [3]},
+        }
+        self.assertEqual(wasm_cut.evaluate_policy(smap_ui, observed=set(), scope='engine-bcl-1hop', policy=policy)['keep'], {1, 2, 3})
+        self.assertEqual(wasm_cut.evaluate_policy(smap_ui, observed=set(), scope='game-only', policy=policy)['keep'], set())
+
     def test_rewrite_wasm_indexed_and_bare(self):
         raw = _build_wasm([b'\x00\x01\x0b', b'\x00\x01\x01\x0b'])
         idx_wasm, removed = wasm_cut.rewrite_wasm(raw, keep_set={1}, indexed=True)

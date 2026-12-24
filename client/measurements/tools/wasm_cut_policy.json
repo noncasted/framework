@@ -11,6 +11,7 @@
         "il2cpp",
         "anonymous"
       ],
+      "protectAssemblies": true,
       "closureDepth": -1
     },
     "engine-bcl-1hop": {
@@ -22,6 +23,7 @@
         "il2cpp",
         "anonymous"
       ],
+      "protectAssemblies": true,
       "closureDepth": 1,
       "closureDepthByCategory": {
         "game": -1,
@@ -67,6 +69,21 @@
     "CrazyGames."
   ],
   "gameAssemblies": [],
+  "protectedAssemblies": [
+    "UnityEngine.UI",
+    "Unity.TextMeshPro",
+    "UnityEngine.CoreModule",
+    "UnityEngine.UIModule",
+    "UnityEngine.UICommonModule",
+    "UnityEngine.AudioModule",
+    "UnityEngine.TextCoreTextEngineModule",
+    "UnityEngine.TextCoreFontEngineModule",
+    "UnityEngine.TextRenderingModule",
+    "UnityEngine.InputLegacyModule",
+    "UnityEngine.AnimationModule",
+    "System.Linq",
+    "System.Collections"
+  ],
   "strippableAssemblies": [],
   "protectedNativePatterns": [
     "(?i)(exception|stack_?trace|logger|loghandler|logformat|logmessage|debuglog|backtrace|logstring|stackframe)",
@@ -107,11 +124,21 @@
     "UnityEngine\\.EventSystems\\.ExecuteEvents::Execute\\(",
     "(?:UnityEngine\\.UI\\.|TMPro\\.TMP_InputField|TMPro\\.TMP_Dropdown).*::On(?:Pointer|Drag|BeginDrag|EndDrag|InitializePotentialDrag|Drop|Scroll|Select|Deselect|UpdateSelected|Submit|Cancel|Move|Focus|Enable|Disable|Destroy|RectTransformDimensionsChange|CanvasGroupChanged|TransformParentChanged|BeforeTransformParentChanged|DidApplyAnimationProperties|CullingChanged|FinishSubmit)\\(",
     "(?:UnityEngine\\.UI\\.(?:Selectable|Button|Toggle|Slider|ScrollRect|Scrollbar|Dropdown|InputField)|TMPro\\.TMP_InputField|TMPro\\.TMP_Dropdown)::",
-    "TMPro\\.TMP_FontAsset::(?:HasCharacter|TryAddCharacter|TryAddGlyph)"
+    "TMPro\\.TMP_FontAsset::(?:HasCharacter|TryAddCharacter|TryAddGlyph)",
+    "^UI::",
+    "CanvasGroup::|CanvasRenderer::|Canvas::|RectTransform::",
+    "^(?:GameObject|MonoBehaviour|Behaviour|Transform|Unity::Component)::(?:~|Release|Activate|Deactivate|Awake|SetActive|Send|GetComponent|Broadcast|CheckConsistency)",
+    "::\\.cctor\\(\\)$",
+    "_CUSTOM_",
+    "System\\.(?:Globalization\\.(?:TimeSpan|DateTime)|DateTime|TimeSpan|Number|Enum|Guid|Convert)::",
+    "_AdjustorThunk$",
+    "^UnresolvedVirtualCall_"
   ],
   "il2cppPatterns": [
     "^il2cpp",
     "^RuntimeInvoker_",
+    "^UnresolvedVirtualCall_",
+    "_AdjustorThunk$",
     "PublicKeyToken=null\\.Invoke"
   ]
 }
