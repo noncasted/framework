@@ -5,7 +5,7 @@ import shutil
 import time
 from pathlib import Path
 
-from media import audio_info, gif_frames, is_audio, is_video, video_info
+from media import audio_info, gif_frames, is_audio, is_video, prepare_video, video_info
 
 MIME = {
     ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif", ".webp": "image/webp",
@@ -57,7 +57,9 @@ class Store:
         if is_video(source):
             poster = self.new_name(".png")
             duration, has_audio = video_info(source, self.images / poster)
-            return {"kind": "video", "src": self.snapshot(source), "duration": duration,
+            name = self.new_name(".mp4")
+            prepare_video(source, self.images / name, has_audio)
+            return {"kind": "video", "src": f"cv://img/{name}", "duration": duration,
                     "poster": f"cv://img/{poster}", "hasAudio": has_audio}
         if is_audio(source):
             picture = self.new_name(".png")

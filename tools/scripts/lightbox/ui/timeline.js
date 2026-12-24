@@ -10,6 +10,7 @@ class Timeline {
     this.length = 0;
     this.time = 0;
     this.playing = false;
+    this.renderedPlaying = null;
     this.last = 0;
     this.timer = 0;
   }
@@ -23,7 +24,7 @@ class Timeline {
       volume: element.querySelector(".volume"),
     };
     PlaybackAudio.bindVolume(bar.volume);
-    bar.play.addEventListener("click", () => this.toggle());
+    bar.play.addEventListener("click", () => { this.toggle(); bar.play.blur(); });
     // Moving the slider pauses the clock: the moment stays on screen to be compared.
     bar.slider.addEventListener("input", () => {
       const t = Number(bar.slider.value);
@@ -113,9 +114,14 @@ class Timeline {
   }
 
   render() {
+    const stateChanged = this.playing !== this.renderedPlaying;
+    if (stateChanged) this.renderedPlaying = this.playing;
     for (const bar of this.bars) {
-      bar.play.textContent = this.playing ? "⏸" : "▶";
-      bar.play.title = this.playing ? "Пауза" : "Играть";
+      if (stateChanged) {
+        bar.play.title = this.playing ? "Пауза" : "Играть";
+        bar.play.setAttribute("aria-label", bar.play.title);
+        bar.play.setAttribute("aria-pressed", String(this.playing));
+      }
       bar.slider.value = this.time;
       bar.clock.textContent = `${formatSeconds(this.time)} / ${formatSeconds(this.length)} с`;
     }
