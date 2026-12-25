@@ -1,6 +1,6 @@
 # FORK: com.unity.ugui 7.0.0
 
-Base: built-in package of Unity 7000.0.0a10. Removed from the base: `Tests`, `Documentation~`, `Samples~`.
+Base: built-in package of Unity 7000.0.0b2. Removed from the base: `Tests`, `Documentation~`, `Samples~`.
 
 ## Patches
 
