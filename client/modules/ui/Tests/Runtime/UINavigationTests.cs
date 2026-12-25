@@ -94,6 +94,30 @@ public class UINavigationTests
         Assert.IsNull(events.GetComponent<GamepadUIInput>());
     }
 
+    [Test]
+    public void PreviousInputOverride_ForwardsNonNavigationAndMouseMembers()
+    {
+        var events = Create("events");
+        events.AddComponent<EventSystem>();
+        var module = events.AddComponent<StandaloneInputModule>();
+        var previous = events.AddComponent<FakeBaseInput>();
+        previous.SetMouse(new Vector2(123f, 456f), held: false);
+        module.inputOverride = previous;
+
+        CreateNavigation().OnSetup(_lifetime);
+        var input = events.GetComponent<GamepadUIInput>();
+
+        Assert.AreEqual(new Vector2(-100000f, -100000f), input.mousePosition, "hidden in Gamepad scheme without mouse button");
+
+        previous.SetMouse(new Vector2(123f, 456f), held: true);
+        Assert.AreEqual(new Vector2(123f, 456f), input.mousePosition, "held mouse button on previous override reveals mousePosition");
+        Assert.AreEqual(new Vector2(1f, -2f), input.mouseScrollDelta);
+        Assert.AreEqual(3f, input.mouseScrollDeltaPerTick);
+        Assert.AreEqual("abc", input.compositionString);
+        Assert.AreEqual(0.75f, input.GetAxisRaw("CustomAxis"));
+        Assert.IsTrue(input.GetButtonDown("CustomButton"));
+    }
+
     [UnityTest]
     public IEnumerator SecondScope_AfterTheFirstEnded_HasOneInput()
     {
@@ -968,5 +992,26 @@ public class UINavigationTests
         public bool IsPressed(GamepadButton button) => _state.IsPressed(button);
         public bool WasPressed(GamepadButton button) => _state.IsPressed(button);
         public bool WasReleased(GamepadButton button) => false;
+    }
+
+    private class FakeBaseInput : BaseInput
+    {
+        private Vector2 _mousePosition;
+        private bool _mouseHeld;
+
+        public override string compositionString => "abc";
+        public override Vector2 mousePosition => _mousePosition;
+        public override Vector2 mouseScrollDelta => new(1f, -2f);
+        public override float mouseScrollDeltaPerTick => 3f;
+
+        public void SetMouse(Vector2 position, bool held)
+        {
+            _mousePosition = position;
+            _mouseHeld = held;
+        }
+
+        public override bool GetMouseButton(int button) => button == 0 && _mouseHeld;
+        public override float GetAxisRaw(string axisName) => axisName == "CustomAxis" ? 0.75f : 0f;
+        public override bool GetButtonDown(string buttonName) => buttonName == "CustomButton";
     }
 }

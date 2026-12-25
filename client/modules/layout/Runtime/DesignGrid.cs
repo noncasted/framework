@@ -76,18 +76,21 @@ public class DesignGrid : DesignLayoutBase
         SetDirty();
     }
 
+    internal override void GetChildAxisLocks(RectTransform child, out bool lockWidth, out bool lockHeight)
+    {
+        lockWidth = true;
+        lockHeight = true;
+    }
+
     protected override void Arrange(List<RectTransform> children)
     {
-        foreach (var child in children)
-            RebuildNested(child);
-
-        var availableWidth = Rect.rect.width - _padding.horizontal;
-        var availableHeight = Rect.rect.height - _padding.vertical;
+        var availableWidth = Rect.rect.width - PaddingHorizontal;
+        var availableHeight = Rect.rect.height - PaddingVertical;
 
         if (children.Count == 0)
         {
-            FitAxis(RectTransform.Axis.Horizontal, _widthFit, _padding.horizontal);
-            FitAxis(RectTransform.Axis.Vertical, _heightFit, _padding.vertical);
+            FitAxis(RectTransform.Axis.Horizontal, _widthFit, PaddingHorizontal);
+            FitAxis(RectTransform.Axis.Vertical, _heightFit, PaddingVertical);
             return;
         }
 
@@ -104,15 +107,15 @@ public class DesignGrid : DesignLayoutBase
         var contentWidth = columns * cellWidth + _spacing.x * (columns - 1);
         var contentHeight = rows * cellHeight + _spacing.y * (rows - 1);
 
-        availableWidth = FitAxis(RectTransform.Axis.Horizontal, _widthFit, contentWidth + _padding.horizontal) - _padding.horizontal;
-        availableHeight = FitAxis(RectTransform.Axis.Vertical, _heightFit, contentHeight + _padding.vertical) - _padding.vertical;
+        availableWidth = FitAxis(RectTransform.Axis.Horizontal, _widthFit, contentWidth + PaddingHorizontal) - PaddingHorizontal;
+        availableHeight = FitAxis(RectTransform.Axis.Vertical, _heightFit, contentHeight + PaddingVertical) - PaddingVertical;
 
-        var originX = _padding.left + (availableWidth - contentWidth) * HorizontalAlignment;
-        var originY = _padding.top + (availableHeight - contentHeight) * VerticalAlignment;
+        var originX = PaddingLeft + (availableWidth - contentWidth) * HorizontalAlignment;
+        var originY = PaddingTop + (availableHeight - contentHeight) * VerticalAlignment;
 
         // An end pivot also reverses the fill order: the first child ends up in the last column or row.
-        var reversedColumns = _horizontalPivot == DesignHorizontalPivot.Right;
-        var reversedRows = _verticalPivot == DesignVerticalPivot.Bottom;
+        var reversedColumns = HorizontalPivot == DesignHorizontalPivot.Right;
+        var reversedRows = VerticalPivot == DesignVerticalPivot.Bottom;
 
         for (var i = 0; i < children.Count; i++)
         {

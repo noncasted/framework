@@ -20,12 +20,20 @@ public class SpriteAnimationVoidUpdatable : IUpdatableSpriteAnimation
     // The first frame is drawn at once: drawn by the first Update, the previous sprite stayed for a frame.
     public void Start(float time)
     {
+        if (float.IsFinite(time) == false || time <= 0f)
+            throw new ArgumentOutOfRangeException(nameof(time), time, "[Animations] Duration must be finite and positive");
+
         var count = _frameProvider.FrameCount;
 
         if (count == 0)
             throw new InvalidOperationException("[Animations] The sprite animation has no frames");
 
-        _frameTime = time / count;
+        var frameTime = time / count;
+
+        if (frameTime <= 0f)
+            throw new ArgumentOutOfRangeException(nameof(time), time, "[Animations] Duration per frame underflowed to zero");
+
+        _frameTime = frameTime;
         _index = 0;
         _timer = 0;
 
@@ -43,6 +51,10 @@ public class SpriteAnimationVoidUpdatable : IUpdatableSpriteAnimation
     public void UpdateLooped(float deltaTime)
     {
         Advance(deltaTime, true);
+    }
+
+    public void Dispose()
+    {
     }
 
     private bool Advance(float deltaTime, bool isLooped)
@@ -71,9 +83,5 @@ public class SpriteAnimationVoidUpdatable : IUpdatableSpriteAnimation
         _renderer.SetSprite(sprite);
 
         return false;
-    }
-
-    public void Dispose()
-    {
     }
 }

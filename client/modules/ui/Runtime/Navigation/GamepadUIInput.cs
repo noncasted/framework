@@ -13,7 +13,8 @@ namespace Global.UI;
 // - In the Gamepad scheme the mouse is reported far off the screen: what it hovered gets its pointer exit, so a
 //   hover and a selection are never seen at once. A held mouse button gives the real position back at once (the
 //   click takes the scheme back to KeyboardMouse).
-// - Everything else (the mouse in other schemes, touches, the composition of the IME) is the base Input.
+// - Everything else (the mouse in other schemes, touches, the composition of the IME) forwards to the previous
+//   override if there was one, otherwise to the base Input.
 public class GamepadUIInput : BaseInput
 {
     private static readonly Vector2 OffScreen = new(-100000f, -100000f);
@@ -22,18 +23,63 @@ public class GamepadUIInput : BaseInput
     private IGamepadReader _gamepad;
     private InputOptions _options;
     private StandaloneInputModule _module;
+    private BaseInput _previous;
 
     private int _suppressedSubmitFrame = -1;
     private bool _isMoveSuppressed;
 
-    public override Vector2 mousePosition => IsMouseHidden() == true ? OffScreen : base.mousePosition;
+    public override string compositionString => _previous != null ? _previous.compositionString : base.compositionString;
 
-    public void Construct(IInputScheme scheme, IGamepadReader gamepad, InputOptions options, StandaloneInputModule module)
+    public override IMECompositionMode imeCompositionMode
+    {
+        get => _previous != null ? _previous.imeCompositionMode : base.imeCompositionMode;
+        set
+        {
+            if (_previous != null)
+                _previous.imeCompositionMode = value;
+            else
+                base.imeCompositionMode = value;
+        }
+    }
+
+    public override Vector2 compositionCursorPos
+    {
+        get => _previous != null ? _previous.compositionCursorPos : base.compositionCursorPos;
+        set
+        {
+            if (_previous != null)
+                _previous.compositionCursorPos = value;
+            else
+                base.compositionCursorPos = value;
+        }
+    }
+
+    public override bool mousePresent => _previous != null ? _previous.mousePresent : base.mousePresent;
+
+    public override Vector2 mousePosition => IsMouseHidden() == true
+        ? OffScreen
+        : _previous != null ? _previous.mousePosition : base.mousePosition;
+
+    public override Vector2 mouseScrollDelta => _previous != null ? _previous.mouseScrollDelta : base.mouseScrollDelta;
+
+    public override float mouseScrollDeltaPerTick => _previous != null ? _previous.mouseScrollDeltaPerTick : base.mouseScrollDeltaPerTick;
+
+    public override bool touchSupported => _previous != null ? _previous.touchSupported : base.touchSupported;
+
+    public override int touchCount => _previous != null ? _previous.touchCount : base.touchCount;
+
+    public void Construct(
+        IInputScheme scheme,
+        IGamepadReader gamepad,
+        InputOptions options,
+        StandaloneInputModule module,
+        BaseInput previous = null)
     {
         _scheme = scheme;
         _gamepad = gamepad;
         _options = options;
         _module = module;
+        _previous = previous;
 
         module.inputOverride = this;
     }
@@ -47,6 +93,26 @@ public class GamepadUIInput : BaseInput
         _isMoveSuppressed = true;
     }
 
+    public override bool GetMouseButtonDown(int button)
+    {
+        return _previous != null ? _previous.GetMouseButtonDown(button) : base.GetMouseButtonDown(button);
+    }
+
+    public override bool GetMouseButtonUp(int button)
+    {
+        return _previous != null ? _previous.GetMouseButtonUp(button) : base.GetMouseButtonUp(button);
+    }
+
+    public override bool GetMouseButton(int button)
+    {
+        return _previous != null ? _previous.GetMouseButton(button) : base.GetMouseButton(button);
+    }
+
+    public override Touch GetTouch(int index)
+    {
+        return _previous != null ? _previous.GetTouch(index) : base.GetTouch(index);
+    }
+
     public override float GetAxisRaw(string axisName)
     {
         if (axisName == _module.horizontalAxis)
@@ -55,7 +121,7 @@ public class GamepadUIInput : BaseInput
         if (axisName == _module.verticalAxis)
             return GetMove().y;
 
-        return base.GetAxisRaw(axisName);
+        return _previous != null ? _previous.GetAxisRaw(axisName) : base.GetAxisRaw(axisName);
     }
 
     public override bool GetButtonDown(string buttonName)
@@ -66,7 +132,7 @@ public class GamepadUIInput : BaseInput
         if (buttonName == _module.cancelButton)
             return _gamepad.WasPressed(GamepadButton.B);
 
-        return base.GetButtonDown(buttonName);
+        return _previous != null ? _previous.GetButtonDown(buttonName) : base.GetButtonDown(buttonName);
     }
 
     private Vector2 GetMove()
@@ -87,6 +153,6 @@ public class GamepadUIInput : BaseInput
         if (_scheme.Current.Value != InputSchemeType.Gamepad)
             return false;
 
-        return Input.GetMouseButton(0) == false && Input.GetMouseButton(1) == false && Input.GetMouseButton(2) == false;
+        return GetMouseButton(0) == false && GetMouseButton(1) == false && GetMouseButton(2) == false;
     }
 }

@@ -27,6 +27,9 @@ public class SpriteAnimationAsyncUpdatable : IUpdatableSpriteAnimation
 
     public bool Update(float deltaTime)
     {
+        if (_completion == null)
+            return true;
+
         if (_voidUpdatable.Update(deltaTime) == false)
             return false;
 

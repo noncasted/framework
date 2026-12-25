@@ -46,6 +46,58 @@ public class BackInputTests
         Assert.AreEqual(0, calls);
     }
 
+    [Test]
+    public void Pressed_OpensListener_NotClosedOnSamePress()
+    {
+        var back = new BackInput(null, new NoGamepadReader());
+        var lifetime = new Lifetime();
+        var windowLifetime = new Lifetime();
+        var closed = false;
+
+        back.Pressed.Advise(lifetime, _ =>
+        {
+            back.ListenBack(windowLifetime, () =>
+            {
+                closed = true;
+                windowLifetime.Terminate();
+            });
+        });
+
+        Press(back);
+
+        Assert.IsFalse(closed);
+        Assert.IsTrue(back.HasTargets.Value);
+
+        lifetime.Terminate();
+        Press(back);
+
+        Assert.IsTrue(closed);
+        Assert.IsFalse(back.HasTargets.Value);
+    }
+
+    [Test]
+    public void Pressed_ClosesTopListener_LowerListenerNotCalledOnSamePress()
+    {
+        var back = new BackInput(null, new NoGamepadReader());
+        var lifetime = new Lifetime();
+        var lower = new Lifetime();
+        var upper = new Lifetime();
+        var lowerClosed = false;
+        var upperClosed = false;
+
+        back.ListenBack(lower, () => lowerClosed = true);
+        back.ListenBack(upper, () => upperClosed = true);
+
+        back.Pressed.Advise(lifetime, _ => upper.Terminate());
+
+        Press(back);
+
+        Assert.IsFalse(upperClosed);
+        Assert.IsFalse(lowerClosed);
+        lifetime.Terminate();
+        lower.Terminate();
+    }
+
     private static void Press(BackInput back)
     {
         back.Press(BackInputKind.Back);

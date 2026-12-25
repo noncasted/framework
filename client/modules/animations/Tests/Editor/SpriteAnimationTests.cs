@@ -131,7 +131,46 @@ public class SpriteAnimationTests
         lifetime.Terminate();
     }
 
-    private static (SpriteAnimation, FakeRenderer, List<Sprite>, Lifetime) Create(int frameCount)
+    [TestCase(-1f)]
+    [TestCase(float.NaN)]
+    [TestCase(float.PositiveInfinity)]
+    [TestCase(float.NegativeInfinity)]
+    [TestCase(float.Epsilon)]
+    public void Play_InvalidTime_Throws(float time)
+    {
+        var (animation, _, _, lifetime) = Create(2);
+
+        Assert.Throws<ArgumentOutOfRangeException>(() => animation.Play(lifetime, time));
+        Assert.IsFalse(animation.IsPlaying);
+        lifetime.Terminate();
+    }
+
+    [Test]
+    public void Play_NonPositiveDefaultTime_Throws()
+    {
+        var (animation, _, _, lifetime) = Create(2, defaultTime: 0f);
+
+        Assert.Throws<ArgumentOutOfRangeException>(() => animation.Play(lifetime));
+        Assert.IsFalse(animation.IsPlaying);
+        lifetime.Terminate();
+    }
+
+    [Test]
+    public void PlayAwaited_FailedStart_LeavesCurrentClean()
+    {
+        var (animation, _, _, lifetime) = Create(2);
+
+        animation.PlayLooped(lifetime, 1f);
+        Assert.IsTrue(animation.IsPlaying);
+
+        Assert.Throws<ArgumentOutOfRangeException>(() => animation.PlayAwaited(lifetime, -1f).GetAwaiter().GetResult());
+        Assert.IsFalse(animation.IsPlaying);
+        Assert.IsNull(animation.Current);
+        Assert.DoesNotThrow(() => animation.OnUpdate(0.5f));
+        lifetime.Terminate();
+    }
+
+    private static (SpriteAnimation, FakeRenderer, List<Sprite>, Lifetime) Create(int frameCount, float defaultTime = 1f)
     {
         var frames = new List<Sprite>();
         var texture = new Texture2D(1, 1);
@@ -140,7 +179,7 @@ public class SpriteAnimationTests
             frames.Add(Sprite.Create(texture, new Rect(0, 0, 1, 1), Vector2.zero));
 
         var renderer = new FakeRenderer();
-        var animation = new SpriteAnimation(null, renderer, 1f, Color.white, new ForwardFrameProvider(frames));
+        var animation = new SpriteAnimation(null, renderer, defaultTime, Color.white, new ForwardFrameProvider(frames));
         return (animation, renderer, frames, new Lifetime());
     }
 

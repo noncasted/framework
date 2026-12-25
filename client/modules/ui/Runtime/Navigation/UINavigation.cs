@@ -52,7 +52,7 @@ public class UINavigation : IUINavigation, IScopeSetup, IUpdatable
         // scope does not leave the module on a dead reader.
         var previous = module.inputOverride;
         var input = _eventSystem.gameObject.AddComponent<GamepadUIInput>();
-        input.Construct(_scheme, _gamepad, _options, module);
+        input.Construct(_scheme, _gamepad, _options, module, previous);
         _input = input;
 
         lifetime.Listen(() =>

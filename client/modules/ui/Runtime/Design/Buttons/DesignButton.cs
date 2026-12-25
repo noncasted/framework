@@ -37,8 +37,7 @@ public class DesignButton :
         _isPointerInside = false;
         _isPointerDown = false;
         _isSelected = false;
-        _state = DesignElementState.Idle;
-        _element.SetState(DesignElementState.Idle);
+        SetState(DesignElementState.Idle);
         _button.onClick.AddListener(OnClicked);
     }
 

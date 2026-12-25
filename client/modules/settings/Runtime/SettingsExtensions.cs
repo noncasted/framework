@@ -7,7 +7,7 @@ public static class SettingsExtensions
 {
     extension(IScopeBuilder builder)
     {
-        // A game without settings of its own: the volumes and the language, consumed as ISettings.
+        // A game without settings of its own: the volumes, consumed as ISettings.
         public IScopeBuilder AddSettings(SettingsOptions options)
         {
             builder.RegisterInstance<SettingsOptions<SettingsSave>>(options);

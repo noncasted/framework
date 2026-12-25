@@ -34,6 +34,9 @@ public class ScreenSafeArea : ISafeArea, IScopeSetup, IUpdatable
 
     public void Substitute(IReadOnlyLifetime lifetime, Func<Rect> area)
     {
+        if (_substitute != null)
+            throw new InvalidOperationException("The safe area is substituted already");
+
         _substitute = area;
         lifetime.Listen(() => _substitute = null);
     }

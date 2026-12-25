@@ -90,6 +90,43 @@ public class LoadingScreenTests
         }
     }
 
+    [Test]
+    public void Show_And_WaitHidden_CompleteWithoutPolling()
+    {
+        var show = _screen.Show();
+        Assert.AreEqual(UniTaskStatus.Pending, show.Status);
+
+        _screen.OnUpdate(0.5f);
+        Assert.AreEqual(UniTaskStatus.Pending, show.Status);
+
+        _screen.OnUpdate(0.5f);
+        Assert.AreEqual(UniTaskStatus.Succeeded, show.Status);
+
+        var lifetime = new Internal.Lifetime();
+        var hidden = _screen.WaitHidden(lifetime);
+        Assert.AreEqual(UniTaskStatus.Pending, hidden.Status);
+
+        _screen.Hide();
+        _screen.OnUpdate(0.5f);
+        Assert.AreEqual(UniTaskStatus.Pending, hidden.Status);
+
+        _screen.OnUpdate(0.5f);
+        Assert.AreEqual(UniTaskStatus.Succeeded, hidden.Status);
+        lifetime.Terminate();
+    }
+
+    [Test]
+    public void WaitHidden_LifetimeTerminated_Cancels()
+    {
+        _screen.ShowInstantly();
+        var lifetime = new Internal.Lifetime();
+        var hidden = _screen.WaitHidden(lifetime);
+
+        lifetime.Terminate();
+
+        Assert.AreEqual(UniTaskStatus.Canceled, hidden.Status);
+    }
+
     private static void Set(object target, string field, object value)
     {
         target.GetType().GetField(field, BindingFlags.Instance | BindingFlags.NonPublic).SetValue(target, value);

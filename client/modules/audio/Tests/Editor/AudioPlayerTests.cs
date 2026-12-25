@@ -467,6 +467,57 @@ public class AudioPlayerTests
         Assert.AreEqual(1f, rig.ActiveMusic("track").volume, 0.001f);
     }
 
+    [Test]
+    public void Construct_NoSoundSources_Throws()
+    {
+        var gameObject = new GameObject("audio");
+        var player = gameObject.AddComponent<AudioPlayer>();
+
+        var serialized = new SerializedObject(player);
+        Fill(serialized.FindProperty("_musicSources"), new[] { gameObject.AddComponent<AudioSource>(), gameObject.AddComponent<AudioSource>() });
+        Fill(serialized.FindProperty("_soundSources"), Array.Empty<AudioSource>());
+        serialized.ApplyModifiedPropertiesWithoutUndo();
+
+        var lifetime = new Lifetime();
+
+        try
+        {
+            Assert.Throws<InvalidOperationException>(() => player.Construct(new Volume(), new FakeUpdater(), lifetime));
+        }
+        finally
+        {
+            lifetime.Terminate();
+            UnityEngine.Object.DestroyImmediate(gameObject);
+        }
+    }
+
+    // A fade-out that interrupts a partial fade-in still takes the full requested fade-out time.
+    [UnityTest]
+    public IEnumerator Music_InterruptedFadeIn_FadeOutUsesRequestedDuration() => UniTask.ToCoroutine(async () =>
+    {
+        using var rig = new Rig(1);
+
+        rig.Player.PlayLoopMusic(rig.Sound("track", 1f), 0.6f);
+        await UniTask.Delay(150, DelayType.Realtime);
+        rig.Updater.Tick();
+
+        var midVolume = rig.ActiveMusic("track").volume;
+        Assert.Greater(midVolume, 0.05f);
+        Assert.Less(midVolume, 0.6f);
+
+        rig.Player.StopMusic(0.6f);
+        await UniTask.Delay(300, DelayType.Realtime);
+        rig.Updater.Tick();
+
+        Assert.IsTrue(rig.HasMusic("track"), "fade-out finished too early from a partial fade-in");
+        Assert.Greater(rig.ActiveMusic("track").volume, 0.02f);
+
+        await UniTask.Delay(400, DelayType.Realtime);
+        rig.Updater.Tick();
+
+        Assert.IsFalse(rig.HasMusic("track"), "fade-out did not finish after the requested duration");
+    });
+
     private static void Fill(SerializedProperty array, AudioSource[] sources)
     {
         array.arraySize = sources.Length;

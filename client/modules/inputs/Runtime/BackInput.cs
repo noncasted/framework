@@ -43,13 +43,13 @@ public class BackInput : IBackInput, IScopeSetup, IPreUpdatable
     private readonly IGamepadReader _gamepad;
     private readonly ViewableProperty<bool> _hasTargets = new(false);
     private readonly EventSource<BackInputKind> _pressed = new();
+    private readonly List<Action> _listeners = new();
 
     // Pressed through Press: waits for the next pre update, then lives for the frame.
     private bool _pendingBack;
     private bool _pendingPause;
     private bool _pressedBack;
     private bool _pressedPause;
-    private readonly List<Action> _listeners = new();
     private int _targets;
 
     public bool IsPausePressed =>
@@ -100,6 +100,8 @@ public class BackInput : IBackInput, IScopeSetup, IPreUpdatable
         _pendingBack = false;
         _pendingPause = false;
 
+        var top = _listeners.Count > 0 ? _listeners[_listeners.Count - 1] : null;
+
         if (IsPausePressed == true)
             _pressed.Invoke(BackInputKind.Pause);
         else if (IsBackPressed == true)
@@ -107,7 +109,9 @@ public class BackInput : IBackInput, IScopeSetup, IPreUpdatable
         else
             return;
 
-        if (_listeners.Count > 0)
-            _listeners[_listeners.Count - 1]();
+        // Only call the listener that was on top before Pressed ran, and only if it is still on top:
+        // a Pressed subscriber may open a new window or close the top one on the same press.
+        if (top != null && _listeners.Count > 0 && _listeners[_listeners.Count - 1] == top)
+            top();
     }
 }

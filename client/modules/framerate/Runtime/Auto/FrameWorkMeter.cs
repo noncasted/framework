@@ -24,12 +24,14 @@ public class FrameWorkMeter
     private readonly PlayerLoopSystem.UpdateFunction _end;
 
     private long _started;
+    private bool _hasStarted;
 
     public double LastWorkMs { get; private set; }
 
     public void Run(IReadOnlyLifetime lifetime)
     {
         LastWorkMs = 0d;
+        _hasStarted = false;
         PlayerLoop.SetPlayerLoop(With(PlayerLoop.GetCurrentPlayerLoop()));
         lifetime.Listen(() => PlayerLoop.SetPlayerLoop(Without(PlayerLoop.GetCurrentPlayerLoop())));
     }
@@ -37,10 +39,15 @@ public class FrameWorkMeter
     private void Begin()
     {
         _started = Stopwatch.GetTimestamp();
+        _hasStarted = true;
     }
 
     private void End()
     {
+        if (_hasStarted == false)
+            return;
+
+        _hasStarted = false;
         LastWorkMs = (Stopwatch.GetTimestamp() - _started) * _msPerTick;
     }
 

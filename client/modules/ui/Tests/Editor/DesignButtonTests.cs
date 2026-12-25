@@ -95,4 +95,24 @@ public class DesignButtonTests
 
         Assert.AreEqual(DesignElementState.Idle, _element.State.Value);
     }
+
+    [Test]
+    public void EnabledWhileLocked_KeepsElementStateUntilUnlocked()
+    {
+        var button = _object.AddComponent<Button>();
+        Field("_button").SetValue(_button, button);
+
+        _button.OnPointerEnter(null);
+        Assert.AreEqual(DesignElementState.Hovered, _element.State.Value);
+
+        _button.Lock();
+        typeof(DesignButton)
+            .GetMethod("OnEnable", BindingFlags.Instance | BindingFlags.NonPublic)
+            .Invoke(_button, null);
+
+        Assert.AreEqual(DesignElementState.Hovered, _element.State.Value);
+
+        _button.Unlock();
+        Assert.AreEqual(DesignElementState.Idle, _element.State.Value);
+    }
 }

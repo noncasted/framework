@@ -26,15 +26,18 @@ public static class ResolutionExtensions
             builder.Register<PortalRenderPixelRatio>()
                    .As<IRenderPixelRatio>();
         }
-#else
-        builder.Register<NoRenderPixelRatio>()
-               .As<IRenderPixelRatio>();
-#endif
 
         builder.RegisterInstance(adaptive);
         builder.Register<AdaptiveResolutionMemory>();
         builder.Register<AdaptiveResolution>()
                .As<IAdaptiveResolution>();
+#else
+        builder.Register<NoRenderPixelRatio>()
+               .As<IRenderPixelRatio>();
+
+        builder.Register<NoAdaptiveResolution>()
+               .As<IAdaptiveResolution>();
+#endif
 
         builder.Register<RenderResolution>()
                .As<IScopeSetup>();

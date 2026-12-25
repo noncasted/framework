@@ -10,6 +10,9 @@ internal sealed class SoundPool
 {
     public SoundPool(AudioSource[] sources, AudioLineVolumes volumes)
     {
+        if (sources == null || sources.Length == 0)
+            throw new InvalidOperationException("AudioPlayer needs at least 1 sound source (_soundSources is empty)");
+
         _sources = sources;
         _volumes = volumes;
 

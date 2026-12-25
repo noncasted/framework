@@ -61,7 +61,7 @@ internal sealed class MusicChannel
             return;
         }
 
-        _speed = 1f / time;
+        _speed = Mathf.Abs(target - _fade) / time;
     }
 
     // True when the fade has changed and the volume has to be applied.

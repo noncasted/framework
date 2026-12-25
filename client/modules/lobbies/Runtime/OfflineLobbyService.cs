@@ -106,7 +106,7 @@ public class OfflineLobbyService : Service
         if (_countdown.Value.IsActive == false)
             return;
 
-        _countdownLifetime.Terminate();
+        _countdownLifetime?.Terminate();
         _countdownLifetime = null;
         _countdown.Set(new LobbyCountdownState());
     }
@@ -140,10 +140,25 @@ public class OfflineLobbyService : Service
 
     private void StartGame()
     {
-        _countdownLifetime.Terminate();
+        _countdownLifetime?.Terminate();
         _countdownLifetime = null;
 
-        var match = _matches.CreateMatch();
+        OfflineLobbyMatch match;
+
+        try
+        {
+            match = _matches.CreateMatch();
+
+            if (match.SessionId == Guid.Empty)
+                throw new InvalidOperationException($"Lobby {_lobby.Value.Code} created a match with an empty session id");
+        }
+        catch (Exception exception)
+        {
+            _countdown.Set(new LobbyCountdownState());
+            _start.Set(new LobbyStartState());
+            _log.Exception(exception);
+            return;
+        }
 
         _log.Info("Lobby {Code} starts the match {SessionId}", _lobby.Value.Code, match.SessionId);
 

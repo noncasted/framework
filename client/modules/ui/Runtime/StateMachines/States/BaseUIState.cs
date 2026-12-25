@@ -8,7 +8,6 @@ public class BaseUIState : IInternalUIStateHandle, IUIState
     public BaseUIState(IReadOnlyLifetime parent)
     {
         InnerLifetime = parent.Child();
-        Recovered = new ViewableDelegate();
     }
 
     private int _childCount;
@@ -18,7 +17,6 @@ public class BaseUIState : IInternalUIStateHandle, IUIState
     public IReadOnlyLifetime InnerLifetime { get; }
     public IViewableProperty<bool> IsVisible { get; } = new ViewableProperty<bool>(true);
     public int ChildCount => _childCount;
-    public IViewableDelegate Recovered { get; }
     public IUIState State => this;
     public UniTaskCompletionSource Completion { get; } = new();
 

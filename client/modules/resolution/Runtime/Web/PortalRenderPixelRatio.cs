@@ -4,7 +4,8 @@ using Internal;
 namespace Global.Resolution;
 
 // A portal that loads the build into its own page (CrazyGames) has no render-resolution.js: the mode changes nothing there
-// and the engine renders at the pixel ratio of the browser, but the adaptive scale goes straight to the running engine
+// and the engine renders at the pixel ratio of the browser, but Apply still calls PortalRenderResolutionScale(1, 0) so
+// ?dpr= is parsed and applied in every mode, and the adaptive scale goes straight to the running engine
 // (PortalRenderResolution.jslib: Module.devicePixelRatio, read every frame).
 public class PortalRenderPixelRatio : IRenderPixelRatio
 {
@@ -24,6 +25,7 @@ public class PortalRenderPixelRatio : IRenderPixelRatio
 
     public void Apply(ResolutionMode mode)
     {
+        PortalRenderResolutionScale(1f, 0f);
     }
 
     public void Scale(float scale, float minRatio)

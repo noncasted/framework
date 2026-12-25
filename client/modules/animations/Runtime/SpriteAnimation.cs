@@ -54,9 +54,9 @@ public class SpriteAnimation : IAnimation, IUpdatable, IScopeSetup
     {
         time = Prepare(time);
         _async ??= new SpriteAnimationAsyncUpdatable(_void);
-        _current = _async;
 
         var process = _async.Process(time);
+        _current = _async;
         Follow(lifetime);
 
         await process;
@@ -72,27 +72,10 @@ public class SpriteAnimation : IAnimation, IUpdatable, IScopeSetup
         Follow(lifetime);
     }
 
-    // The previous play ends; returns the time of the new one.
-    private float Prepare(float time)
-    {
-        _current?.Dispose();
-        _renderer.SetColor(_color);
-
-        return Mathf.Approximately(time, 0f) == true ? _defaultTime : time;
-    }
-
     public void ManualStop()
     {
         _current?.Dispose();
         _current = null;
-    }
-
-    // The current play ends with its lifetime; the lifetime of an older play has no say any more.
-    private void Follow(IReadOnlyLifetime lifetime)
-    {
-        _lifetime?.RemoveListener(_stop);
-        _lifetime = lifetime;
-        lifetime.Listen(_stop);
     }
 
     public void OnUpdate(float delta)
@@ -104,5 +87,22 @@ public class SpriteAnimation : IAnimation, IUpdatable, IScopeSetup
 
         if (delete == true)
             _current = null;
+    }
+
+    // The previous play ends; returns the time of the new one.
+    private float Prepare(float time)
+    {
+        ManualStop();
+        _renderer.SetColor(_color);
+
+        return time == 0f ? _defaultTime : time;
+    }
+
+    // The current play ends with its lifetime; the lifetime of an older play has no say any more.
+    private void Follow(IReadOnlyLifetime lifetime)
+    {
+        _lifetime?.RemoveListener(_stop);
+        _lifetime = lifetime;
+        lifetime.Listen(_stop);
     }
 }
