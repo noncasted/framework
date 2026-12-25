@@ -282,6 +282,18 @@ def with_overrides(config, version):
             config['packages'].update(override.get('packages', {}))
             config['unitypackages'] += override.get('unitypackages', [])
             config['keep'] += override.get('keep', [])
+            if 'dropData' in override:
+                config['dropData'] = override['dropData']
+            if 'linkerArgs' in override:
+                config['linkerArgs'] = override['linkerArgs']
+            if 'profile' in override:
+                profile = dict(config.get('profile', {}))
+                for key, value in override['profile'].items():
+                    if value is None:
+                        profile.pop(key, None)
+                    else:
+                        profile[key] = value
+                config['profile'] = profile
             config['applied'].append(override['why'])
     return config
 

@@ -1,0 +1,311 @@
+{
+  "unity": "7000.0.0b2",
+  "variant": "aggressive-cut",
+  "description": "aggressive-lean plus reversible data.br repacking (uncompressed UnityFS blocks + DP field-grouped global-metadata.dat v2), profile-guided symbol-aware WASM cutting (engine-bcl-1hop: keeps 100% of game, framework and Emscripten/DOM code plus 1-hop direct callees, strips uncalled Unity/BCL/IL2CPP functions), second-pass post-strip dead-data zeroing and bare traps verified by headless smoke",
+  "measured": "2026-12-25 06:52 UTC",
+  "build": {
+    "unityVersion": "7000.0.0b2",
+    "result": "Succeeded",
+    "buildSeconds": 152.8452821,
+    "reportedSize": 9313141,
+    "errors": 0,
+    "warnings": 4,
+    "strippedSubmodules": 143,
+    "missingSubmodules": "Ignore",
+    "profiled": false
+  },
+  "strippingSkipped": [],
+  "overrides": [
+    "Unity 7000.0.0b2 enables Invariant Globalization by default for WebGL and no longer packs Il2CppData/Icu/icudt.dat"
+  ],
+  "linkerArgs": "--dotnet-runtime-feature=UseSystemResourceKeys --substitutions=../../stripping/vector-substitutions.xml",
+  "dropData": [],
+  "dropBuiltinResources": [
+    "Mesh:*",
+    "Font:LegacyRuntime",
+    "Material:Font Material",
+    "Texture2D:Font Texture",
+    "Texture2D:UnityWatermark-*",
+    "Texture2D:EscToExit_*",
+    "Texture2D:WarningSign"
+  ],
+  "deadData": {
+    "deadBytes": 64465,
+    "deadSymbols": 1606,
+    "brotliBefore": 2810468,
+    "brotliAfter": 2798999,
+    "gzipBefore": 3854215,
+    "gzipAfter": 3839965
+  },
+  "dataRepack": {
+    "dataBrotliBefore": 760548,
+    "dataBrotliAfter": 604202,
+    "loaderBefore": 27909,
+    "loaderAfter": 30266,
+    "unityfs": {
+      "brotliBefore": 193665,
+      "brotliAfter": 154256
+    },
+    "metadata": {
+      "version": 113,
+      "tablesTransformed": 35,
+      "decoderBytes": 2357,
+      "brotliBefore": 535494,
+      "brotliAfter": 420407
+    }
+  },
+  "wasmCut": {
+    "scope": "engine-bcl-1hop",
+    "bare": true,
+    "gufa": true,
+    "totalFunctions": 36439,
+    "namedFunctions": 35614,
+    "observedFunctions": 9637,
+    "keptFunctions": 24695,
+    "strippedFunctions": 11744,
+    "policyProtected": 10996,
+    "closureProtected": 6104,
+    "rounds": 1,
+    "recoveredSymbols": [],
+    "preCutWasmRaw": 7169320,
+    "preCutWasmBrotli": 2036365,
+    "indexedCutWasmBrotli": 1630728,
+    "bareCutWasmBrotli": 1602151,
+    "finalWasmRaw": 5375978,
+    "finalWasmBrotli": 1553245,
+    "postDeadData": {
+      "newlyZeroedBytes": 84141,
+      "totalDeadBytes": 158856,
+      "deadSymbols": 5699,
+      "rawBefore": 5461775,
+      "rawAfter": 5375978,
+      "brotliBefore": 1602151,
+      "brotliAfter": 1553245
+    },
+    "breakdown": {
+      "il2cpp": {
+        "total": 3758,
+        "observed": 453,
+        "protected": 3758,
+        "strippable": 0,
+        "totalBytes": 291133,
+        "strippableBytes": 0
+      },
+      "native": {
+        "total": 16235,
+        "observed": 5994,
+        "protected": 10091,
+        "strippable": 6144,
+        "totalBytes": 3348624,
+        "strippableBytes": 995573
+      },
+      "emscripten": {
+        "total": 581,
+        "observed": 131,
+        "protected": 581,
+        "strippable": 0,
+        "totalBytes": 229987,
+        "strippableBytes": 0
+      },
+      "bcl": {
+        "total": 8741,
+        "observed": 951,
+        "protected": 4291,
+        "strippable": 4450,
+        "totalBytes": 1163320,
+        "strippableBytes": 429001
+      },
+      "anonymous": {
+        "total": 825,
+        "observed": 320,
+        "protected": 825,
+        "strippable": 0,
+        "totalBytes": 107167,
+        "strippableBytes": 0
+      },
+      "unity": {
+        "total": 5413,
+        "observed": 1566,
+        "protected": 4263,
+        "strippable": 1150,
+        "totalBytes": 721546,
+        "strippableBytes": 74723
+      },
+      "framework": {
+        "total": 810,
+        "observed": 174,
+        "protected": 810,
+        "strippable": 0,
+        "totalBytes": 85551,
+        "strippableBytes": 0
+      },
+      "game": {
+        "total": 76,
+        "observed": 48,
+        "protected": 76,
+        "strippable": 0,
+        "totalBytes": 18075,
+        "strippableBytes": 0
+      }
+    }
+  },
+  "files": [
+    {
+      "name": "04441ee63d641fed1cee61f741567a53.wasm.br",
+      "kind": "wasm",
+      "compressed": 1553245,
+      "raw": 5375978,
+      "gzip": 2103387,
+      "sections": {
+        "type": 3327,
+        "import": 9732,
+        "function": 23875,
+        "table": 9,
+        "memory": 7,
+        "tag": 3,
+        "global": 9,
+        "export": 506,
+        "element": 77773,
+        "datacount": 2,
+        "code": 4332376,
+        "data": 928315
+      }
+    },
+    {
+      "name": "50221ca952101ec0722fd4592e311b57.framework.js.br",
+      "kind": "framework",
+      "compressed": 62676,
+      "raw": 317195,
+      "gzip": 73040
+    },
+    {
+      "name": "7e175cdab27dbd63886baab82c6c8200.data.br",
+      "kind": "data",
+      "compressed": 604202,
+      "raw": 3164900,
+      "gzip": 740262,
+      "contents": [
+        {
+          "name": "RuntimeInitializeOnLoads.json",
+          "raw": 162,
+          "compressed": 126
+        },
+        {
+          "name": "ScriptingAssemblies.json",
+          "raw": 3782,
+          "compressed": 728
+        },
+        {
+          "name": "data.unity3d",
+          "raw": 871536,
+          "compressed": 154256
+        },
+        {
+          "name": "sharedassets0.resource",
+          "raw": 11830,
+          "compressed": 11258
+        },
+        {
+          "name": "boot.config",
+          "raw": 256,
+          "compressed": 176
+        },
+        {
+          "name": "Il2CppData/Metadata/global-metadata.dat",
+          "raw": 2168900,
+          "compressed": 420407
+        },
+        {
+          "name": "Resources/unity default resources",
+          "raw": 108160,
+          "compressed": 17684
+        }
+      ]
+    },
+    {
+      "name": "f3dd9c38a32b165bdcabd42302f76498.loader.js",
+      "kind": "loader",
+      "compressed": 30266,
+      "raw": 30266,
+      "gzip": 10752
+    }
+  ],
+  "wasmBeforeStripping": {
+    "compressed": 3310066,
+    "raw": 14087763
+  },
+  "managed": {
+    "System.Private.CoreLib.dll": 1558016,
+    "UnityEngine.CoreModule.dll": 432128,
+    "UnityEngine.EntitiesModule.dll": 397312,
+    "UnityEngine.ManagedKernelModule.dll": 140288,
+    "UniTask.dll": 71680,
+    "UnityEngine.dll": 54272,
+    "System.Linq.dll": 47616,
+    "Unity.Scripting.dll": 44544,
+    "MemoryPack.Core.dll": 43008,
+    "System.Runtime.InteropServices.JavaScript.dll": 40448,
+    "UnityEngine.BurstModule.dll": 36864,
+    "UnityEngine.U2DRuntimeModule.dll": 35840,
+    "UnityEngine.ScriptingModule.dll": 29696,
+    "UnityEngine.AudioModule.dll": 29184,
+    "Measurement.Runtime.dll": 26112,
+    "System.Collections.Concurrent.dll": 18432,
+    "UnityEngine.MathematicsModule.dll": 15360,
+    "System.Memory.dll": 14336,
+    "Framework.Common.dll": 14336,
+    "UnityEngine.ContentLoadModule.dll": 13312,
+    "UnityEngine.TypeRegistryModule.dll": 12800,
+    "System.Runtime.Serialization.Formatters.dll": 7680,
+    "UnityEngine.ScriptingReflectionModule.dll": 5120,
+    "System.ComponentModel.dll": 5120
+  },
+  "smoke": {
+    "status": "ready",
+    "line": "[measurement] ready libraries: reactive 165, packet 755 B, text 135 chars, caught expected, task 7; sprites: 64 renderers, 30 frames; audio: 0.50 s clip, playing True",
+    "coldId": 0,
+    "seconds": 2,
+    "errors": [],
+    "console": [
+      "log:     \"memorysetup-job-temp-allocator-block-size-background=1048576\"\n",
+      "log:     \"memorysetup-job-temp-allocator-reduction-small-platforms=262144\"\n",
+      "log:     \"memorysetup-temp-allocator-size-background-worker=32768\"\n",
+      "log:     \"memorysetup-allocator-temp-initial-block-size-main=262144\"\n",
+      "log:     \"memorysetup-allocator-temp-initial-block-size-worker=262144\"\n",
+      "log:     \"memorysetup-entities-archetype-allocator-budget=16777216\"\n",
+      "log:     \"memorysetup-entities-query-allocator-budget=16777216\"\n",
+      "log:     \"memorysetup-temp-allocator-size-audio-worker=65536\"\n",
+      "log:     \"memorysetup-remapper-allocator-initial-capacity=32768\"\n",
+      "log: CodeReloadManager initialized\n",
+      "log: Loading player data from data.unity3d\n",
+      "log: Initialize engine version: 7000.0.0b2 (60b2a45256de)\n",
+      "log: [EntityIdStore] init: page-table path, blockCount=262144, entitiesPerBlock=1024, top-level=2097152 bytes, sizeof(Block)=16512 (lazily allocated per committed block)\n",
+      "log: Creating WebGL 2.0 context.",
+      "log: Renderer: WebKit WebGL\n",
+      "log: Vendor:   WebKit\n",
+      "log: Version:  OpenGL ES 3.0 (WebGL 2.0 (OpenGL ES 3.0 Chromium))\n",
+      "log: GLES:     3\n",
+      "log:  EXT_clip_control EXT_color_buffer_float EXT_color_buffer_half_float EXT_conservative_depth EXT_depth_clamp EXT_disjoint_timer_query_webgl2 EXT_float_blend EXT_polygon_offset_clamp EXT_texture_compression_bptc EXT_texture_compression_rgtc EXT_texture_filter_anisotropic NV_shader_noperspective_interp",
+      "log: mpressed_texture_astc GL_WEBGL_compressed_texture_etc GL_WEBGL_compressed_texture_etc1 GL_WEBGL_compressed_texture_s3tc GL_WEBGL_compressed_texture_s3tc_srgb GL_WEBGL_debug_renderer_info GL_WEBGL_debug_shaders GL_WEBGL_lose_context GL_WEBGL_multi_draw GL_WEBGL_polygon_mode\n",
+      "log: OPENGL LOG: Creating OpenGL ES 3.0 graphics device ; Context level  <OpenGL ES 3.0> ; Context handle 0x1\n",
+      "log: Input Manager initialize...\n",
+      "log: UnloadTime: 0.700000 ms\n",
+      "log: Audio context resumed after 0.077 seconds.",
+      "log: [measurement] part libraries\n",
+      "log: [measurement] part sprites\n",
+      "log: [measurement] part audio\n",
+      "log: Trying to get length of sound which is not loaded yet.",
+      "log: Trying to get metadata of sound which is not loaded.",
+      "log: [measurement] ready libraries: reactive 165, packet 755 B, text 135 chars, caught expected, task 7; sprites: 64 renderers, 30 frames; audio: 0.50 s clip, playing True\n"
+    ],
+    "requests": [
+      "/",
+      "/Build/f3dd9c38a32b165bdcabd42302f76498.loader.js",
+      "/Build/50221ca952101ec0722fd4592e311b57.framework.js.br",
+      "/Build/04441ee63d641fed1cee61f741567a53.wasm.br",
+      "/favicon.ico",
+      "/Build/7e175cdab27dbd63886baab82c6c8200.data.br"
+    ],
+    "screenshot": "/projects/framework/client/measurements/projects/7000.0.0b2-aggressive-cut/smoke.png"
+  }
+}

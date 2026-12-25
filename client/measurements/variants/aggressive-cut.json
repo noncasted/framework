@@ -59,5 +59,16 @@
     "il2cppCodeGeneration": 1,
     "gcIncremental": 0,
     "additionalIl2CppArgs": "--compiler-flags=-DIL2CPP_SYSTEM_GLOBALIZATION_INVARIANT=1"
-  }
+  },
+  "overrides": [
+    {
+      "from": "7000.0.0b2",
+      "why": "Unity 7000.0.0b2 enables Invariant Globalization by default for WebGL and no longer packs Il2CppData/Icu/icudt.dat",
+      "dropData": [],
+      "linkerArgs": "--dotnet-runtime-feature=UseSystemResourceKeys --substitutions=../../stripping/vector-substitutions.xml",
+      "profile": {
+        "additionalIl2CppArgs": null
+      }
+    }
+  ]
 }
