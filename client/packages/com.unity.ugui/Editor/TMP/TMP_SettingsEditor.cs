@@ -15,7 +15,9 @@ namespace TMPro.EditorUtilities
         internal class Styles
         {
             public static readonly GUIContent advancedTextLabel = new GUIContent("Advanced Text Generator");
-            public static readonly GUIContent useAdvancedTextLabel = new GUIContent("Use Advanced Text", "Makes all text components use the Advanced Text Generator.");
+            public const string advancedTextHelp = "Applies to every TextMesh Pro component. Components can't opt out while this is on. This feature is still in development. Missing features and fixes are being added.";
+            public static readonly GUIContent experimentalTag = new GUIContent("Experimental");
+            public static readonly GUIContent useAdvancedTextLabel = new GUIContent("Use Advanced Text", "Applies to every TextMesh Pro component. Components can't opt out while this is on.");
 
             public static readonly GUIContent defaultFontAssetLabel = new GUIContent("Default Font Asset", "The Font Asset that will be assigned by default to newly created text objects when no Font Asset is specified.");
             public static readonly GUIContent defaultFontAssetPathLabel = new GUIContent("Path:        Resources/", "The relative path to a Resources folder where the Font Assets and Material Presets are located.\nExample \"Fonts & Materials/\"");
@@ -53,7 +55,6 @@ namespace TMPro.EditorUtilities
             public static readonly GUIContent dynamicAtlasTextureGroup = new GUIContent("Dynamic Atlas Texture Group");
 
             public static readonly GUIContent missingGlyphLabel = new GUIContent("Missing Character Unicode", "The character to be displayed when the requested character is not found in any font asset or fallbacks.");
-            public static readonly GUIContent clearDynamicDataOnBuildLabel = new GUIContent("Clear Dynamic Data On Build", "Determines if the \"Clear Dynamic Data on Build\" property will be set to true or false on newly created dynamic font assets.");
             public static readonly GUIContent disableWarningsLabel = new GUIContent("Disable warnings", "Disable warning messages in the Console.");
 
             public static readonly GUIContent defaultSpriteAssetLabel = new GUIContent("Default Sprite Asset", "The Sprite Asset that will be assigned by default when using the <sprite> tag when no Sprite Asset is specified.");
@@ -75,6 +76,7 @@ namespace TMPro.EditorUtilities
         }
 
         SerializedProperty m_PropUseAdvancedText;
+        bool m_LastUseAdvancedText;
         SerializedProperty m_PropFontAsset;
         SerializedProperty m_PropDefaultFontAssetPath;
         SerializedProperty m_PropDefaultFontSize;
@@ -108,7 +110,6 @@ namespace TMPro.EditorUtilities
         SerializedProperty m_PropTintAllSprites;
         SerializedProperty m_PropParseEscapeCharacters;
         SerializedProperty m_PropMissingGlyphCharacter;
-        SerializedProperty m_PropClearDynamicDataOnBuild;
 
         //SerializedProperty m_DynamicAtlasTextureManager;
         SerializedProperty m_GetFontFeaturesAtRuntime;
@@ -130,6 +131,7 @@ namespace TMPro.EditorUtilities
                 return;
 
             m_PropUseAdvancedText = serializedObject.FindProperty("m_UseAdvancedText");
+            m_LastUseAdvancedText = m_PropUseAdvancedText.boolValue;
             m_PropFontAsset = serializedObject.FindProperty("m_defaultFontAsset");
             m_PropDefaultFontAssetPath = serializedObject.FindProperty("m_defaultFontAssetPath");
             m_PropDefaultFontSize = serializedObject.FindProperty("m_defaultFontSize");
@@ -203,7 +205,6 @@ namespace TMPro.EditorUtilities
             m_PropTintAllSprites = serializedObject.FindProperty("m_enableTintAllSprites");
             m_PropParseEscapeCharacters = serializedObject.FindProperty("m_enableParseEscapeCharacters");
             m_PropMissingGlyphCharacter = serializedObject.FindProperty("m_missingGlyphCharacter");
-            m_PropClearDynamicDataOnBuild = serializedObject.FindProperty("m_ClearDynamicDataOnBuild");
             m_PropWarningsDisabled = serializedObject.FindProperty("m_warningsDisabled");
 
             //m_DynamicAtlasTextureManager = serializedObject.FindProperty("m_DynamicAtlasTextureGroup");
@@ -212,6 +213,27 @@ namespace TMPro.EditorUtilities
             m_PropLeadingCharacters = serializedObject.FindProperty("m_leadingCharacters");
             m_PropFollowingCharacters = serializedObject.FindProperty("m_followingCharacters");
             m_PropUseModernHangulLineBreakingRules = serializedObject.FindProperty("m_UseModernHangulLineBreakingRules");
+        }
+
+        static readonly Color k_ExperimentalColor = new Color(0.98f, 0.75f, 0.05f);
+
+        static GUIStyle s_ExperimentalTagStyle;
+
+        internal static Rect GetExperimentalTagRect(Rect rowRect, float labelWidth, Vector2 tagSize)
+        {
+            return new Rect(rowRect.x + labelWidth + EditorGUIUtility.singleLineHeight + 8, rowRect.y + 1, tagSize.x + 10, rowRect.height - 2);
+        }
+
+        static void DrawExperimentalTag(Rect rowRect)
+        {
+            s_ExperimentalTagStyle ??= new GUIStyle(EditorStyles.miniLabel) { alignment = TextAnchor.MiddleCenter, normal = { textColor = k_ExperimentalColor } };
+            Vector2 tagSize = s_ExperimentalTagStyle.CalcSize(Styles.experimentalTag);
+            Rect tagRect = GetExperimentalTagRect(rowRect, EditorGUIUtility.labelWidth, tagSize);
+            EditorGUI.DrawRect(new Rect(tagRect.x, tagRect.y, tagRect.width, 1), k_ExperimentalColor);
+            EditorGUI.DrawRect(new Rect(tagRect.x, tagRect.yMax - 1, tagRect.width, 1), k_ExperimentalColor);
+            EditorGUI.DrawRect(new Rect(tagRect.x, tagRect.y, 1, tagRect.height), k_ExperimentalColor);
+            EditorGUI.DrawRect(new Rect(tagRect.xMax - 1, tagRect.y, 1, tagRect.height), k_ExperimentalColor);
+            GUI.Label(tagRect, Styles.experimentalTag, s_ExperimentalTagStyle);
         }
 
         public override void OnInspectorGUI()
@@ -230,7 +252,10 @@ namespace TMPro.EditorUtilities
             EditorGUILayout.BeginVertical(EditorStyles.helpBox);
             GUILayout.Label(Styles.advancedTextLabel, EditorStyles.boldLabel);
             EditorGUI.indentLevel = 1;
-            EditorGUILayout.PropertyField(m_PropUseAdvancedText, Styles.useAdvancedTextLabel);
+            Rect toggleRect = EditorGUILayout.GetControlRect();
+            EditorGUI.PropertyField(toggleRect, m_PropUseAdvancedText, Styles.useAdvancedTextLabel);
+            DrawExperimentalTag(toggleRect);
+            EditorGUILayout.HelpBox(Styles.advancedTextHelp, MessageType.Info);
             EditorGUI.indentLevel = 0;
 
             EditorGUILayout.Space();
@@ -276,7 +301,6 @@ namespace TMPro.EditorUtilities
             EditorGUILayout.PropertyField(m_PropWarningsDisabled, Styles.disableWarningsLabel);
             EditorGUILayout.Space();
             EditorGUILayout.PropertyField(m_GetFontFeaturesAtRuntime, Styles.getFontFeaturesAtRuntime);
-            EditorGUILayout.PropertyField(m_PropClearDynamicDataOnBuild, Styles.clearDynamicDataOnBuildLabel);
             //EditorGUILayout.PropertyField(m_DynamicAtlasTextureManager, Styles.dynamicAtlasTextureManager);
             EditorGUI.indentLevel = 0;
 
@@ -412,6 +436,15 @@ namespace TMPro.EditorUtilities
             if (serializedObject.ApplyModifiedProperties() || evt_cmd == k_UndoRedo)
             {
                 EditorUtility.SetDirty(target);
+
+                // Font features are not populated with the Advanced Text Generator, so the dynamic data is cleared when switching.
+                serializedObject.Update();
+                if (m_PropUseAdvancedText.boolValue != m_LastUseAdvancedText)
+                {
+                    m_LastUseAdvancedText = m_PropUseAdvancedText.boolValue;
+                    TMP_BuildProcessor.ClearDynamicFontAssetData();
+                }
+
                 TMPro_EventManager.ON_TMP_SETTINGS_CHANGED();
             }
         }
@@ -490,7 +523,9 @@ namespace TMPro.EditorUtilities
             : base("Project/TextMesh Pro", SettingsScope.Project)
         {
             label = "TextMesh Pro";
-            keywords = GetSearchKeywordsFromGUIContentProperties<TMP_SettingsEditor.Styles>().Concat(GetSearchKeywordsFromGUIContentProperties<Styles>());
+            keywords = GetSearchKeywordsFromGUIContentProperties<TMP_SettingsEditor.Styles>()
+                .Concat(GetSearchKeywordsFromGUIContentProperties<Styles>())
+                .Append("ATG");
         }
 
         public override void OnActivate(string searchContext, UnityEngine.UIElements.VisualElement rootElement)
@@ -524,7 +559,7 @@ namespace TMPro.EditorUtilities
         public override void OnGUI(string searchContext)
         {
             // Embedded editor lost its asset, or a project asset appeared while showing the built-in state.
-            if (m_Editor != null ? m_Editor.target == null : !TMP_Settings.instance.isBuiltInSettings)
+            if (m_Editor != null ? m_Editor.target == null : TMP_Settings.instance != m_BuiltInSettings)
                 Refresh();
 
             float labelWidth = EditorGUIUtility.labelWidth;
@@ -595,7 +630,6 @@ namespace TMPro.EditorUtilities
         {
             var settings = m_BuiltInSettings != null ? Object.Instantiate(m_BuiltInSettings) : ScriptableObject.CreateInstance<TMP_Settings>();
             settings.name = "TMP Settings";
-            settings.ClearBuiltInFlag();
 
             if (!AssetDatabase.IsValidFolder(k_SettingsFolder))
             {

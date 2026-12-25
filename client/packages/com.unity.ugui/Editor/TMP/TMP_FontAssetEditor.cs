@@ -48,7 +48,7 @@ namespace TMPro.EditorUtilities
     [CustomEditor(typeof(TMP_FontAsset))]
     public class TMP_FontAssetEditor : Editor
     {
-        private struct UI_PanelState
+        internal struct UI_PanelState
         {
             public static bool faceInfoPanel = true;
             public static bool generationSettingsPanel = true;
@@ -216,7 +216,7 @@ namespace TMPro.EditorUtilities
         private SerializedProperty m_AtlasWidth_prop;
         private SerializedProperty m_AtlasHeight_prop;
         private SerializedProperty m_IsMultiAtlasTexturesEnabled_prop;
-        private SerializedProperty m_ClearDynamicDataOnBuild_prop;
+        private SerializedProperty m_DynamicDataPersistence_prop;
         private SerializedProperty m_GetFontFeatures_prop;
 
         private SerializedProperty fontWeights_prop;
@@ -275,7 +275,7 @@ namespace TMPro.EditorUtilities
             m_AtlasWidth_prop = serializedObject.FindProperty("m_AtlasWidth");
             m_AtlasHeight_prop = serializedObject.FindProperty("m_AtlasHeight");
             m_IsMultiAtlasTexturesEnabled_prop = serializedObject.FindProperty("m_IsMultiAtlasTexturesEnabled");
-            m_ClearDynamicDataOnBuild_prop = serializedObject.FindProperty("m_ClearDynamicDataOnBuild");
+            m_DynamicDataPersistence_prop = serializedObject.FindProperty("m_DynamicDataPersistence");
             m_GetFontFeatures_prop = serializedObject.FindProperty("m_GetFontFeatures");
 
             fontWeights_prop = serializedObject.FindProperty("m_FontWeightTable");
@@ -410,10 +410,11 @@ namespace TMPro.EditorUtilities
         const float k_SubsetCharactersAreaHeight = 48; // three wrapped lines; taller content scrolls
         const float k_MissingCodePointsMaxHeight = 150; // list hugs its content, then scrolls
 
-        string m_SubsetCharactersInput;
+        internal string m_SubsetCharactersInput;
         Vector2 m_SubsetCharactersScroll;
         SubsetPreset m_SubsetPreset = SubsetPreset.Custom;
-        bool m_SubsetSectionInitialized;
+        // Another inspector (the Properties window) can apply or remove the subset, so track which one the inputs show.
+        string m_SubsetInputsLoadedFrom;
         // Probing the cmap and previewing the subset size load the source font, so cache per input rather than per repaint.
         string m_MissingCodePointsFor;
         string m_MissingCodePoints;
@@ -467,17 +468,7 @@ namespace TMPro.EditorUtilities
                 return;
             }
 
-            if (!m_SubsetSectionInitialized)
-            {
-                m_SubsetSectionInitialized = true;
-                if (active)
-                {
-                    int presetIndex = Array.IndexOf(k_SubsetPresetRanges, activeRecipe.characters);
-                    m_SubsetPreset = presetIndex >= 0 ? (SubsetPreset)presetIndex : SubsetPreset.Custom;
-                    if (m_SubsetPreset == SubsetPreset.Custom)
-                        m_SubsetCharactersInput = UnicodeRanges.ToCharacters(activeRecipe.characters, k_SubsetInputMaxLength) ?? string.Empty;
-                }
-            }
+            LoadSubsetInputs(active ? activeRecipe.characters : null);
 
             if (active)
                 EditorGUILayout.LabelField(new GUIContent("Active Subset"), new GUIContent($"{UnicodeRanges.CountCodePoints(activeRecipe.characters)} code points", activeRecipe.characters));
@@ -558,9 +549,9 @@ namespace TMPro.EditorUtilities
                 {
                     if (GUILayout.Button("Update Subset", GUILayout.Width(120)))
                     {
-                        if (!TMP_FontSubsetter.ApplySubset(m_fontAsset, ranges, out string error))
-                            Debug.LogError($"Font subsetting failed: {error}", m_fontAsset);
-                        m_MissingCodePointsFor = null;
+                        // A focused Characters field keeps drawing its own edit buffer instead of the applied characters.
+                        GUI.FocusControl(null);
+                        ApplySubsetInputs(ranges);
                         GUIUtility.ExitGUI();
                     }
                 }
@@ -569,7 +560,6 @@ namespace TMPro.EditorUtilities
                     if (GUILayout.Button("Remove Subset", GUILayout.Width(120)))
                     {
                         TMP_FontSubsetter.RemoveSubset(m_fontAsset);
-                        m_SubsetSectionInitialized = false;
                         m_MissingCodePointsFor = null;
                         GUIUtility.ExitGUI();
                     }
@@ -578,6 +568,30 @@ namespace TMPro.EditorUtilities
 
             EditorGUILayout.Space();
             EditorGUI.indentLevel = 0;
+        }
+
+        // The inputs then reload from the applied subset like in any other inspector, so all of them show the same characters.
+        internal void ApplySubsetInputs(string ranges)
+        {
+            if (!TMP_FontSubsetter.ApplySubset(m_fontAsset, ranges, out string error))
+                Debug.LogError($"Font subsetting failed: {error}", m_fontAsset);
+            m_MissingCodePointsFor = null;
+        }
+
+        // activeCharacters is null when no subset is applied.
+        internal void LoadSubsetInputs(string activeCharacters)
+        {
+            if (activeCharacters == m_SubsetInputsLoadedFrom)
+                return;
+
+            m_SubsetInputsLoadedFrom = activeCharacters;
+            if (activeCharacters == null)
+                return;
+
+            int presetIndex = Array.IndexOf(k_SubsetPresetRanges, activeCharacters);
+            m_SubsetPreset = presetIndex >= 0 ? (SubsetPreset)presetIndex : SubsetPreset.Custom;
+            if (m_SubsetPreset == SubsetPreset.Custom)
+                m_SubsetCharactersInput = UnicodeRanges.ToCharacters(activeCharacters, k_SubsetInputMaxLength) ?? string.Empty;
         }
 
         // Returns null when the baked character set exceeds the Characters field limit.
@@ -756,6 +770,7 @@ namespace TMPro.EditorUtilities
                         if (m_AtlasPopulationMode_prop.intValue == 0)
                         {
                             m_fontAsset.sourceFontFile = null;
+                            m_fontAsset.dynamicDataPersistence = UnityEngine.TextCore.Text.DynamicDataPersistence.Persistent;
 
                             //Set atlas textures to non readable.
                             for (int i = 0; i < m_fontAsset.atlasTextures.Length; i++)
@@ -801,6 +816,8 @@ namespace TMPro.EditorUtilities
                         if (isDatabaseRefreshRequired)
                             AssetDatabase.Refresh();
 
+                        TMP_EditorResourceManager.ConfigureAtlasTexturePersistence(m_fontAsset);
+
                         serializedObject.Update();
                         isAssetDirty = true;
                     }
@@ -816,16 +833,15 @@ namespace TMPro.EditorUtilities
                     {
                         EditorGUI.BeginChangeCheck();
                         // TODO: Switch shaders depending on GlyphRenderMode.
-                        var glyphRenderValues = (GlyphRenderMode[])Enum.GetValues(typeof(GlyphRenderMode));
-                        GlyphRenderMode currentValue = glyphRenderValues[m_AtlasRenderMode_prop.enumValueIndex];
+                        // can hold values that are not GlyphRenderMode members
+                        GlyphRenderMode currentValue = (GlyphRenderMode)m_AtlasRenderMode_prop.intValue;
                         GlyphRenderModeUI selectedUI = (GlyphRenderModeUI)currentValue;
 
                         selectedUI = (GlyphRenderModeUI)EditorGUILayout.EnumPopup("Render Mode", selectedUI);
                         GlyphRenderMode updatedValue = (GlyphRenderMode)selectedUI;
                         if (updatedValue != currentValue)
                         {
-                            int updatedIndex = Array.IndexOf(glyphRenderValues, updatedValue);
-                            m_AtlasRenderMode_prop.enumValueIndex = updatedIndex;
+                            m_AtlasRenderMode_prop.intValue = (int)updatedValue;
                             m_DisplayDestructiveChangeWarning = true;
                         }
                         EditorGUILayout.PropertyField(m_SamplingPointSize_prop, new GUIContent("Sampling Point Size"));
@@ -851,7 +867,13 @@ namespace TMPro.EditorUtilities
                             m_MaterialPresetsRequireUpdate = true;
                             m_DisplayDestructiveChangeWarning = true;
                         }
-                        EditorGUILayout.PropertyField(m_ClearDynamicDataOnBuild_prop, new GUIContent("Clear Dynamic Data On Build", "Clears all dynamic data restoring the font asset back to its default creation and empty state."));
+                        EditorGUI.BeginChangeCheck();
+                        EditorGUILayout.PropertyField(m_DynamicDataPersistence_prop, new GUIContent("Dynamic Data", "What happens to glyphs generated while working in the Editor. Session Only: kept in memory, dropped on save, builds start with an empty atlas. Persistent: saved into the asset file and shipped in builds."));
+                        if (EditorGUI.EndChangeCheck())
+                        {
+                            serializedObject.ApplyModifiedProperties();
+                            TMP_EditorResourceManager.ConfigureAtlasTexturePersistence(m_fontAsset);
+                        }
                         EditorGUILayout.PropertyField(m_GetFontFeatures_prop, getFontFeaturesLabel);
 
                         EditorGUILayout.Space();
@@ -2192,6 +2214,8 @@ namespace TMPro.EditorUtilities
                 // Delay callback until user has decided to Apply or Revert the changes.
                 if (m_DisplayDestructiveChangeWarning == false)
                 {
+                    // Face info and style edits (line metrics, spacing, tab size...) must reach the Advanced Text Generator.
+                    m_fontAsset.UpdateNativeProperties();
                     TMP_ResourceManager.RebuildFontAssetCache();
                     TMPro_EventManager.ON_FONT_PROPERTY_CHANGED(true, m_fontAsset);
                     m_IsFallbackGlyphCacheDirty = false;

@@ -119,7 +119,7 @@ namespace TMPro
             get
             {
                 if (m_IsTextBackingStringDirty)
-                    return InternalTextBackingArrayToString();
+                    m_text = InternalTextBackingArrayToString();
 
                 return m_text;
             }
@@ -161,11 +161,24 @@ namespace TMPro
         /// </summary>
         public bool isRightToLeftText
         {
-            get { return m_isRightToLeft; }
-            set { if (m_isRightToLeft == value) return; m_isRightToLeft = value; m_havePropertiesChanged = true; SetVerticesDirty(); SetLayoutDirty(); }
+            get { return m_TextDirection == TextDirection.RTL; }
+            set { textDirection = value ? TextDirection.RTL : TextDirection.LTR; }
         }
-        [SerializeField]
-        protected bool m_isRightToLeft = false;
+
+        /// <summary>
+        /// The base direction the text is laid out in.
+        /// </summary>
+        public TextDirection textDirection
+        {
+            get { return m_TextDirection; }
+            set { if (m_TextDirection == value) return; m_TextDirection = value; m_havePropertiesChanged = true; SetVerticesDirty(); SetLayoutDirty(); }
+        }
+
+        /// <summary>
+        /// The serialized base direction of the text. See <see cref="textDirection"/>.
+        /// </summary>
+        [SerializeField] [FormerlySerializedAs("m_isRightToLeft")]
+        protected TextDirection m_TextDirection;
 
 
         /// <summary>
@@ -207,14 +220,6 @@ namespace TMPro
             m_materialReferenceIndexLookup.Clear();
             m_materialReferenceStack = new TMP_TextProcessingStack<MaterialReference>(new MaterialReference[16]);
 
-            OnCharacterRequest = null;
-            OnFontAssetRequest = null;
-            OnFontMaterialRequest = null;
-            OnSpriteAssetRequest = null;
-            OnColorGradientAssetRequest = null;
-
-            OnMissingCharacter = null;
-
             Array.Clear(m_htmlTag, 0, m_htmlTag.Length);
             Array.Clear(m_xmlAttribute, 0, m_xmlAttribute.Length);
             Array.Clear(m_attributeParameterValues, 0, m_attributeParameterValues.Length);
@@ -228,6 +233,57 @@ namespace TMPro
             m_EllipsisInsertionCandidateStack = new(8, 8);
         }
 #endif
+
+
+        internal static void ReleaseFontAssetReferences(TMP_FontAsset fontAsset)
+        {
+            for (int i = 0; i < m_materialReferences.Length; i++)
+            {
+                if (ReferenceEquals(m_materialReferences[i].fontAsset, fontAsset))
+                    m_materialReferences[i] = default;
+            }
+
+            ReleaseFontAssetReferences(ref m_materialReferenceStack, fontAsset);
+
+            ReleaseFontAssetReferences(ref m_SavedWordWrapState, fontAsset);
+            ReleaseFontAssetReferences(ref m_SavedLineState, fontAsset);
+            ReleaseFontAssetReferences(ref m_SavedEllipsisState, fontAsset);
+            ReleaseFontAssetReferences(ref m_SavedLastValidState, fontAsset);
+            ReleaseFontAssetReferences(ref m_SavedSoftLineBreakState, fontAsset);
+
+            if (m_EllipsisInsertionCandidateStack.itemStack != null)
+            {
+                for (int i = 0; i < m_EllipsisInsertionCandidateStack.itemStack.Length; i++)
+                    ReleaseFontAssetReferences(ref m_EllipsisInsertionCandidateStack.itemStack[i], fontAsset);
+            }
+
+            WordWrapState ellipsisDefaultState = m_EllipsisInsertionCandidateStack.defaultItem;
+            ReleaseFontAssetReferences(ref ellipsisDefaultState, fontAsset);
+            m_EllipsisInsertionCandidateStack.defaultItem = ellipsisDefaultState;
+        }
+
+        static void ReleaseFontAssetReferences(ref WordWrapState state, TMP_FontAsset fontAsset)
+        {
+            if (ReferenceEquals(state.currentFontAsset, fontAsset))
+                state.currentFontAsset = null;
+
+            ReleaseFontAssetReferences(ref state.materialReferenceStack, fontAsset);
+        }
+
+        static void ReleaseFontAssetReferences(ref TMP_TextProcessingStack<MaterialReference> stack, TMP_FontAsset fontAsset)
+        {
+            if (stack.itemStack != null)
+            {
+                for (int i = 0; i < stack.itemStack.Length; i++)
+                {
+                    if (ReferenceEquals(stack.itemStack[i].fontAsset, fontAsset))
+                        stack.itemStack[i] = default;
+                }
+            }
+
+            if (ReferenceEquals(stack.defaultItem.fontAsset, fontAsset))
+                stack.defaultItem = default;
+        }
 
 
         /// <summary>
@@ -702,6 +758,11 @@ namespace TMPro
         protected float m_cSpacing = 0;
         protected float m_monoSpacing = 0;
         protected bool m_duoSpace;
+
+        internal float GetMonoCellWidth(uint charCode)
+        {
+            return m_duoSpace && (charCode == '.' || charCode == ':' || charCode == ',') ? m_monoSpacing / 2 : m_monoSpacing;
+        }
 
         /// <summary>
         /// The horizontal scale of characters.
@@ -1701,6 +1762,7 @@ namespace TMPro
         protected TMP_TextElement m_cached_TextElement; // Glyph / Character information is cached into this variable which is faster than having to fetch from the Dictionary multiple times.
 
         protected SpecialCharacter m_Ellipsis;
+        internal bool m_EllipsisUsesAlternateTypeface;
         protected SpecialCharacter m_Underline;
 
         protected TMP_SpriteAsset m_defaultSpriteAsset;
@@ -1983,13 +2045,17 @@ namespace TMPro
 
         internal void ReleaseAdvancedTextResources()
         {
-            if (m_TextGenerationInfo != IntPtr.Zero)
-            {
-                UnityEngine.TextCore.Text.TextGenerationInfo.Destroy(m_TextGenerationInfo);
-                m_TextGenerationInfo = IntPtr.Zero;
-            }
-
+            ResetAdvancedTextLayout();
             m_ATGTextBuffer.Dispose();
+        }
+
+        internal void ResetAdvancedTextLayout()
+        {
+            if (m_TextGenerationInfo == IntPtr.Zero)
+                return;
+
+            UnityEngine.TextCore.Text.TextGenerationInfo.Destroy(m_TextGenerationInfo);
+            m_TextGenerationInfo = IntPtr.Zero;
         }
 
         internal void FetchStateFromAdvancedGenerator(TMP_AdvancedTextGenerator generator)
@@ -2693,6 +2759,19 @@ namespace TMPro
         /// <param name="arg0">First float value.</param>
         /// <param name="arg1">Second float value.</param>
         public void SetText(string sourceText, float arg0, float arg1)
+        {
+            SetText(sourceText, arg0, arg1, 0, 0, 0, 0, 0, 0);
+        }
+
+        /// <summary>
+        /// <para>Formatted string containing a pattern and two integer values representing the text to be rendered.</para>
+        /// <para>Ex. TMP_Text.SetText("{0} / {1}", 3, 7);</para>
+        /// <para>Results "3 / 7".</para>
+        /// </summary>
+        /// <param name="sourceText">String containing the pattern.</param>
+        /// <param name="arg0">First integer value.</param>
+        /// <param name="arg1">Second integer value.</param>
+        public void SetText(string sourceText, int arg0, int arg1)
         {
             SetText(sourceText, arg0, arg1, 0, 0, 0, 0, 0, 0);
         }
@@ -3458,7 +3537,7 @@ namespace TMPro
                 hashCode = ((hashCode << 5) + hashCode) ^ (int)TMP_TextParsingUtilities.ToUpperASCIIFast(c);
             }
 
-            return hashCode;
+            return readIndex == sourceTextLength ? 0 : hashCode;
         }
 
         /// <summary>
@@ -3477,7 +3556,10 @@ namespace TMPro
             {
                 uint c = sourceText[readIndex];
 
-                if (c == 0 || c == '>' || c == '=' || c == ' ')
+                if (c == 0)
+                    return 0;
+
+                if (c == '>' || c == '=' || c == ' ')
                     return hashCode;
 
                 hashCode = ((hashCode << 5) + hashCode) ^ (int)TMP_TextParsingUtilities.ToUpperASCIIFast(c);
@@ -4237,6 +4319,7 @@ namespace TMPro
 
             m_cSpacing = 0; // Amount of space added between characters as a result of the use of the <cspace> tag.
             m_monoSpacing = 0;
+            m_duoSpace = false;
             m_xAdvance = 0; // Used to track the position of each character.
 
             tag_LineIndent = 0; // Used for indentation of text.
@@ -4363,6 +4446,8 @@ namespace TMPro
                             m_internalCharacterInfo[m_characterCount].fontAsset = m_Ellipsis.fontAsset;
                             m_internalCharacterInfo[m_characterCount].material = m_Ellipsis.material;
                             m_internalCharacterInfo[m_characterCount].materialReferenceIndex = m_Ellipsis.materialIndex;
+                            m_internalCharacterInfo[m_characterCount].isUsingAlternateTypeface = m_EllipsisUsesAlternateTypeface;
+                            isUsingAltTypeface = m_EllipsisUsesAlternateTypeface;
 
                             // Indicates the source parsing data has been modified.
                             m_isTextTruncated = true;
@@ -4664,7 +4749,10 @@ namespace TMPro
                 float monoAdvance = 0;
                 if (m_monoSpacing != 0)
                 {
-                    monoAdvance = (m_monoSpacing / 2 - (m_cached_TextElement.glyph.metrics.width / 2 + m_cached_TextElement.glyph.metrics.horizontalBearingX) * currentElementScale) * (1 - m_charWidthAdjDelta) * m_characterHorizontalScale;
+                    if (m_duoSpace && (charCode == '.' || charCode == ':' || charCode == ','))
+                        monoAdvance = (m_monoSpacing / 4 - (m_cached_TextElement.glyph.metrics.width / 2 + m_cached_TextElement.glyph.metrics.horizontalBearingX) * currentElementScale) * (1 - m_charWidthAdjDelta) * m_characterHorizontalScale;
+                    else
+                        monoAdvance = (m_monoSpacing / 2 - (m_cached_TextElement.glyph.metrics.width / 2 + m_cached_TextElement.glyph.metrics.horizontalBearingX) * currentElementScale) * (1 - m_charWidthAdjDelta) * m_characterHorizontalScale;
                     m_xAdvance += monoAdvance;
                 }
                 #endregion
@@ -4674,7 +4762,7 @@ namespace TMPro
                 #region Handle Style Padding
                 float boldSpacingAdjustment = 0;
                 if (m_textElementType == TMP_TextElementType.Character && !isUsingAltTypeface && ((m_FontStyleInternal & FontStyles.Bold) == FontStyles.Bold)) // Checks for any combination of Bold Style.
-                    boldSpacingAdjustment = m_currentFontAsset.boldSpacing;
+                    boldSpacingAdjustment = m_currentFontAsset.boldSpacing * m_currentFontSize * 0.01f * orthographicMultiplier;
                 #endregion Handle Style Padding
 
                 m_internalCharacterInfo[m_characterCount].origin = m_xAdvance + glyphAdjustments.xPlacement * currentElementScale;
@@ -4768,7 +4856,12 @@ namespace TMPro
                     widthOfTextArea = m_width != -1 ? Mathf.Min(marginWidth + 0.0001f - m_marginLeft - m_marginRight, m_width) : marginWidth + 0.0001f - m_marginLeft - m_marginRight;
 
                     // Calculate the line breaking width of the text.
-                    textWidth = Mathf.Abs(m_xAdvance) + currentGlyphMetrics.horizontalAdvance * (1 - m_charWidthAdjDelta) * m_characterHorizontalScale * (charCode == 0xAD ? currentElementUnmodifiedScale : currentElementScale);
+                    if (m_monoSpacing != 0 && charCode != k_TabCharacter)
+                    {
+                        textWidth = Mathf.Abs(m_xAdvance - monoAdvance) + GetMonoCellWidth(charCode) * (1 - m_charWidthAdjDelta) * m_characterHorizontalScale;
+                    }
+                    else
+                        textWidth = Mathf.Abs(m_xAdvance) + currentGlyphMetrics.horizontalAdvance * (1 - m_charWidthAdjDelta) * m_characterHorizontalScale * (charCode == 0xAD ? currentElementUnmodifiedScale : currentElementScale);
 
                     int testedCharacterCount = m_characterCount;
 
@@ -4810,7 +4903,8 @@ namespace TMPro
                             {
                                 // Handle Character Width Adjustments
                                 #region Character Width Adjustments
-                                if (m_charWidthAdjDelta < m_charWidthMaxAdj / 100 && m_AutoSizeIterationCount < m_AutoSizeMaxIterationCount)
+                                float charWidthMaxAdjFraction = m_charWidthMaxAdj / 100;
+                                if (m_charWidthAdjDelta < charWidthMaxAdjFraction && m_AutoSizeIterationCount < m_AutoSizeMaxIterationCount)
                                 {
                                     float adjustedTextWidth = textWidth;
 
@@ -4820,7 +4914,7 @@ namespace TMPro
 
                                     float adjustmentDelta = textWidth - (widthOfTextArea - 0.0001f) * (isJustifiedOrFlush ? 1.05f : 1.0f);
                                     m_charWidthAdjDelta += adjustmentDelta / adjustedTextWidth;
-                                    m_charWidthAdjDelta = Mathf.Min(m_charWidthAdjDelta, m_charWidthMaxAdj / 100);
+                                    m_charWidthAdjDelta = Mathf.Min(m_charWidthAdjDelta, charWidthMaxAdjFraction);
 
                                     //Debug.Log("[" + m_AutoSizeIterationCount + "] Reducing Character Width by " + (m_charWidthAdjDelta * 100) + "%");
                                     return Vector2.zero;
@@ -4933,14 +5027,14 @@ namespace TMPro
                 }
                 else if (m_monoSpacing != 0)
                 {
-                    m_xAdvance += (m_monoSpacing - monoAdvance + ((m_currentFontAsset.normalSpacingOffset + characterSpacingAdjustment) * currentEmScale) + m_cSpacing) * (1 - m_charWidthAdjDelta) * m_characterHorizontalScale;
+                    m_xAdvance += (GetMonoCellWidth(charCode) + ((m_currentFontAsset.normalSpacingOffset + characterSpacingAdjustment) * currentEmScale) + m_cSpacing) * (1 - m_charWidthAdjDelta) * m_characterHorizontalScale - monoAdvance;
 
                     if (isWhiteSpace || charCode == 0x200B)
                         m_xAdvance += m_wordSpacing * currentEmScale;
                 }
                 else
                 {
-                    m_xAdvance += ((currentGlyphMetrics.horizontalAdvance * m_FXScale.x + glyphAdjustments.xAdvance) * currentElementScale + (m_currentFontAsset.normalSpacingOffset + characterSpacingAdjustment + boldSpacingAdjustment) * currentEmScale + m_cSpacing) * (1 - m_charWidthAdjDelta) * m_characterHorizontalScale;
+                    m_xAdvance += ((currentGlyphMetrics.horizontalAdvance * m_FXScale.x + glyphAdjustments.xAdvance) * currentElementScale + (m_currentFontAsset.normalSpacingOffset + characterSpacingAdjustment) * currentEmScale + boldSpacingAdjustment + m_cSpacing) * (1 - m_charWidthAdjDelta) * m_characterHorizontalScale;
 
                     if (isWhiteSpace || charCode == 0x200B)
                         m_xAdvance += m_wordSpacing * currentEmScale;
@@ -5105,7 +5199,8 @@ namespace TMPro
             if (isTextAutoSizingEnabled && fontSizeDelta > 0.051f && fontSize < m_fontSizeMax && m_AutoSizeIterationCount < m_AutoSizeMaxIterationCount)
             {
                 // Reset character width adjustment delta
-                if (m_charWidthAdjDelta < m_charWidthMaxAdj / 100)
+                float charWidthMaxAdjFraction = m_charWidthMaxAdj / 100;
+                if (m_charWidthAdjDelta < charWidthMaxAdjFraction)
                     m_charWidthAdjDelta = 0;
 
                 m_minFontSize = fontSize;
@@ -5275,6 +5370,7 @@ namespace TMPro
         }
         protected static readonly Vector2 k_LargePositiveVector2 = new Vector2(TMP_Math.INT_MAX, TMP_Math.INT_MAX);
         protected static readonly Vector2 k_LargeNegativeVector2 = new Vector2(TMP_Math.INT_MIN, TMP_Math.INT_MIN);
+        internal const int k_TabCharacter = 9;
         protected const float k_LargePositiveFloat = TMP_Math.FLOAT_MAX;
         protected const float k_LargeNegativeFloat = TMP_Math.FLOAT_MIN;
         protected const int k_LargePositiveInt = TMP_Math.INT_MAX;
@@ -5294,7 +5390,7 @@ namespace TMPro
         public virtual void ComputeMarginSize() { }
 
 
-        internal void InsertNewLine(int i, float baseScale, float currentElementScale, float currentEmScale, float boldSpacingAdjustment, float characterSpacingAdjustment, float width, float lineGap, ref bool isMaxVisibleDescenderSet, ref float maxVisibleDescender)
+        internal void InsertNewLine(int i, float baseScale, float currentElementScale, float currentEmScale, float characterSpacingAdjustment, float width, float lineGap, ref bool isMaxVisibleDescenderSet, ref float maxVisibleDescender)
         {
             k_InsertNewLineMarker.Begin();
 
@@ -5334,8 +5430,8 @@ namespace TMPro
             m_textInfo.lineInfo[m_lineNumber].width = width;
 
             float glyphAdjustment = m_textInfo.characterInfo[m_lastVisibleCharacterOfLine].adjustedHorizontalAdvance;
-            float maxAdvanceOffset = (glyphAdjustment * currentElementScale + (m_currentFontAsset.normalSpacingOffset + characterSpacingAdjustment + boldSpacingAdjustment) * currentEmScale + m_cSpacing) * (1 - m_charWidthAdjDelta) * m_characterHorizontalScale;
-            float adjustedHorizontalAdvance = m_textInfo.lineInfo[m_lineNumber].maxAdvance = m_textInfo.characterInfo[m_lastVisibleCharacterOfLine].xAdvance + (m_isRightToLeft ? maxAdvanceOffset : - maxAdvanceOffset);
+            float maxAdvanceOffset = (glyphAdjustment * currentElementScale + (m_currentFontAsset.normalSpacingOffset + characterSpacingAdjustment) * currentEmScale + m_textInfo.characterInfo[m_lastVisibleCharacterOfLine].boldSpacingAdjustment + m_cSpacing) * (1 - m_charWidthAdjDelta) * m_characterHorizontalScale;
+            float adjustedHorizontalAdvance = m_textInfo.lineInfo[m_lineNumber].maxAdvance = m_textInfo.characterInfo[m_lastVisibleCharacterOfLine].xAdvance + (isRightToLeftText ? maxAdvanceOffset : - maxAdvanceOffset);
             m_textInfo.characterInfo[m_lastVisibleCharacterOfLine].xAdvance = adjustedHorizontalAdvance;
 
             m_textInfo.lineInfo[m_lineNumber].baseline = 0 - m_lineOffset;
@@ -5432,6 +5528,7 @@ namespace TMPro
 
             state.cSpace = m_cSpacing;
             state.mSpace = m_monoSpacing;
+            state.duoSpace = m_duoSpace;
 
             state.horizontalAlignment = m_lineJustification;
             state.marginLeft = m_marginLeft;
@@ -5528,6 +5625,7 @@ namespace TMPro
 
             m_cSpacing = state.cSpace;
             m_monoSpacing = state.mSpace;
+            m_duoSpace = state.duoSpace;
 
             m_lineJustification = state.horizontalAlignment;
             m_marginLeft = state.marginLeft;
@@ -6330,31 +6428,21 @@ namespace TMPro
 
         protected void GetEllipsisSpecialCharacter(TMP_FontAsset fontAsset)
         {
-            bool isUsingAlternativeTypeface;
+            TMP_Character character = FindEllipsisInFontAsset(fontAsset, m_FontStyleInternal, m_FontWeightInternal, out bool isUsingAlternativeTypeface);
 
-            // Search base font asset
-            TMP_Character character = TMP_FontAssetUtilities.GetCharacterFromFontAsset(0x2026, fontAsset, false, m_FontStyleInternal, m_FontWeightInternal, out isUsingAlternativeTypeface);
-
-            if (character == null)
+            // Same order as GetTextElement: the font's own regular glyph, style synthesized, wins over a styled global fallback.
+            if (character == null && (m_FontStyleInternal != FontStyles.Normal || m_FontWeightInternal != FontWeight.Regular))
             {
-                // Search primary fallback list
-                if (fontAsset.m_FallbackFontAssetTable != null && fontAsset.m_FallbackFontAssetTable.Count > 0)
-                    character = TMP_FontAssetUtilities.GetCharacterFromFontAssets(0x2026, fontAsset, fontAsset.m_FallbackFontAssetTable, true, m_FontStyleInternal, m_FontWeightInternal, out isUsingAlternativeTypeface);
+                character = FindEllipsisInFontAsset(fontAsset, FontStyles.Normal, FontWeight.Regular, out isUsingAlternativeTypeface);
+
+                if (character == null)
+                    character = FindEllipsisInGlobalFallbacks(fontAsset, FontStyles.Normal, FontWeight.Regular, out isUsingAlternativeTypeface);
             }
 
-            // Search TMP Settings general fallback list
             if (character == null)
-            {
-                if (TMP_Settings.fallbackFontAssets != null && TMP_Settings.fallbackFontAssets.Count > 0)
-                    character = TMP_FontAssetUtilities.GetCharacterFromFontAssets(0x2026, fontAsset, TMP_Settings.fallbackFontAssets, true, m_FontStyleInternal, m_FontWeightInternal, out isUsingAlternativeTypeface);
-            }
+                character = FindEllipsisInGlobalFallbacks(fontAsset, m_FontStyleInternal, m_FontWeightInternal, out isUsingAlternativeTypeface);
 
-            // Search TMP Settings' default font asset
-            if (character == null)
-            {
-                if (TMP_Settings.defaultFontAsset != null)
-                    character = TMP_FontAssetUtilities.GetCharacterFromFontAsset(0x2026, TMP_Settings.defaultFontAsset, true, m_FontStyleInternal, m_FontWeightInternal, out isUsingAlternativeTypeface);
-            }
+            m_EllipsisUsesAlternateTypeface = character != null && isUsingAlternativeTypeface;
 
             if (character != null)
                 m_Ellipsis = new SpecialCharacter(character, 0);
@@ -6362,6 +6450,32 @@ namespace TMPro
                 // No reachable ellipsis glyph. Clear any previously cached ellipsis so the
                 // overflow setup falls back to Truncate instead of using a stale glyph.
                 m_Ellipsis = default;
+        }
+
+        const uint k_EllipsisUnicode = 0x2026;
+
+        static TMP_Character FindEllipsisInFontAsset(TMP_FontAsset fontAsset, FontStyles fontStyle, FontWeight fontWeight, out bool isUsingAlternativeTypeface)
+        {
+            TMP_Character character = TMP_FontAssetUtilities.GetCharacterFromFontAsset(k_EllipsisUnicode, fontAsset, false, fontStyle, fontWeight, out isUsingAlternativeTypeface);
+
+            if (character == null && fontAsset.m_FallbackFontAssetTable != null && fontAsset.m_FallbackFontAssetTable.Count > 0)
+                character = TMP_FontAssetUtilities.GetCharacterFromFontAssets(k_EllipsisUnicode, fontAsset, fontAsset.m_FallbackFontAssetTable, true, fontStyle, fontWeight, out isUsingAlternativeTypeface);
+
+            return character;
+        }
+
+        static TMP_Character FindEllipsisInGlobalFallbacks(TMP_FontAsset fontAsset, FontStyles fontStyle, FontWeight fontWeight, out bool isUsingAlternativeTypeface)
+        {
+            TMP_Character character = null;
+            isUsingAlternativeTypeface = false;
+
+            if (TMP_Settings.fallbackFontAssets != null && TMP_Settings.fallbackFontAssets.Count > 0)
+                character = TMP_FontAssetUtilities.GetCharacterFromFontAssets(k_EllipsisUnicode, fontAsset, TMP_Settings.fallbackFontAssets, true, fontStyle, fontWeight, out isUsingAlternativeTypeface);
+
+            if (character == null && TMP_Settings.defaultFontAsset != null)
+                character = TMP_FontAssetUtilities.GetCharacterFromFontAsset(k_EllipsisUnicode, TMP_Settings.defaultFontAsset, true, fontStyle, fontWeight, out isUsingAlternativeTypeface);
+
+            return character;
         }
 
 
@@ -7192,7 +7306,7 @@ namespace TMPro
             // Assign default material
             m_currentMaterial = m_currentFontAsset.material;
 
-            for (int i = 1; i < attributes.Length; i++)
+            for (int i = 1; i < attributes.Length && attributes[i].nameHashCode != 0; i++)
             {
                 ref readonly RichTextTagAttribute attribute = ref attributes[i];
 
@@ -7919,7 +8033,7 @@ namespace TMPro
                         else
                         {
                             // Name of requested material
-                            string materialName = new string(m_htmlTag, m_xmlAttribute[1].valueStartIndex, m_xmlAttribute[1].valueLength);
+                            string materialName = new string(m_htmlTag, m_xmlAttribute[0].valueStartIndex, m_xmlAttribute[0].valueLength);
 
                             // Try loading requested material from potential delegate or resources.
                             if (!TryLoadAsset(materialHashCode, materialName, TMP_Settings.defaultFontAssetPath, OnFontMaterialRequest, out tempMaterial))
@@ -8294,9 +8408,7 @@ namespace TMPro
                                 return false;
                         }
 
-                        // Check for potential DuoSpace attribute.
-                        if (m_xmlAttribute[1].nameHashCode == (int)MarkupTag.DUOSPACE)
-                            m_duoSpace = ConvertToFloat(m_htmlTag, m_xmlAttribute[1].valueStartIndex, m_xmlAttribute[1].valueLength) != 0;
+                        m_duoSpace = m_xmlAttribute[1].nameHashCode == (int)MarkupTag.DUOSPACE && ConvertToFloat(m_htmlTag, m_xmlAttribute[1].valueStartIndex, m_xmlAttribute[1].valueLength) != 0;
 
                         return true;
                     case MarkupTag.SLASH_MONOSPACE:

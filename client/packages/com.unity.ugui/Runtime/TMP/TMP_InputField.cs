@@ -25,7 +25,7 @@ namespace TMPro
     #else
     [HelpURL("https://docs.unity3d.com/Packages/com.unity.textmeshpro@3.2")]
     #endif
-    public class TMP_InputField : Selectable,
+    public partial class TMP_InputField : Selectable,
         IUpdateSelectedHandler,
         IBeginDragHandler,
         IDragHandler,
@@ -364,8 +364,6 @@ namespace TMPro
         {
             get { return inputSystem != null ? inputSystem.compositionString : Input.compositionString; }
         }
-        private bool m_ShouldUpdateIMEWindowPosition = false;
-        private int m_PreviousIMEInsertionLine = 0;
 
         private int compositionLength
         {
@@ -620,6 +618,9 @@ namespace TMPro
                 value = "";
 
             value = value.Replace("\0", string.Empty); // remove embedded nulls
+
+            if (m_Text != null && value.Length < m_Text.Length)
+                m_HasTextBeenRemoved = true;
 
             m_Text = value;
 
@@ -974,6 +975,10 @@ namespace TMPro
 
         protected void ClampCaretPos(ref int pos)
         {
+            // Native clamps the editing state when it is read back.
+            if (isAdvancedTextEnabled)
+                return;
+
             if (pos > m_TextComponent.textInfo.characterCount - 1)
                 pos = m_TextComponent.textInfo.characterCount - 1;
 
@@ -1011,9 +1016,22 @@ namespace TMPro
 		private bool m_IsKeyboardBeingClosedInTouchscreen = false;
 
         /// <summary>
-        /// Get: Returns the focus position as thats the position that moves around even during selection.
-        /// Set: Set both the anchor and focus position such that a selection doesn't happen
+        /// The position of the cursor in the text displayed by the component.
         /// </summary>
+        /// <remarks>
+        /// This property represents the index into the <see cref="TMP_TextInfo.characterInfo"/> array, which are the characters the text component actually displays.
+        /// A character that consists of two UTF-16 code units, such as some emoji, counts as one position.
+        ///
+        /// When the Rich Text setting is enabled or <see cref="isRichTextEditingAllowed"/> is set to <c>true</c>, formatting tags are excluded from this index because they don't display any characters.
+        /// For example, if <see cref="text"/> is <c>&lt;b&gt;Hi&lt;/b&gt;</c> and the cursor is between <c>H</c> and <c>i</c>, the position is 1.
+        /// Tags that produce text elements, such as <c>&lt;br&gt;</c>, do occupy caret positions.
+        ///
+        /// For a cursor position that includes rich text tags, use <see cref="stringPosition"/> instead.
+        ///
+        /// When text is selected, the value is the focus position, which is the endpoint that moves during selection.
+        ///
+        /// When you set this property, it moves the input field cursor, clears the selection, and updates <see cref="stringPosition"/> to match.
+        /// </remarks>
         public int caretPosition
         {
             get => caretSelectPositionInternal;
@@ -1063,8 +1081,21 @@ namespace TMPro
 
 
         /// <summary>
-        /// The current cursor position in the raw text string (excluding rich text tags).
+        /// The position of the cursor in the raw text string, including any rich text tags.
         /// </summary>
+        /// <remarks>
+        /// This property represents the UTF-16 index into <see cref="text"/>. You can use it directly with string operations such as <see cref="string.Insert"/> or <see cref="string.Substring(int)"/>.
+        /// A character that consists of two UTF-16 code units, such as some emoji, counts as two positions.
+        ///
+        /// Rich text tags count toward this index. For example, if <see cref="text"/> is <c>&lt;b&gt;Hi&lt;/b&gt;</c> and the cursor is between <c>H</c> and <c>i</c>, the position is 4.
+        ///
+        /// For a cursor position in the displayed text, excluding rich text tags, use <see cref="caretPosition"/> instead.
+        ///
+        /// When text is selected, the value is the focus position, which is the endpoint that moves during selection.
+        ///
+        /// When you set this property, it moves the input field cursor, clears the selection, and updates <see cref="caretPosition"/> to match.
+        /// If the new value is inside a rich text tag, <see cref="caretPosition"/> points to the next displayed character.
+        /// </remarks>
         public int stringPosition
         {
             get => stringSelectPositionInternal;
@@ -1358,6 +1389,12 @@ namespace TMPro
         protected void SelectAll()
         {
             m_isSelectAll = true;
+            if (isAdvancedTextEnabled)
+            {
+                MoveAdvancedText(AdvancedTextMove.SelectAll);
+                return;
+            }
+
             stringPositionInternal = text.Length;
             stringSelectPositionInternal = 0;
         }
@@ -1368,6 +1405,13 @@ namespace TMPro
         /// <param name="shift">If true, extend the selection to the end; otherwise move the caret only.</param>
         public void MoveTextEnd(bool shift)
         {
+            if (isAdvancedTextEnabled)
+            {
+                MoveAdvancedText(shift ? AdvancedTextMove.SelectTextEnd : AdvancedTextMove.MoveTextEnd);
+                UpdateLabel();
+                return;
+            }
+
             if (m_isRichTextEditingAllowed)
             {
                 int position = text.Length;
@@ -1407,6 +1451,13 @@ namespace TMPro
         /// <param name="shift">If true, extend the selection to the start; otherwise move the caret only.</param>
         public void MoveTextStart(bool shift)
         {
+            if (isAdvancedTextEnabled)
+            {
+                MoveAdvancedText(shift ? AdvancedTextMove.SelectTextStart : AdvancedTextMove.MoveTextStart);
+                UpdateLabel();
+                return;
+            }
+
             if (m_isRichTextEditingAllowed)
             {
                 int position = 0;
@@ -1448,6 +1499,13 @@ namespace TMPro
         /// <param name="ctrl">If true, move to the end of the entire text; otherwise the current line only.</param>
         public void MoveToEndOfLine(bool shift, bool ctrl)
         {
+            if (isAdvancedTextEnabled)
+            {
+                MoveAdvancedText(ctrl ? (shift ? AdvancedTextMove.SelectTextEnd : AdvancedTextMove.MoveTextEnd) : (shift ? AdvancedTextMove.SelectLineEnd : AdvancedTextMove.MoveLineEnd));
+                UpdateLabel();
+                return;
+            }
+
             // Get the line the caret is currently located on.
             int currentLine = m_TextComponent.textInfo.characterInfo[caretPositionInternal].lineNumber;
 
@@ -1480,6 +1538,13 @@ namespace TMPro
         /// <param name="ctrl">If true, move to the start of the entire text; otherwise the current line only.</param>
         public void MoveToStartOfLine(bool shift, bool ctrl)
         {
+            if (isAdvancedTextEnabled)
+            {
+                MoveAdvancedText(ctrl ? (shift ? AdvancedTextMove.SelectTextStart : AdvancedTextMove.MoveTextStart) : (shift ? AdvancedTextMove.SelectLineStart : AdvancedTextMove.MoveLineStart));
+                UpdateLabel();
+                return;
+            }
+
             // Get the line the caret is currently located on.
             int currentLine = m_TextComponent.textInfo.characterInfo[caretPositionInternal].lineNumber;
 
@@ -1898,6 +1963,21 @@ namespace TMPro
             if (!MayDrag(eventData))
                 return;
 
+            if (isAdvancedTextEnabled)
+            {
+                stringSelectPositionInternal = GetAdvancedTextIndexFromScreenPosition(eventData.position, eventData.pressEventCamera);
+                caretSelectPositionInternal = GetCaretPositionFromStringIndex(stringSelectPositionInternal);
+                MarkGeometryAsDirty();
+
+                m_DragPositionOutOfBounds = !RectTransformUtility.RectangleContainsScreenPoint(textViewport, eventData.position, eventData.pressEventCamera);
+                if (m_DragPositionOutOfBounds && m_DragCoroutine == null)
+                    m_DragCoroutine = StartCoroutine(MouseDragOutsideRect(eventData));
+
+                UpdateKeyboardStringPosition();
+                eventData.Use();
+                return;
+            }
+
             CaretPosition insertionSide;
 
             int insertionIndex = TMP_TextUtilities.GetCursorIndexFromPosition(m_TextComponent, eventData.position, eventData.pressEventCamera, out insertionSide);
@@ -2024,6 +2104,29 @@ namespace TMPro
                 isDoubleClick = true;
 
             m_PointerDownClickStartTime = timeStamp;
+
+            if ((hadFocusBefore || !m_OnFocusSelectAll) && isAdvancedTextEnabled)
+            {
+                int advancedTextIndex = GetAdvancedTextIndexFromScreenPosition(eventData.position, eventData.pressEventCamera);
+                if (shift)
+                    stringSelectPositionInternal = advancedTextIndex;
+                else
+                    stringPositionInternal = stringSelectPositionInternal = advancedTextIndex;
+
+                if (isDoubleClick)
+                    MoveAdvancedText(AdvancedTextMove.SelectCurrentWord);
+                else
+                {
+                    caretPositionInternal = stringPositionInternal;
+                    caretSelectPositionInternal = stringSelectPositionInternal;
+                }
+
+                m_isSelectAll = false;
+                UpdateLabel();
+                UpdateKeyboardStringPosition();
+                eventData.Use();
+                return;
+            }
 
             // Only set caret position if we didn't just get focus now.
             // Otherwise it will overwrite the select all on focus.
@@ -2217,6 +2320,7 @@ namespace TMPro
                                 clipboard = GetSelectedString();
                             else
                                 clipboard = "";
+                            m_HasTextBeenRemoved = hasSelection;
                             Delete();
                             UpdateTouchKeyboardFromEditChanges();
                             SendOnValueChangedAndUpdateLabel();
@@ -2272,6 +2376,17 @@ namespace TMPro
                         }
                         else
                         {
+                            if (isAdvancedTextEnabled)
+                            {
+                                if (m_LineLimit > 0 && GetAdvancedTextLineCount() >= m_LineLimit)
+                                {
+                                    m_ReleaseSelection = true;
+                                    return EditState.Finish;
+                                }
+
+                                break;
+                            }
+
                             TMP_TextInfo textInfo = m_TextComponent.textInfo;
 
                             if (m_LineLimit > 0 && textInfo != null && textInfo.lineCount >= m_LineLimit)
@@ -2438,7 +2553,9 @@ namespace TMPro
             // Determine the current scroll position of the text within the viewport
             m_ScrollPosition = GetScrollPositionRelativeToViewport();
 
-            m_ScrollPosition += (1f / m_TextComponent.textInfo.lineCount) * scrollDirection * m_ScrollSensitivity;
+            int lineCount = isAdvancedTextEnabled ? GetAdvancedTextLineCount() : m_TextComponent.textInfo.lineCount;
+
+            m_ScrollPosition += (1f / lineCount) * scrollDirection * m_ScrollSensitivity;
 
             m_ScrollPosition = Mathf.Clamp01(m_ScrollPosition);
 
@@ -2457,7 +2574,9 @@ namespace TMPro
             // Determine the current scroll position of the text within the viewport
             Rect viewportRect = m_TextViewport.rect;
 
-            float scrollPosition = (m_TextComponent.textInfo.lineInfo[0].ascender + m_TextComponent.margin.y + m_TextComponent.margin.w - viewportRect.yMax + m_TextComponent.rectTransform.anchoredPosition.y) / ( m_TextComponent.preferredHeight - viewportRect.height);
+            float firstLineTop = isAdvancedTextEnabled ? GetAdvancedTextFirstLineTop() : m_TextComponent.textInfo.lineInfo[0].ascender;
+
+            float scrollPosition = (firstLineTop + m_TextComponent.margin.y + m_TextComponent.margin.w - viewportRect.yMax + m_TextComponent.rectTransform.anchoredPosition.y) / ( m_TextComponent.preferredHeight - viewportRect.height);
 
             scrollPosition = (int)((scrollPosition * 1000) + 0.5f) / 1000.0f;
 
@@ -2506,6 +2625,12 @@ namespace TMPro
 
         private void MoveRight(bool shift, bool ctrl)
         {
+            if (isAdvancedTextEnabled)
+            {
+                MoveAdvancedText(ctrl ? (shift ? AdvancedTextMove.SelectWordRight : AdvancedTextMove.MoveWordRight) : (shift ? AdvancedTextMove.SelectRight : AdvancedTextMove.MoveRight));
+                return;
+            }
+
             if (hasSelection && !shift)
             {
                 // By convention, if we have a selection and move right without holding shift,
@@ -2539,6 +2664,10 @@ namespace TMPro
                         position = m_TextComponent.textInfo.characterInfo[caretSelectPositionInternal + 1].index + m_TextComponent.textInfo.characterInfo[caretSelectPositionInternal + 1].stringLength;
                     else
                         position = m_TextComponent.textInfo.characterInfo[caretSelectPositionInternal].index + m_TextComponent.textInfo.characterInfo[caretSelectPositionInternal].stringLength;
+
+                    // A password label draws one asterisk per UTF-16 code unit, so step past the second half of a surrogate pair.
+                    if (position > 0 && position < text.Length && char.IsSurrogatePair(text[position - 1], text[position]))
+                        position++;
                 }
 
             }
@@ -2579,6 +2708,12 @@ namespace TMPro
 
         private void MoveLeft(bool shift, bool ctrl)
         {
+            if (isAdvancedTextEnabled)
+            {
+                MoveAdvancedText(ctrl ? (shift ? AdvancedTextMove.SelectWordLeft : AdvancedTextMove.MoveWordLeft) : (shift ? AdvancedTextMove.SelectLeft : AdvancedTextMove.MoveLeft));
+                return;
+            }
+
             if (hasSelection && !shift)
             {
                 // By convention, if we have a selection and move left without holding shift,
@@ -2881,6 +3016,12 @@ namespace TMPro
 
         private void MoveDown(bool shift, bool goToLastChar)
         {
+            if (isAdvancedTextEnabled)
+            {
+                MoveAdvancedText(multiLine ? (shift ? AdvancedTextMove.SelectDown : AdvancedTextMove.MoveDown) : (shift ? AdvancedTextMove.SelectTextEnd : AdvancedTextMove.MoveTextEnd));
+                return;
+            }
+
             if (hasSelection && !shift)
             {
                 // If we have a selection and press down without shift,
@@ -2914,6 +3055,12 @@ namespace TMPro
 
         private void MoveUp(bool shift, bool goToFirstChar)
         {
+            if (isAdvancedTextEnabled)
+            {
+                MoveAdvancedText(multiLine ? (shift ? AdvancedTextMove.SelectUp : AdvancedTextMove.MoveUp) : (shift ? AdvancedTextMove.SelectTextStart : AdvancedTextMove.MoveTextStart));
+                return;
+            }
+
             if (hasSelection && !shift)
             {
                 // If we have a selection and press up without shift,
@@ -2947,6 +3094,12 @@ namespace TMPro
 
         private void MovePageUp(bool shift, bool goToFirstChar)
         {
+            if (isAdvancedTextEnabled)
+            {
+                MoveAdvancedTextPage(true, shift);
+                return;
+            }
+
             if (hasSelection && !shift)
             {
                 // If we have a selection and press up without shift,
@@ -3000,6 +3153,12 @@ namespace TMPro
 
         private void MovePageDown(bool shift, bool goToLastChar)
         {
+            if (isAdvancedTextEnabled)
+            {
+                MoveAdvancedTextPage(false, shift);
+                return;
+            }
+
              if (hasSelection && !shift)
             {
                 // If we have a selection and press down without shift,
@@ -3051,6 +3210,12 @@ namespace TMPro
 
             if (m_StringPosition == m_StringSelectPosition)
                 return;
+
+            if (isAdvancedTextEnabled)
+            {
+                DeleteAdvancedTextSelection();
+                return;
+            }
 
             if (m_isRichTextEditingAllowed || m_isSelectAll)
             {
@@ -3111,6 +3276,12 @@ namespace TMPro
             if (m_ReadOnly)
                 return;
 
+            if (!hasSelection && isAdvancedTextEnabled)
+            {
+                EditAdvancedText(AdvancedTextEdit.Delete);
+                return;
+            }
+
             if (hasSelection)
             {
                 m_HasTextBeenRemoved = true;
@@ -3165,7 +3336,16 @@ namespace TMPro
                             }
                         }
 
+                        bool startMoved = ExtendRangeToWholeSurrogatePairs(text, ref nextCharacterStringPosition, ref numberOfCharactersToRemove);
+
                         m_Text = text.Remove(nextCharacterStringPosition, numberOfCharactersToRemove);
+
+                        // The removal started inside a surrogate pair, so the caret moves to the start of the pair.
+                        if (startMoved)
+                        {
+                            stringSelectPositionInternal = stringPositionInternal = nextCharacterStringPosition;
+                            caretSelectPositionInternal = caretPositionInternal = caretPositionInternal - 1;
+                        }
 
                         m_HasTextBeenRemoved = true;
 
@@ -3186,6 +3366,12 @@ namespace TMPro
         {
             if (m_ReadOnly)
                 return;
+
+            if (!hasSelection && isAdvancedTextEnabled)
+            {
+                EditAdvancedText(AdvancedTextEdit.Backspace);
+                return;
+            }
 
             if (hasSelection)
             {
@@ -3251,6 +3437,9 @@ namespace TMPro
                             }
                         }
 
+                        if (ExtendRangeToWholeSurrogatePairs(text, ref removalStringIndex, ref numberOfCharactersToRemove))
+                            caretPositionIndex -= 1;
+
                         // Delete the previous character
                         m_Text = text.Remove(removalStringIndex, numberOfCharactersToRemove);
 
@@ -3279,6 +3468,29 @@ namespace TMPro
         {
             // Variation selector clusters also set alternativeGlyph but they hold a single component.
             return characterInfo.elementType == TMP_TextElementType.Character && characterInfo.alternativeGlyph != null;
+        }
+
+        /// <summary>
+        /// Grows the range so it does not split a surrogate pair, which a password label draws as two asterisks.
+        /// Returns true if the start of the range moved back.
+        /// </summary>
+        static bool ExtendRangeToWholeSurrogatePairs(string text, ref int start, ref int length)
+        {
+            bool startMoved = false;
+
+            if (start > 0 && start < text.Length && char.IsSurrogatePair(text[start - 1], text[start]))
+            {
+                start -= 1;
+                length += 1;
+                startMoved = true;
+            }
+
+            int end = start + length;
+
+            if (end > 0 && end < text.Length && char.IsSurrogatePair(text[end - 1], text[end]))
+                length += 1;
+
+            return startMoved;
         }
 
         static uint GetCodePointBefore(string text, int position, int start, out int length)
@@ -3375,7 +3587,7 @@ namespace TMPro
 
                 m_HasTextBeenRemoved = true;
 
-                if (m_isRichTextEditingAllowed || m_isSelectAll)
+                if (m_isRichTextEditingAllowed || m_isSelectAll || isAdvancedTextEnabled)
                 {
                     // Handling of Delete when Rich Text is allowed.
                     if (m_StringPosition < m_StringSelectPosition)
@@ -3441,6 +3653,12 @@ namespace TMPro
                 return;
 
             //Debug.Log("Inserting character");
+
+            if (isAdvancedTextEnabled)
+            {
+                InsertAdvancedText(c);
+                return;
+            }
 
             string replaceString = c.ToString();
             Delete();
@@ -3568,8 +3786,6 @@ namespace TMPro
                 else
                 {
                     fullText = text;
-                    m_ShouldUpdateIMEWindowPosition = true;
-
                 }
 
                 //Debug.Log("Handling IME Input... [" + compositionString + "] of length [" + compositionLength + "] at StringPosition [" + m_StringPosition + "]");
@@ -3590,14 +3806,24 @@ namespace TMPro
                     SetCaretVisible();
                 }
 
-                m_TextComponent.text = processed + "\u200B"; // Extra space is added for Caret tracking.
+                // Extra space is added for Caret tracking. ATG only needs it to give an empty text a line height.
+                m_TextComponent.text = isAdvancedTextEnabled && processed.Length > 0 ? processed : processed + "\u200B";
 
                 // Rebuild layout if using Layout components.
                 if (m_IsDrivenByLayoutComponents)
                     LayoutRebuilder.MarkLayoutForRebuild(m_RectTransform);
 
                 // Special handling to limit the number of lines of text in the Input Field.
-                if (m_LineLimit > 0)
+                if (m_LineLimit > 0 && isAdvancedTextEnabled)
+                {
+                    int lineLimitEnd = GetAdvancedTextLineLimitEnd(processed.Length);
+                    if (lineLimitEnd < processed.Length)
+                    {
+                        text = processed.Remove(lineLimitEnd, processed.Length - lineLimitEnd);
+                        m_TextComponent.text = text;
+                    }
+                }
+                else if (m_LineLimit > 0)
                 {
                     m_TextComponent.ForceMeshUpdate();
 
@@ -3704,10 +3930,18 @@ namespace TMPro
             if (m_TextViewport == null)
                 return;
 
-            TMP_TextInfo textInfo = m_TextComponent.textInfo;
+            if (isAdvancedTextEnabled)
+            {
+                if (GetAdvancedTextLineCount() == 0)
+                    return;
+            }
+            else
+            {
+                TMP_TextInfo textInfo = m_TextComponent.textInfo;
 
-            // Check to make sure we have valid data and lines to query.
-            if (textInfo == null || textInfo.lineInfo == null || textInfo.lineCount == 0 || textInfo.lineCount > textInfo.lineInfo.Length) return;
+                // Check to make sure we have valid data and lines to query.
+                if (textInfo == null || textInfo.lineInfo == null || textInfo.lineCount == 0 || textInfo.lineCount > textInfo.lineInfo.Length) return;
+            }
 
             float verticalAlignmentOffset = 0;
             float textHeight = m_TextComponent.preferredHeight;
@@ -3744,6 +3978,9 @@ namespace TMPro
 
         private int GetCaretPositionFromStringIndex(int stringIndex)
         {
+            if (isAdvancedTextEnabled)
+                return MapAdvancedTextIndex(stringIndex);
+
             int count = m_TextComponent.textInfo.characterCount;
 
             for (int i = 0; i < count; i++)
@@ -3762,6 +3999,9 @@ namespace TMPro
         /// <returns></returns>
         private int GetMinCaretPositionFromStringIndex(int stringIndex)
         {
+            if (isAdvancedTextEnabled)
+                return MapAdvancedTextIndex(stringIndex);
+
             int count = m_TextComponent.textInfo.characterCount;
 
             for (int i = 0; i < count; i++)
@@ -3780,6 +4020,9 @@ namespace TMPro
         /// <returns></returns>
         private int GetMaxCaretPositionFromStringIndex(int stringIndex)
         {
+            if (isAdvancedTextEnabled)
+                return MapAdvancedTextIndex(stringIndex);
+
             int count = m_TextComponent.textInfo.characterCount;
 
             for (int i = 0; i < count; i++)
@@ -3793,6 +4036,9 @@ namespace TMPro
 
         private int GetStringIndexFromCaretPosition(int caretPosition)
         {
+            if (isAdvancedTextEnabled)
+                return MapAdvancedTextIndex(caretPosition);
+
             // Clamp values between 0 and character count.
             ClampCaretPos(ref caretPosition);
 
@@ -3919,6 +4165,11 @@ namespace TMPro
                     SendOnTextSelection();
                 }
 
+                // A retained selection keeps rebuilding after the field loses focus, and the slot
+                // belongs to whichever field is focused now.
+                if (isFocused)
+                    UpdateIMECompositionCursorPos();
+
                 helper.FillMesh(vbo);
             }
         }
@@ -3936,38 +4187,12 @@ namespace TMPro
 
             // TODO: Optimize to only update the caret position when needed.
 
-            Vector2 startPosition = Vector2.zero;
-            float height = 0;
+            Vector2 startPosition;
+            float height;
             TMP_CharacterInfo currentCharacter;
 
-            // Make sure caret position does not exceed characterInfo array size or less than zero.
-            if (caretPositionInternal >= m_TextComponent.textInfo.characterInfo.Length || caretPositionInternal < 0)
+            if (!TryGetCaretLocalLine(caretPositionInternal, out startPosition, out height, out currentCharacter))
                 return;
-
-            int currentLine = m_TextComponent.textInfo.characterInfo[caretPositionInternal].lineNumber;
-
-            // Caret is positioned at the origin for the first character of each lines and at the advance for subsequent characters.
-            if (caretPositionInternal == m_TextComponent.textInfo.lineInfo[currentLine].firstCharacterIndex)
-            {
-                currentCharacter = m_TextComponent.textInfo.characterInfo[caretPositionInternal];
-                height = currentCharacter.ascender - currentCharacter.descender;
-
-                if (m_TextComponent.verticalAlignment == VerticalAlignmentOptions.Geometry)
-                    startPosition = new Vector2(currentCharacter.origin, 0 - height / 2);
-                else
-                    startPosition = new Vector2(currentCharacter.origin, currentCharacter.descender);
-            }
-            else
-            {
-                currentCharacter = m_TextComponent.textInfo.characterInfo[caretPositionInternal - 1];
-                height = currentCharacter.ascender - currentCharacter.descender;
-
-                if (m_TextComponent.verticalAlignment == VerticalAlignmentOptions.Geometry)
-                    startPosition = new Vector2(currentCharacter.xAdvance, 0 - height / 2);
-                else
-                    startPosition = new Vector2(currentCharacter.xAdvance, currentCharacter.descender);
-
-            }
 
             if (m_SoftKeyboard != null && compositionLength == 0)
             {
@@ -4013,37 +4238,92 @@ namespace TMPro
 
             vbo.AddUIVertexQuad(m_CursorVerts);
 
-            // Update position of IME window when necessary.
-            if (m_ShouldUpdateIMEWindowPosition || currentLine != m_PreviousIMEInsertionLine)
-            {
-                m_ShouldUpdateIMEWindowPosition = false;
-                m_PreviousIMEInsertionLine = currentLine;
-
-                // Calculate position of IME Window in screen space.
-                Camera cameraRef;
-                if (m_TextComponent.canvas.renderMode == RenderMode.ScreenSpaceOverlay)
-                    cameraRef = null;
-                else
-                {
-                    cameraRef = m_TextComponent.canvas.worldCamera;
-
-                    if (cameraRef == null)
-                        cameraRef = Camera.current;
-                }
-
-                Vector3 cursorPosition = m_CachedInputRenderer.gameObject.transform.TransformPoint(m_CursorVerts[0].position);
-                Vector2 screenPosition = RectTransformUtility.WorldToScreenPoint(cameraRef, cursorPosition);
-                screenPosition.y = Screen.height - screenPosition.y;
-
-                if (inputSystem != null)
-                    inputSystem.compositionCursorPos = screenPosition;
-
-                //Debug.Log("[" + Time.frameCount + "] Updating IME Window position  Cursor Pos: (" + cursorPosition + ")  Screen Pos: (" + screenPosition + ") with Composition Length: " + compositionLength);
-            }
-
             //#if TMP_DEBUG_MODE
             //Debug.Log("Caret position updated at frame: " + Time.frameCount);
             //#endif
+        }
+
+        // The caret's line for a character index, in the text component's local space.
+        private bool TryGetCaretLocalLine(int charIndex, out Vector2 startPosition, out float height, out TMP_CharacterInfo currentCharacter)
+        {
+            startPosition = Vector2.zero;
+            height = 0f;
+            currentCharacter = default;
+
+            if (isAdvancedTextEnabled)
+            {
+                GetAdvancedTextCaretLocalLine(charIndex, out startPosition, out height);
+                currentCharacter.isVisible = IsAdvancedTextCaretAfterVisibleCharacter(charIndex);
+                return true;
+            }
+
+            TMP_TextInfo textInfo = m_TextComponent.textInfo;
+
+            // Make sure caret position does not exceed characterInfo array size or less than zero.
+            if (textInfo == null || charIndex >= textInfo.characterInfo.Length || charIndex < 0)
+                return false;
+
+            int currentLine = textInfo.characterInfo[charIndex].lineNumber;
+
+            // Caret is positioned at the origin for the first character of each lines and at the advance for subsequent characters.
+            if (charIndex == textInfo.lineInfo[currentLine].firstCharacterIndex)
+            {
+                currentCharacter = textInfo.characterInfo[charIndex];
+                height = currentCharacter.ascender - currentCharacter.descender;
+
+                if (m_TextComponent.verticalAlignment == VerticalAlignmentOptions.Geometry)
+                    startPosition = new Vector2(currentCharacter.origin, 0 - height / 2);
+                else
+                    startPosition = new Vector2(currentCharacter.origin, currentCharacter.descender);
+            }
+            else
+            {
+                currentCharacter = textInfo.characterInfo[charIndex - 1];
+                height = currentCharacter.ascender - currentCharacter.descender;
+
+                if (m_TextComponent.verticalAlignment == VerticalAlignmentOptions.Geometry)
+                    startPosition = new Vector2(currentCharacter.xAdvance, 0 - height / 2);
+                else
+                    startPosition = new Vector2(currentCharacter.xAdvance, currentCharacter.descender);
+            }
+
+            return true;
+        }
+
+        // An IME places its candidate window from this, and it can ask at any time while the field has focus,
+        // including before a selection has collapsed into a caret and between caret blinks.
+        private void UpdateIMECompositionCursorPos()
+        {
+            if (inputSystem == null || m_TextComponent == null || m_TextComponent.canvas == null || m_CachedInputRenderer == null)
+                return;
+
+            if (!TryGetCaretLocalLine(caretPositionInternal, out Vector2 startPosition, out float height, out _))
+                return;
+
+            // Calculate position of IME Window in screen space.
+            Camera cameraRef;
+            if (m_TextComponent.canvas.renderMode == RenderMode.ScreenSpaceOverlay)
+                cameraRef = null;
+            else
+            {
+                cameraRef = m_TextComponent.canvas.worldCamera;
+
+                if (cameraRef == null)
+                    cameraRef = Camera.current;
+            }
+
+            // WorldToScreenPoint projects into the camera's display, which is not the canvas's
+            // once a camera renders a canvas that targets another one.
+            int displayIndex = cameraRef != null ? cameraRef.targetDisplay : m_TextComponent.canvas.targetDisplay;
+            int screenHeight = displayIndex > 0 && displayIndex < Display.displays.Length
+                ? Display.displays[displayIndex].renderingHeight
+                : Screen.height;
+
+            Vector3 cursorPosition = m_CachedInputRenderer.gameObject.transform.TransformPoint(new Vector3(startPosition.x, startPosition.y, 0f));
+            Vector2 screenPosition = RectTransformUtility.WorldToScreenPoint(cameraRef, cursorPosition);
+            screenPosition.y = screenHeight - screenPosition.y;
+
+            inputSystem.compositionCursorPos = screenPosition;
         }
 
 
@@ -4063,6 +4343,12 @@ namespace TMPro
         {
             // Update Masking Region
             UpdateMaskRegions();
+
+            if (isAdvancedTextEnabled)
+            {
+                GenerateAdvancedTextHighlight(vbo);
+                return;
+            }
 
             // Make sure caret position does not exceed characterInfo array size.
             //if (caretSelectPositionInternal >= m_TextComponent.textInfo.characterInfo.Length)
@@ -4238,9 +4524,18 @@ namespace TMPro
             {
                 float anchoredPositionX = m_TextComponent.rectTransform.anchoredPosition.x;
 
-                float firstCharPosition = localPosition.x + textViewportLocalPosition.x + textComponentLocalPosition.x + m_TextComponent.textInfo.characterInfo[0].origin - m_TextComponent.margin.x;
-                int lastCharacterIndex = ClampArrayIndex(m_TextComponent.textInfo.characterCount - 1);
-                float lastCharPosition = localPosition.x + textViewportLocalPosition.x + textComponentLocalPosition.x + m_TextComponent.textInfo.characterInfo[lastCharacterIndex].origin + m_TextComponent.margin.z + m_CaretWidth;
+                float firstCharacterOrigin, lastCharacterOrigin;
+                if (isAdvancedTextEnabled)
+                    GetAdvancedTextHorizontalExtent(out firstCharacterOrigin, out lastCharacterOrigin);
+                else
+                {
+                    firstCharacterOrigin = m_TextComponent.textInfo.characterInfo[0].origin;
+                    int lastCharacterIndex = ClampArrayIndex(m_TextComponent.textInfo.characterCount - 1);
+                    lastCharacterOrigin = m_TextComponent.textInfo.characterInfo[lastCharacterIndex].origin;
+                }
+
+                float firstCharPosition = localPosition.x + textViewportLocalPosition.x + textComponentLocalPosition.x + firstCharacterOrigin - m_TextComponent.margin.x;
+                float lastCharPosition = localPosition.x + textViewportLocalPosition.x + textComponentLocalPosition.x + lastCharacterOrigin + m_TextComponent.margin.z + m_CaretWidth;
 
                 if (anchoredPositionX > 0.0001f && firstCharPosition > viewportWSRect.xMin)
                 {
@@ -4261,6 +4556,28 @@ namespace TMPro
 
                     m_TextComponent.rectTransform.anchoredPosition += new Vector2(offset, 0);
                     AssignPositioningIfNeeded();
+                }
+
+                // Scroll back down when the end of the text is above the bottom of the viewport.
+                float anchoredPositionY = m_TextComponent.rectTransform.anchoredPosition.y;
+                if (m_LineType != LineType.SingleLine && anchoredPositionY > 0.0001f)
+                {
+                    float textEndBottom;
+                    if (isAdvancedTextEnabled)
+                    {
+                        GetAdvancedTextCaretLocalLine(text.Length, out Vector2 textEndPosition, out _);
+                        textEndBottom = textEndPosition.y;
+                    }
+                    else
+                        textEndBottom = m_TextComponent.textInfo.characterInfo[ClampArrayIndex(m_TextComponent.textInfo.characterCount - 1)].descender;
+
+                    float textEndPositionY = localPosition.y + textViewportLocalPosition.y + m_TextComponent.rectTransform.localPosition.y + textEndBottom;
+                    float offset = Mathf.Min(textEndPositionY - viewportWSRect.yMin, anchoredPositionY);
+                    if (offset > 0)
+                    {
+                        m_TextComponent.rectTransform.anchoredPosition -= new Vector2(0, offset);
+                        AssignPositioningIfNeeded();
+                    }
                 }
 
                 m_HasTextBeenRemoved = false;

@@ -168,26 +168,28 @@ namespace UnityEngine.UI
         {
             base.CalculateLayoutInputHorizontal();
 
-            float totalMin, totalMax, totalPreferred = 0;
+            float totalMin, totalPreferred = 0;
             float cellWidthWithSpacing = cellSize.x + spacing.x;
 
-            // If constraint type is fixed, we can calculate total min, max, and preferred to be the same desired value.
+            // Cells never stretch, so extra space only realigns them and the grid has no maximum size.
+            float totalMax = LayoutUtility.DefaultMaxSize;
+
+            // If constraint type is fixed, we can calculate total min and preferred to be the same desired value.
             if (m_Constraint == Constraint.FixedColumnCount)
             {
                 // ConstraintCount is the number of columns, we can use the number of columns to calculate the width
-                totalMin = totalMax = totalPreferred = padding.horizontal + cellWidthWithSpacing * m_ConstraintCount - spacing.x;
+                totalMin = totalPreferred = padding.horizontal + cellWidthWithSpacing * m_ConstraintCount - spacing.x;
             }
             else if (m_Constraint == Constraint.FixedRowCount)
             {
                 // We can calculate the number of columns based on the constraint count (rows).
                 // Then we use the number of columns to calculate the total width of the layout group.
                 int columns = Mathf.CeilToInt(rectChildren.Count / (float)m_ConstraintCount - 0.001f);
-                totalMin = totalMax = totalPreferred = padding.horizontal + cellWidthWithSpacing * columns - spacing.x;
+                totalMin = totalPreferred = padding.horizontal + cellWidthWithSpacing * columns - spacing.x;
             }
             else
             {
                 // Flexible mode...
-                totalMax = LayoutUtility.DefaultMaxSize;
                 totalMin = padding.horizontal + cellWidthWithSpacing - spacing.x;
 
                 // Calculate the preferredColumnCount, we want to calculate as close to a square grid as possible.
@@ -208,27 +210,30 @@ namespace UnityEngine.UI
         /// </summary>
         public override void CalculateLayoutInputVertical()
         {
-            float totalMin, totalMax, totalPreferred = 0;
+            float totalMin, totalPreferred = 0;
             float cellHeightWithSpacing = cellSize.y + spacing.y;
 
-            // If constraint type is fixed, we can calculate total min, max, and preferred to be the same desired value.
+            // Cells never stretch, so extra space only realigns them and the grid has no maximum size.
+            float totalMax = LayoutUtility.DefaultMaxSize;
+
+            // If constraint type is fixed, we can calculate total min and preferred to be the same desired value.
             if (m_Constraint == Constraint.FixedColumnCount)
             {
                 // We can calculate the number of rows based on the constraint count (columns).
                 // Then we use the number of rows to calculate the total height of the layout group.
                 var rows = Mathf.CeilToInt(rectChildren.Count / (float)m_ConstraintCount - 0.001f);
-                totalMin = totalMax = totalPreferred = padding.vertical + cellHeightWithSpacing * rows - spacing.y;
+                totalMin = totalPreferred = padding.vertical + cellHeightWithSpacing * rows - spacing.y;
             }
             else if (m_Constraint == Constraint.FixedRowCount)
             {
                 // ConstraintCount is the number of rows, we can use the number of rows to calculate the height.
-                totalMin = totalMax = totalPreferred = padding.vertical + cellHeightWithSpacing * m_ConstraintCount - spacing.y;
+                totalMin = totalPreferred = padding.vertical + cellHeightWithSpacing * m_ConstraintCount - spacing.y;
             }
             else
             {
-                // Flexible mode...
-                totalMax = LayoutUtility.DefaultMaxSize;
-                totalMin = padding.vertical + cellHeightWithSpacing - spacing.y;
+                // Flexible mode. The height depends on the width, which the layout system sets
+                // before asking for the vertical inputs, so all the rows the children need at
+                // that width are required and are also the preferred height.
 
                 // Find the usable width available and the horizontal size of each cell with spacing.
                 float usableWidth = rectTransform.rect.width - padding.horizontal + spacing.x + 0.001f;
@@ -239,8 +244,10 @@ namespace UnityEngine.UI
                 int cellCountX = Mathf.Max(1, Mathf.FloorToInt(usableWidth / cellWidthWithSpacing));
                 int rowCount = Mathf.CeilToInt(rectChildren.Count / (float)cellCountX);
 
-                // Calculate the total height of the cells, then subtract spacing.y to remove trailing space.
-                totalPreferred =  padding.vertical + cellHeightWithSpacing * rowCount - spacing.y;
+                // Calculate the total height of the cells, then subtract the spacing after the last row.
+                // An empty grid has no last row, so it has no trailing spacing to subtract.
+                float trailingSpacingY = rowCount > 0 ? spacing.y : 0f;
+                totalMin = totalPreferred = padding.vertical + cellHeightWithSpacing * rowCount - trailingSpacingY;
             }
 
             SetLayoutInputForAxis(totalMin, totalMax, totalPreferred, -1, 1);
@@ -369,6 +376,8 @@ namespace UnityEngine.UI
                     childrenToMove += 1;
             }
 
+            int maxPositionX = -1;
+            int maxPositionY = -1;
             for (int i = 0; i < rectChildrenCount; i++)
             {
                 int positionX;
@@ -400,6 +409,9 @@ namespace UnityEngine.UI
                     }
                 }
 
+                maxPositionX = Mathf.Max(maxPositionX, positionX);
+                maxPositionY = Mathf.Max(maxPositionY, positionY);
+
                 if (cornerX == 1)
                     positionX = actualCellCountX - 1 - positionX;
                 if (cornerY == 1)
@@ -409,8 +421,8 @@ namespace UnityEngine.UI
                 SetChildAlongAxis(rectChildren[i], 1, startOffset.y + (cellSize[1] + spacing[1]) * positionY, cellSize[1]);
             }
 
-            generatedRowCount = actualCellCountY;
-            generatedColumnCount = actualCellCountX;
+            generatedRowCount = maxPositionY + 1;
+            generatedColumnCount = maxPositionX + 1;
         }
 
         /// <summary>
