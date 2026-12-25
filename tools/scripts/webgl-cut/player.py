@@ -49,7 +49,7 @@ def detect_unity_version(project_root=None):
             m = re.search(r"^m_EditorVersion:\s*(\S+)", pv.read_text(), re.M)
             if m:
                 return m.group(1)
-    return "7000.0.0b1"
+    return "7000.0.0b2"
 
 
 def find_binaryen(project_root=None):

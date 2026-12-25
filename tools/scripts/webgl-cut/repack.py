@@ -1,17 +1,24 @@
-"""Reversible UnityFS / IL2CPP packing for local b1 players. Never edits the original."""
+"""Reversible UnityFS / IL2CPP packing for local Unity 7 players. Never edits the original."""
 
 import argparse
 import ctypes
 import json
 import struct
 import subprocess
+import sys
 from pathlib import Path
 
+_MEASURE = Path(__file__).resolve().parents[3] / "client/measurements/tools"
+if str(_MEASURE) not in sys.path:
+    sys.path.insert(0, str(_MEASURE))
+
 from player import copy_build, data_entries, pack_data, read, replace, sha, webdata
+import builtin_resources
 import data_repack
 
 META = b"Il2CppData/Metadata/global-metadata.dat"
 ARCHIVE = b"data.unity3d"
+BUILTIN_RESOURCES = builtin_resources.NAME.encode()
 
 
 def uncompressed_blocks(src):
@@ -21,7 +28,7 @@ def uncompressed_blocks(src):
     _, p = webdata.cstr(src, 12)
     version, p = webdata.cstr(src, p)
     size, packed, length, flags = struct.unpack_from(">QIII", src, p)
-    if version != b"7000.0.0b1" or size != len(src) or flags != 0x243:
+    if not version.startswith(b"7000.0.0") or size != len(src) or flags != 0x243:
         raise ValueError((version, size, len(src), flags))
     offset = (p + 35) & ~15
     table = bytearray(webdata.lz4_block(src[offset : offset + packed], length))
@@ -53,12 +60,31 @@ def transpose(data):
     return out, version, plan
 
 
-def pack(source, target, mode, loader_br, *, entries=None):
+def pack(source, target, mode, loader_br, *, entries=None, drop_data=None, drop_builtin_resources=None):
     if entries is None:
         entries = data_entries(read(source, ".data.br"))
     files = dict(entries)
     if len(files) != len(entries):
         raise ValueError("Duplicate entry")
+    if drop_data:
+        drop_keys = [name.encode() if isinstance(name, str) else name for name in drop_data]
+        missing = [k.decode() for k in drop_keys if k not in files]
+        if missing:
+            raise ValueError(f"drop_data entries not found in .data.br: {missing}")
+        for k in drop_keys:
+            dropped_size = len(files.pop(k))
+            print(f"[repack] Dropped data entry: {k.decode()} ({dropped_size:,} B raw)")
+    if drop_builtin_resources:
+        if BUILTIN_RESOURCES not in files:
+            raise ValueError(f"Missing {builtin_resources.NAME} in .data.br")
+        before_len = len(files[BUILTIN_RESOURCES])
+        files[BUILTIN_RESOURCES], dropped_objs = builtin_resources.drop(
+            files[BUILTIN_RESOURCES], list(drop_builtin_resources)
+        )
+        print(
+            f"[repack] Dropped {len(dropped_objs)} objects from {builtin_resources.NAME}: "
+            f"{before_len:,} -> {len(files[BUILTIN_RESOURCES]):,} B raw"
+        )
     if mode in ("bundle", "both"):
         files[ARCHIVE] = uncompressed_blocks(files[ARCHIVE])
     loader = read(source, ".loader.js")
@@ -88,7 +114,7 @@ def pack(source, target, mode, loader_br, *, entries=None):
         json.dumps(
             {
                 name.decode(): sha(webdata.unityfs(data) if name == ARCHIVE else data)
-                for name, data in entries
+                for name, data in files.items()
             }
         )
     )
@@ -100,5 +126,14 @@ if __name__ == "__main__":
     cli.add_argument("target", type=Path)
     cli.add_argument("mode", choices=["bundle", "metadata", "both", "brotli"])
     cli.add_argument("--loader-br", action="store_true")
+    cli.add_argument("--drop-data", action="append", default=[])
+    cli.add_argument("--drop-builtin-resources", action="append", default=[])
     args = cli.parse_args()
-    pack(args.source, args.target, args.mode, args.loader_br)
+    pack(
+        args.source,
+        args.target,
+        args.mode,
+        args.loader_br,
+        drop_data=args.drop_data or None,
+        drop_builtin_resources=args.drop_builtin_resources or None,
+    )
