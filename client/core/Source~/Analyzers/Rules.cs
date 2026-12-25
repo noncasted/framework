@@ -15,9 +15,10 @@ public static class Rules
         Category,
         DiagnosticSeverity.Warning,
         true,
-        "Data changes only through methods (CODE_STYLE_FULL.md). Allowed: [MemoryPackable] types, [Serializable] types " +
-        "without logic read by JsonUtility, Blazor parameters, attribute arguments, overrides and implementations of a " +
-        "foreign member.");
+        "Data changes only through methods (CODE_STYLE_FULL.md). Allowed: { get; init; } on [MemoryPackable] types " +
+        "({ get; set; } only on Shared.OneWayMessageFromClient and Shared.ResponseMessageFromClient), [Serializable] " +
+        "types without logic read by JsonUtility, Blazor parameters, attribute arguments, overrides and " +
+        "implementations of a foreign member.");
 
     public static readonly DiagnosticDescriptor FileLength = new(
         "FWR002",

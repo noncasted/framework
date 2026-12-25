@@ -35,6 +35,23 @@ public static class TopLevelTypes
         };
     }
 
+    public static string NamespaceOf(MemberDeclarationSyntax declaration)
+    {
+        var parts = new List<string>();
+
+        for (var current = declaration.Parent; current != null; current = current.Parent)
+        {
+            if (current is BaseNamespaceDeclarationSyntax @namespace)
+                parts.Add(@namespace.Name.ToString());
+        }
+
+        if (parts.Count == 0)
+            return string.Empty;
+
+        parts.Reverse();
+        return string.Join(".", parts);
+    }
+
     // The file name up to its first dot: X.Host.cs is a part of X.
     public static string FileStem(string path)
     {

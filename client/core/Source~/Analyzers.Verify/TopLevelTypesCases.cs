@@ -89,6 +89,16 @@ public class A : IA { }"), new string[0]);
         harness.Case("FWR006 a file without types", One("AssemblyInfo.cs", "[assembly: System.CLSCompliant(false)]"),
             new string[0]);
 
+        harness.Case("FWR003 types in different namespaces in one file are reported", new[]
+        {
+            new Source("A.cs", @"
+namespace First { public interface IA { } }
+namespace Second { public class A { } }"),
+            new Source("B.cs", @"
+namespace First { public class B { } }
+namespace Second { public class B { } }")
+        }, new[] { "FWR003@2", "FWR003@3" });
+
         harness.Case("FWR003+FWR006 generated code is skipped", One("Bindings.g.cs", @"
 public class A { }
 public class B { }"), new string[0]);

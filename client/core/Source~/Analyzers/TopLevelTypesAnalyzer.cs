@@ -32,45 +32,55 @@ public sealed class TopLevelTypesAnalyzer : DiagnosticAnalyzer
         if (declarations.Count == 0)
             return;
 
-        var names = declarations.Select(TopLevelTypes.NameOf).Distinct().ToList();
+        var entries = declarations
+            .Select(declaration => (Namespace: TopLevelTypes.NamespaceOf(declaration), Name: TopLevelTypes.NameOf(declaration)))
+            .Distinct()
+            .ToList();
         var stem = TopLevelTypes.FileStem(context.Tree.FilePath);
-        var main = MainName(names, stem);
-        var allowed = new HashSet<string> { main, "I" + main, main + "Extensions" };
+        var main = MainEntry(entries, stem);
+        var allowed = new HashSet<string> { main.Name, "I" + main.Name, main.Name + "Extensions" };
 
         foreach (var declaration in declarations)
         {
             var name = TopLevelTypes.NameOf(declaration);
+            var ns = TopLevelTypes.NamespaceOf(declaration);
 
-            if (allowed.Contains(name))
+            if (ns == main.Namespace && allowed.Contains(name))
                 continue;
 
             var location = TopLevelTypes.LocationOf(declaration);
-            context.ReportDiagnostic(Diagnostic.Create(Rules.TopLevelTypes, location, name, main));
+            context.ReportDiagnostic(Diagnostic.Create(Rules.TopLevelTypes, location, name, main.Name));
         }
 
-        if (stem.Length == 0 || names.Contains(stem))
+        if (stem.Length == 0 || entries.Any(entry => entry.Namespace == main.Namespace && entry.Name == stem))
             return;
 
-        var mainDeclaration = declarations.First(declaration => TopLevelTypes.NameOf(declaration) == main);
+        var mainDeclaration = declarations.First(declaration =>
+            TopLevelTypes.NamespaceOf(declaration) == main.Namespace && TopLevelTypes.NameOf(declaration) == main.Name);
         var fileName = System.IO.Path.GetFileName(context.Tree.FilePath);
         context.ReportDiagnostic(Diagnostic.Create(
             Rules.FileName,
             TopLevelTypes.LocationOf(mainDeclaration),
             fileName,
-            main));
+            main.Name));
     }
 
-    // The type the file is about: the one whose IX / XExtensions companions cover the most names, the type the
-    // file is named after first.
-    private static string MainName(List<string> names, string stem)
+    // The type the file is about: the one whose IX / XExtensions companions in the same namespace cover the most
+    // names, the type the file is named after first.
+    private static (string Namespace, string Name) MainEntry(List<(string Namespace, string Name)> entries, string stem)
     {
-        var best = names[0];
+        var best = entries[0];
         var bestCovered = -1;
 
-        foreach (var candidate in names)
+        foreach (var candidate in entries)
         {
-            var covered = names.Count(name => name == candidate || name == "I" + candidate || name == candidate + "Extensions");
-            var isBetter = covered > bestCovered || (covered == bestCovered && candidate == stem);
+            var covered = entries.Count(entry =>
+                entry.Namespace == candidate.Namespace
+                && (entry.Name == candidate.Name
+                    || entry.Name == "I" + candidate.Name
+                    || entry.Name == candidate.Name + "Extensions"));
+            var isBetter = covered > bestCovered
+                || (covered == bestCovered && candidate.Name == stem && best.Name != stem);
 
             if (isBetter)
             {

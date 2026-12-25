@@ -7,18 +7,26 @@ namespace Framework.Analyzers;
 
 // FWR001: a public set accessor or a public mutable field (CODE_STYLE_FULL.md, "Data Changes Only Through Methods").
 // A public member of an internal type counts; a member of a private nested type does not (only its outer type sees
-// it). The exceptions are the list of the doc: [MemoryPackable] types, [Serializable] types without logic (public
-// fields only: JsonUtility sees no properties), Blazor parameters, attribute arguments, overrides, implementations
-// of an interface member with a setter (an interface of the sources is reported on its own declaration).
+// it). The exceptions are the list of the doc: [MemoryPackable] types use { get; init; } (only the zero-allocation
+// reused transport envelopes Shared.OneWayMessageFromClient and Shared.ResponseMessageFromClient may keep
+// { get; set; }), [Serializable] types without logic (public fields only: JsonUtility sees no properties), Blazor
+// parameters, attribute arguments, overrides, implementations of an interface member with a setter (an interface of
+// the sources is reported on its own declaration).
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
 public sealed class PublicSetterAnalyzer : DiagnosticAnalyzer
 {
     private static readonly string[] _blazorParameters =
     {
-        "ParameterAttribute",
-        "CascadingParameterAttribute",
-        "SupplyParameterFromQueryAttribute",
-        "SupplyParameterFromFormAttribute"
+        "Microsoft.AspNetCore.Components.ParameterAttribute",
+        "Microsoft.AspNetCore.Components.CascadingParameterAttribute",
+        "Microsoft.AspNetCore.Components.SupplyParameterFromQueryAttribute",
+        "Microsoft.AspNetCore.Components.SupplyParameterFromFormAttribute"
+    };
+
+    private static readonly string[] _reusedTransportEnvelopes =
+    {
+        "Shared.OneWayMessageFromClient",
+        "Shared.ResponseMessageFromClient"
     };
 
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics { get; } =
@@ -49,7 +57,9 @@ public sealed class PublicSetterAnalyzer : DiagnosticAnalyzer
         if (property.IsOverride || ImplementsInterfaceSetter(property))
             return;
 
-        if (IsExemptType(property.ContainingType) || IsBlazorParameter(property))
+        if (IsExemptType(property.ContainingType)
+            || IsReusedTransportEnvelope(property.ContainingType)
+            || IsBlazorParameter(property))
             return;
 
         var location = setter.Locations.FirstOrDefault() ?? property.Locations[0];
@@ -110,17 +120,21 @@ public sealed class PublicSetterAnalyzer : DiagnosticAnalyzer
         return false;
     }
 
-    // [MemoryPackable] types (network payloads) and attributes (a named argument needs a public setter), the outer
-    // types included.
+    // Attributes (a named argument needs a public setter), the outer types included.
     private static bool IsExemptType(INamedTypeSymbol type)
     {
         for (var current = type; current != null; current = current.ContainingType)
         {
-            if (HasAttribute(current, "MemoryPackableAttribute") || IsAttribute(current))
+            if (IsAttribute(current))
                 return true;
         }
 
         return false;
+    }
+
+    private static bool IsReusedTransportEnvelope(INamedTypeSymbol type)
+    {
+        return _reusedTransportEnvelopes.Contains(type.ToDisplayString());
     }
 
     private static bool IsAttribute(INamedTypeSymbol type)
@@ -137,14 +151,14 @@ public sealed class PublicSetterAnalyzer : DiagnosticAnalyzer
     private static bool IsBlazorParameter(IPropertySymbol property)
     {
         return property.GetAttributes().Any(attribute =>
-            attribute.AttributeClass != null && _blazorParameters.Contains(attribute.AttributeClass.Name));
+            attribute.AttributeClass != null && _blazorParameters.Contains(attribute.AttributeClass.ToDisplayString()));
     }
 
     // A [Serializable] type without logic: no methods or operators of its own, constructors and computed getters
     // allowed. Such a type is the format of a JsonUtility file; one with logic keeps [SerializeField] private fields.
     private static bool IsJsonUtilityData(INamedTypeSymbol type)
     {
-        if (type.IsSerializable == false && HasAttribute(type, "SerializableAttribute") == false)
+        if (type.IsSerializable == false && HasAttribute(type, "System.SerializableAttribute") == false)
             return false;
 
         foreach (var member in type.GetMembers())
@@ -160,8 +174,8 @@ public sealed class PublicSetterAnalyzer : DiagnosticAnalyzer
         return true;
     }
 
-    private static bool HasAttribute(INamedTypeSymbol type, string name)
+    private static bool HasAttribute(INamedTypeSymbol type, string fullName)
     {
-        return type.GetAttributes().Any(attribute => attribute.AttributeClass?.Name == name);
+        return type.GetAttributes().Any(attribute => attribute.AttributeClass?.ToDisplayString() == fullName);
     }
 }

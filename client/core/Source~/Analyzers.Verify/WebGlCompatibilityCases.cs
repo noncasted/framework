@@ -448,5 +448,91 @@ internal static class WebGlCompatibilityCases
             editorConfig: "framework_rules.webgl_compat = true",
             assemblyName: "Framework.Common",
             defines: Desktop);
+
+        // --- 12. Methods on HttpClient / handlers / WebClient / WebRequest (I69) ---
+        var httpMethodsSource = new[]
+        {
+            new Source("Runtime/HttpCaller.cs", """
+                using System.Net;
+                using System.Net.Http;
+
+                namespace Game
+                {
+                    public class HttpCaller
+                    {
+                        public void Call(HttpClient client, HttpClientHandler h1, SocketsHttpHandler h2, WebClient wc, WebRequest req)
+                        {
+                            _ = client.GetStringAsync("https://example.com");
+                            h1.Dispose();
+                            h2.Dispose();
+                            _ = wc.DownloadString("https://example.com");
+                            _ = req.GetResponse();
+                        }
+                    }
+                }
+                """)
+        };
+
+        harness.Case(
+            "FWR008 methods on HttpClient, handlers, WebClient, WebRequest flagged [WebGL]",
+            httpMethodsSource,
+            new[] { "FWR008@10", "FWR008@11", "FWR008@12", "FWR008@13", "FWR008@14" },
+            defines: WebGl);
+
+        // --- 13. nameof(...) does not trigger FWR007 / FWR009 (I70) ---
+        var nameOfSource = new[]
+        {
+            new Source("Runtime/NameOfOnly.cs", """
+                using System.Threading.Tasks;
+
+                namespace Game
+                {
+                    public class NameOfOnly
+                    {
+                        public string Names()
+                        {
+                            return nameof(Task<int>.Result) + nameof(Task.Run) + nameof(ValueTask<int>.Result);
+                        }
+                    }
+                }
+                """)
+        };
+
+        harness.Case(
+            "FWR007+FWR009 nameof does not trigger diagnostics [WebGL]",
+            nameOfSource,
+            Array.Empty<string>(),
+            defines: WebGl);
+
+        // --- 14. ConfiguredTaskAwaiter, ValueTaskAwaiter, ConfiguredValueTaskAwaiter, ValueTask<T>.Result (I71) ---
+        var valueTaskBlockingSource = new[]
+        {
+            new Source("Runtime/ValueTaskBlocker.cs", """
+                using System.Threading.Tasks;
+
+                namespace Game
+                {
+                    public class ValueTaskBlocker
+                    {
+                        public void Block(Task task, Task<int> intTask, ValueTask vt, ValueTask<int> intVt)
+                        {
+                            task.ConfigureAwait(false).GetAwaiter().GetResult();
+                            _ = intTask.ConfigureAwait(false).GetAwaiter().GetResult();
+                            vt.GetAwaiter().GetResult();
+                            _ = intVt.GetAwaiter().GetResult();
+                            vt.ConfigureAwait(false).GetAwaiter().GetResult();
+                            _ = intVt.ConfigureAwait(false).GetAwaiter().GetResult();
+                            _ = intVt.Result;
+                        }
+                    }
+                }
+                """)
+        };
+
+        harness.Case(
+            "FWR009 ConfiguredTaskAwaiter, ValueTaskAwaiter, ConfiguredValueTaskAwaiter, ValueTask.Result [WebGL]",
+            valueTaskBlockingSource,
+            new[] { "FWR009@9", "FWR009@10", "FWR009@11", "FWR009@12", "FWR009@13", "FWR009@14", "FWR009@15" },
+            defines: WebGl);
     }
 }

@@ -101,7 +101,7 @@ public sealed partial class WebGlCompatibilityAnalyzer : DiagnosticAnalyzer
 
     private static void AnalyzeMethodReference(OperationAnalysisContext context, WellKnownSymbols symbols, string? assemblyName)
     {
-        if (ShouldAnalyze(context, assemblyName) == false)
+        if (ShouldAnalyze(context, assemblyName) == false || IsInsideNameOf(context.Operation))
             return;
 
         var methodRef = (IMethodReferenceOperation)context.Operation;
@@ -192,7 +192,7 @@ public sealed partial class WebGlCompatibilityAnalyzer : DiagnosticAnalyzer
 
     private static void AnalyzePropertyReference(OperationAnalysisContext context, WellKnownSymbols s, string? assemblyName)
     {
-        if (ShouldAnalyze(context, assemblyName) == false)
+        if (ShouldAnalyze(context, assemblyName) == false || IsInsideNameOf(context.Operation))
             return;
 
         var propRef = (IPropertyReferenceOperation)context.Operation;
@@ -203,7 +203,25 @@ public sealed partial class WebGlCompatibilityAnalyzer : DiagnosticAnalyzer
         {
             Report(context, Rules.WebGlBlockingWait, propRef.Syntax.GetLocation(), "System.Threading.Tasks.Task<T>.Result",
                 "await the task instead of blocking on .Result");
+            return;
         }
+
+        if (SymbolEquals(containingType, s.ValueTaskOfT) && prop.Name == "Result")
+        {
+            Report(context, Rules.WebGlBlockingWait, propRef.Syntax.GetLocation(), "System.Threading.Tasks.ValueTask<T>.Result",
+                "await the task instead of blocking on .Result");
+        }
+    }
+
+    private static bool IsInsideNameOf(IOperation operation)
+    {
+        for (var current = operation.Parent; current != null; current = current.Parent)
+        {
+            if (current is INameOfOperation)
+                return true;
+        }
+
+        return false;
     }
 
     private static void Report(OperationAnalysisContext context, DiagnosticDescriptor descriptor, Location location, string api, string guidance)

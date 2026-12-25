@@ -88,6 +88,7 @@ public sealed class Harness
             : CSharpParseOptions.Default;
         var trees = new List<SyntaxTree>();
         var treeOptions = new Dictionary<SyntaxTree, ImmutableDictionary<string, string>>();
+        var pathOptions = new Dictionary<string, ImmutableDictionary<string, string>>();
         var severities = new Dictionary<string, ImmutableDictionary<string, ReportDiagnostic>>();
 
         foreach (var source in sources)
@@ -97,11 +98,12 @@ public sealed class Harness
             var tree = CSharpSyntaxTree.ParseText(source.Text, options: parseOptions, path: path);
             trees.Add(tree);
             treeOptions[tree] = options.AnalyzerOptions;
+            pathOptions[path] = options.AnalyzerOptions;
             severities[path] = options.TreeOptions;
         }
 
         var compilationOptions = new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary)
-            .WithSyntaxTreeOptionsProvider(new SeverityProvider(severities));
+            .WithSyntaxTreeOptionsProvider(new SeverityProvider(severities, pathOptions));
         var compilation = CSharpCompilation.Create(assemblyName, trees, _platform.AddRange(references), compilationOptions);
         var errors = compilation.GetDiagnostics().Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error).ToArray();
 

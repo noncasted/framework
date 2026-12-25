@@ -121,14 +121,46 @@ public sealed partial class WebGlCompatibilityAnalyzer
         }
 
         // FWR008: Networking / HTTP
-        if (SymbolEquals(containingType, s.WebRequest))
+        var isObjectMethod = containingType.SpecialType == SpecialType.System_Object;
+
+        if (SymbolEquals(containingType, s.HttpClient)
+            || (!isObjectMethod && s.HttpClient != null && receiverType != null && InheritsFromOrEquals(receiverType, s.HttpClient)))
         {
-            if (original.Name is "Create" or "CreateDefault" or "CreateHttp")
-            {
-                Report(context, Rules.WebGlNetworking, location, $"System.Net.WebRequest.{original.Name}",
-                    "use UnityWebRequest instead");
-                return;
-            }
+            Report(context, Rules.WebGlNetworking, location, $"System.Net.Http.HttpClient.{original.Name}",
+                "default handler hangs on WebGL; use UnityWebRequest");
+            return;
+        }
+
+        if (SymbolEquals(containingType, s.HttpClientHandler)
+            || (!isObjectMethod && s.HttpClientHandler != null && receiverType != null && InheritsFromOrEquals(receiverType, s.HttpClientHandler)))
+        {
+            Report(context, Rules.WebGlNetworking, location, $"System.Net.Http.HttpClientHandler.{original.Name}",
+                "unsupported on WebGL; use UnityWebRequest");
+            return;
+        }
+
+        if (SymbolEquals(containingType, s.SocketsHttpHandler)
+            || (!isObjectMethod && s.SocketsHttpHandler != null && receiverType != null && InheritsFromOrEquals(receiverType, s.SocketsHttpHandler)))
+        {
+            Report(context, Rules.WebGlNetworking, location, $"System.Net.Http.SocketsHttpHandler.{original.Name}",
+                "uses raw sockets unsupported on WebGL; use UnityWebRequest");
+            return;
+        }
+
+        if (SymbolEquals(containingType, s.WebClient)
+            || (!isObjectMethod && s.WebClient != null && receiverType != null && InheritsFromOrEquals(receiverType, s.WebClient)))
+        {
+            Report(context, Rules.WebGlNetworking, location, $"System.Net.WebClient.{original.Name}",
+                "unsupported on WebGL; use UnityWebRequest");
+            return;
+        }
+
+        if (SymbolEquals(containingType, s.WebRequest)
+            || (!isObjectMethod && s.WebRequest != null && receiverType != null && InheritsFromOrEquals(receiverType, s.WebRequest)))
+        {
+            Report(context, Rules.WebGlNetworking, location, $"System.Net.WebRequest.{original.Name}",
+                "use UnityWebRequest instead");
+            return;
         }
 
         if (SymbolEquals(containingType, s.HttpWebRequest))
@@ -164,7 +196,14 @@ public sealed partial class WebGlCompatibilityAnalyzer
         }
 
         // FWR009: Blocking waits
-        if (SymbolEquals(containingType, s.TaskAwaiter) || SymbolEquals(containingType, s.TaskAwaiterOfT))
+        if (SymbolEquals(containingType, s.TaskAwaiter)
+            || SymbolEquals(containingType, s.TaskAwaiterOfT)
+            || SymbolEquals(containingType, s.ConfiguredTaskAwaiter)
+            || SymbolEquals(containingType, s.ConfiguredTaskAwaiterOfT)
+            || SymbolEquals(containingType, s.ValueTaskAwaiter)
+            || SymbolEquals(containingType, s.ValueTaskAwaiterOfT)
+            || SymbolEquals(containingType, s.ConfiguredValueTaskAwaiter)
+            || SymbolEquals(containingType, s.ConfiguredValueTaskAwaiterOfT))
         {
             if (original.Name == "GetResult")
             {

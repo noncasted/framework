@@ -12,6 +12,13 @@ public sealed partial class WebGlCompatibilityAnalyzer
         public INamedTypeSymbol? TaskFactoryOfT { get; private set; }
         public INamedTypeSymbol? TaskAwaiter { get; private set; }
         public INamedTypeSymbol? TaskAwaiterOfT { get; private set; }
+        public INamedTypeSymbol? ConfiguredTaskAwaiter { get; private set; }
+        public INamedTypeSymbol? ConfiguredTaskAwaiterOfT { get; private set; }
+        public INamedTypeSymbol? ValueTaskOfT { get; private set; }
+        public INamedTypeSymbol? ValueTaskAwaiter { get; private set; }
+        public INamedTypeSymbol? ValueTaskAwaiterOfT { get; private set; }
+        public INamedTypeSymbol? ConfiguredValueTaskAwaiter { get; private set; }
+        public INamedTypeSymbol? ConfiguredValueTaskAwaiterOfT { get; private set; }
         public INamedTypeSymbol? ThreadPool { get; private set; }
         public INamedTypeSymbol? Thread { get; private set; }
         public INamedTypeSymbol? Timer { get; private set; }
@@ -47,6 +54,13 @@ public sealed partial class WebGlCompatibilityAnalyzer
                 TaskFactoryOfT = compilation.GetTypeByMetadataName("System.Threading.Tasks.TaskFactory`1"),
                 TaskAwaiter = compilation.GetTypeByMetadataName("System.Runtime.CompilerServices.TaskAwaiter"),
                 TaskAwaiterOfT = compilation.GetTypeByMetadataName("System.Runtime.CompilerServices.TaskAwaiter`1"),
+                ConfiguredTaskAwaiter = compilation.GetTypeByMetadataName("System.Runtime.CompilerServices.ConfiguredTaskAwaitable+ConfiguredTaskAwaiter"),
+                ConfiguredTaskAwaiterOfT = compilation.GetTypeByMetadataName("System.Runtime.CompilerServices.ConfiguredTaskAwaitable`1+ConfiguredTaskAwaiter"),
+                ValueTaskOfT = compilation.GetTypeByMetadataName("System.Threading.Tasks.ValueTask`1"),
+                ValueTaskAwaiter = compilation.GetTypeByMetadataName("System.Runtime.CompilerServices.ValueTaskAwaiter"),
+                ValueTaskAwaiterOfT = compilation.GetTypeByMetadataName("System.Runtime.CompilerServices.ValueTaskAwaiter`1"),
+                ConfiguredValueTaskAwaiter = compilation.GetTypeByMetadataName("System.Runtime.CompilerServices.ConfiguredValueTaskAwaitable+ConfiguredValueTaskAwaiter"),
+                ConfiguredValueTaskAwaiterOfT = compilation.GetTypeByMetadataName("System.Runtime.CompilerServices.ConfiguredValueTaskAwaitable`1+ConfiguredValueTaskAwaiter"),
                 ThreadPool = compilation.GetTypeByMetadataName("System.Threading.ThreadPool"),
                 Thread = compilation.GetTypeByMetadataName("System.Threading.Thread"),
                 Timer = compilation.GetTypeByMetadataName("System.Threading.Timer"),

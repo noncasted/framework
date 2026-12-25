@@ -64,14 +64,51 @@ public static class A
     public static int Value { get; set; }
 }"), new[] { "FWR001@4" });
 
-        harness.Case("FWR001 [MemoryPackable] type and its nested types are allowed", One(Stubs + @"
+        harness.Case("FWR001 [MemoryPackable] init allowed, public set and mutable field reported", One(Stubs + @"
 [MemoryPack.MemoryPackable]
 public partial class Payload
 {
+    public int Allowed { get; init; }
     public int Value { get; set; }
     public int Field;
     public class Inner { public int Value { get; set; } }
-}"), new string[0]);
+}
+namespace System.Runtime.CompilerServices { internal static class IsExternalInit { } }"),
+            new[] { "FWR001@13", "FWR001@14", "FWR001@15" });
+
+        harness.Case("FWR001 reused transport envelopes allow public set, not mutable fields", One(@"
+namespace Shared
+{
+    public class OneWayMessageFromClient
+    {
+        public int Id { get; set; }
+        public int Field;
+    }
+    public class ResponseMessageFromClient
+    {
+        public int Id { get; set; }
+    }
+}
+namespace Other
+{
+    public class OneWayMessageFromClient
+    {
+        public int Id { get; set; }
+    }
+}"), new[] { "FWR001@7", "FWR001@18" });
+
+        harness.Case("FWR001 non-Blazor ParameterAttribute and non-System SerializableAttribute are reported", One(@"
+namespace Fake
+{
+    public sealed class ParameterAttribute : System.Attribute { }
+    public sealed class SerializableAttribute : System.Attribute { }
+}
+[Fake.Serializable]
+public class FakeData
+{
+    public int Field;
+    [Fake.Parameter] public int Value { get; set; }
+}"), new[] { "FWR001@10", "FWR001@11" });
 
         harness.Case("FWR001 [Serializable] data without logic: public fields allowed, setters not", One(@"
 [System.Serializable]
