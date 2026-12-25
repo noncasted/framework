@@ -68,38 +68,50 @@ internal static class NativeWebRtcApi
 
     // rtcReliability of rtc.h v0.24: C bool is one byte, the fields after the two flags are 4-byte aligned.
     [StructLayout(LayoutKind.Sequential)]
-    public struct Reliability
+    public readonly struct Reliability
     {
-        public byte Unordered;
-        public byte Unreliable;
-        public uint MaxPacketLifeTime;
-        public uint MaxRetransmits;
+        public Reliability(byte unordered, byte unreliable, uint maxPacketLifeTime, uint maxRetransmits)
+        {
+            _unordered = unordered;
+            _unreliable = unreliable;
+            _maxPacketLifeTime = maxPacketLifeTime;
+            _maxRetransmits = maxRetransmits;
+        }
+
+#pragma warning disable CS0169 // The native side reads them.
+        private readonly byte _unordered;
+        private readonly byte _unreliable;
+        private readonly uint _maxPacketLifeTime;
+        private readonly uint _maxRetransmits;
+#pragma warning restore CS0169
     }
 
     // rtcDataChannelInit of rtc.h v0.24: the pointer is 8-byte aligned after rtcReliability, the two flags and the
     // stream follow it. The native side reads it by offset.
     [StructLayout(LayoutKind.Sequential)]
-    public struct DataChannelInit
+    public readonly struct DataChannelInit
     {
-        public Reliability Reliability;
-        public IntPtr Protocol;
-        public byte Negotiated;
-        public byte ManualStream;
-        public ushort Stream;
+        public DataChannelInit(Reliability reliability)
+        {
+            this = default;
+            _reliability = reliability;
+        }
+
+        private readonly Reliability _reliability;
+#pragma warning disable CS0169 // The native side reads them.
+        private readonly IntPtr _protocol;
+        private readonly byte _negotiated;
+        private readonly byte _manualStream;
+        private readonly ushort _stream;
+#pragma warning restore CS0169
 
         public static DataChannelInit Of(WebRtcChannelMode mode)
         {
-            var init = default(DataChannelInit);
-
             // A reliable ordered channel is the zero init: the library keeps the defaults of the channel.
             if (mode == WebRtcChannelMode.Unreliable)
-            {
-                init.Reliability.Unordered = 1;
-                init.Reliability.Unreliable = 1;
-                init.Reliability.MaxRetransmits = 0;
-            }
+                return new DataChannelInit(new Reliability(1, 1, 0, 0));
 
-            return init;
+            return default;
         }
     }
 

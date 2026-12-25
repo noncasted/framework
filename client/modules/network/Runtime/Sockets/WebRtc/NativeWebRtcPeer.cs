@@ -12,76 +12,70 @@ namespace Internal;
 // created with IWebRtcChannelEvents carries every channel of the options (IWebRtcChannels).
 public class NativeWebRtcPeer : IWebRtcPeer, IWebRtcChannels
 {
-    private const int NoChannel = -1;
+    public NativeWebRtcPeer(WebRtcPeerOptions options, IWebRtcPeerEvents events)
+        : this(options, events, null, 1, null)
+    {
+    }
 
-    public NativeWebRtcPeer(WebRtcPeerOptions options, IWebRtcPeerEvents events) : this(options)
+    public NativeWebRtcPeer(WebRtcPeerOptions options, IWebRtcChannelEvents events)
+        : this(options, null, events, options.Channels.Count, options.Channels)
+    {
+    }
+
+    private NativeWebRtcPeer(
+        WebRtcPeerOptions options,
+        IWebRtcPeerEvents events,
+        IWebRtcChannelEvents channelEvents,
+        int channelCount,
+        IReadOnlyList<WebRtcChannelSpec> specs)
     {
         _events = events;
-        _channels = new int[1];
-        _opened = new bool[1];
-        _channels[0] = NoChannel;
-    }
+        _channelEvents = channelEvents;
+        _channels = new NativeWebRtcChannelTable(channelCount, specs);
+        _connection = -1;
 
-    public NativeWebRtcPeer(WebRtcPeerOptions options, IWebRtcChannelEvents events) : this(options)
-    {
-        _channelEvents = events;
-        _specs = options.Channels;
-        _channels = new int[options.Channels.Count];
-        _opened = new bool[options.Channels.Count];
-
-        for (var i = 0; i < _channels.Length; i++)
-            _channels[i] = NoChannel;
-    }
-
-    private NativeWebRtcPeer(WebRtcPeerOptions options)
-    {
         NativeWebRtcLibrary.Initialize();
 
         _key = NativeWebRtcCallbacks.Register(this);
 
-        _connection = CreateConnection(options);
-        NativeWebRtcApi.SetUserPointer(_connection, (IntPtr)_key);
+        try
+        {
+            _connection = CreateConnection(options);
+            NativeWebRtcApi.SetUserPointer(_connection, (IntPtr)_key);
 
-        Check(NativeWebRtcApi.SetLocalDescriptionCallback(_connection, NativeWebRtcCallbacks.OnDescriptionCallback), "description");
-        Check(NativeWebRtcApi.SetLocalCandidateCallback(_connection, NativeWebRtcCallbacks.OnCandidateCallback), "candidate");
-        Check(NativeWebRtcApi.SetStateChangeCallback(_connection, NativeWebRtcCallbacks.OnStateCallback), "state");
-        Check(NativeWebRtcApi.SetDataChannelCallback(_connection, NativeWebRtcCallbacks.OnDataChannelCallback), "data channel");
+            Check(NativeWebRtcApi.SetLocalDescriptionCallback(_connection, NativeWebRtcCallbacks.OnDescriptionCallback), "description");
+            Check(NativeWebRtcApi.SetLocalCandidateCallback(_connection, NativeWebRtcCallbacks.OnCandidateCallback), "candidate");
+            Check(NativeWebRtcApi.SetStateChangeCallback(_connection, NativeWebRtcCallbacks.OnStateCallback), "state");
+            Check(NativeWebRtcApi.SetDataChannelCallback(_connection, NativeWebRtcCallbacks.OnDataChannelCallback), "data channel");
+        }
+        catch
+        {
+            NativeWebRtcCallbacks.Unregister(_key);
+
+            if (_connection >= 0)
+                NativeWebRtcApi.DeletePeerConnection(_connection);
+
+            throw;
+        }
     }
 
     private readonly IWebRtcPeerEvents _events;
     private readonly IWebRtcChannelEvents _channelEvents;
-    private readonly IReadOnlyList<WebRtcChannelSpec> _specs;
+    private readonly NativeWebRtcChannelTable _channels;
     private readonly int _key;
     private readonly int _connection;
-
-    // The channel ids by the index of the spec, NoChannel until the channel is created. Set on the main thread (the
-    // offering side) or on a thread of the library (the answering side), read on both.
-    private readonly int[] _channels;
-    private readonly bool[] _opened;
-
-    // The bookkeeping of the channels: of a channel and a Dispose that race, whichever comes second sees the other
-    // and deletes the channel.
-    private readonly object _gate = new();
-
-    private bool _isDisposed;
 
     // Once: a channel closed and the state change of the connection both report the loss.
     private int _isLost;
 
-    public int MaxMessageSize => Check(NativeWebRtcApi.MaxMessageSize(ChannelId(0)), "max message size");
+    public int MaxMessageSize => Check(NativeWebRtcApi.MaxMessageSize(_channels.ChannelId(0)), "max message size");
 
     public void CreateChannel(string label)
     {
         if (_channelEvents != null)
             throw new InvalidOperationException("[Network] [NativeWebRtc] The peer carries several channels: CreateChannels");
 
-        lock (_gate)
-        {
-            ThrowIfDisposed();
-
-            if (_channels[0] != NoChannel)
-                throw new InvalidOperationException($"[Network] [NativeWebRtc] The channel is already created: {label}");
-        }
+        _channels.EnsureSingleChannelAvailable(label);
 
         var channel = Check(NativeWebRtcApi.CreateDataChannel(_connection, NativeWebRtcApi.Utf8(label)),
             "create data channel");
@@ -94,23 +88,16 @@ public class NativeWebRtcPeer : IWebRtcPeer, IWebRtcChannels
         if (_channelEvents == null)
             throw new InvalidOperationException("[Network] [NativeWebRtc] The peer carries one channel: CreateChannel");
 
-        lock (_gate)
-        {
-            ThrowIfDisposed();
+        _channels.EnsureAllChannelsAvailable();
 
-            for (var i = 0; i < _channels.Length; i++)
-            {
-                if (_channels[i] != NoChannel)
-                    throw new InvalidOperationException("[Network] [NativeWebRtc] The channels are already created");
-            }
-        }
+        var specs = _channels.Specs;
 
         // All of them before the negotiation starts: the first one raises it.
-        for (var i = 0; i < _specs.Count; i++)
+        for (var i = 0; i < specs.Count; i++)
         {
-            var init = NativeWebRtcApi.DataChannelInit.Of(_specs[i].Mode);
-            var channel = Check(NativeWebRtcApi.CreateDataChannelEx(_connection, NativeWebRtcApi.Utf8(_specs[i].Label), ref init),
-                $"create data channel '{_specs[i].Label}'");
+            var init = NativeWebRtcApi.DataChannelInit.Of(specs[i].Mode);
+            var channel = Check(NativeWebRtcApi.CreateDataChannelEx(_connection, NativeWebRtcApi.Utf8(specs[i].Label), ref init),
+                $"create data channel '{specs[i].Label}'");
 
             SetupChannel(channel);
         }
@@ -135,35 +122,26 @@ public class NativeWebRtcPeer : IWebRtcPeer, IWebRtcChannels
 
     public void Send(int channel, byte[] message)
     {
-        Check(NativeWebRtcApi.SendMessage(ChannelId(channel), message, message.Length), "send");
+        Check(NativeWebRtcApi.SendMessage(_channels.ChannelId(channel), message, message.Length), "send");
     }
 
     // IWebRtcChannels: the property of IWebRtcPeer is the channel 0, and C# keeps one name per type.
     int IWebRtcChannels.MaxMessageSize(int channel)
     {
-        return Check(NativeWebRtcApi.MaxMessageSize(ChannelId(channel)), "max message size");
+        return Check(NativeWebRtcApi.MaxMessageSize(_channels.ChannelId(channel)), "max message size");
     }
 
     public int BufferedAmount(int channel)
     {
-        return Check(NativeWebRtcApi.GetBufferedAmount(ChannelId(channel)), "buffered amount");
+        return Check(NativeWebRtcApi.GetBufferedAmount(_channels.ChannelId(channel)), "buffered amount");
     }
 
     public void Dispose()
     {
-        int[] channels;
+        var channels = _channels.TakeAllOnDispose();
 
-        lock (_gate)
-        {
-            if (_isDisposed == true)
-                return;
-
-            _isDisposed = true;
-            channels = (int[])_channels.Clone();
-
-            for (var i = 0; i < _channels.Length; i++)
-                _channels[i] = NoChannel;
-        }
+        if (channels == null)
+            return;
 
         // Out of the table first: a callback that is still running finds no peer and drops its event.
         NativeWebRtcCallbacks.Unregister(_key);
@@ -197,28 +175,17 @@ public class NativeWebRtcPeer : IWebRtcPeer, IWebRtcChannels
     // other side.
     internal void SetupChannel(int channel)
     {
-        var index = ResolveIndex(channel);
+        var index = _channels.ResolveIndex(channel, out var unknownLabel);
 
         if (index < 0)
-            return;
-
-        var isAccepted = false;
-        var isDuplicate = false;
-
-        lock (_gate)
         {
-            if (_isDisposed == false && _channels[index] == NoChannel)
-            {
-                _channels[index] = channel;
-                isAccepted = true;
-            }
-            else if (_isDisposed == false)
-            {
-                isDuplicate = true;
-            }
+            // A peer of another version or a bug: the whole connection is lost, as it is when a channel closes.
+            NativeWebRtcApi.Check(NativeWebRtcApi.Delete(channel), "delete a channel of an unknown label");
+            Lost($"unknown channel label: {unknownLabel}");
+            return;
         }
 
-        if (isAccepted == false)
+        if (_channels.TryAccept(index, channel, out var isDuplicate) == false)
         {
             // The library keeps a channel it handed over until it is deleted, and this peer will not hold it.
             NativeWebRtcApi.Check(NativeWebRtcApi.Delete(channel), "delete a channel the peer does not keep");
@@ -228,7 +195,7 @@ public class NativeWebRtcPeer : IWebRtcPeer, IWebRtcChannels
 
             if (_channelEvents != null)
             {
-                Lost($"duplicate channel label: {_specs[index].Label}");
+                Lost($"duplicate channel label: {_channels.Specs[index].Label}");
                 return;
             }
 
@@ -249,32 +216,7 @@ public class NativeWebRtcPeer : IWebRtcPeer, IWebRtcChannels
 
     internal void Opened(int channel)
     {
-        var index = IndexOf(channel);
-
-        if (index < 0)
-            return;
-
-        var isAllOpened = false;
-
-        lock (_gate)
-        {
-            if (_opened[index] == true)
-                return;
-
-            _opened[index] = true;
-            isAllOpened = true;
-
-            for (var i = 0; i < _opened.Length; i++)
-            {
-                if (_opened[i] == false)
-                {
-                    isAllOpened = false;
-                    break;
-                }
-            }
-        }
-
-        if (isAllOpened == false)
+        if (_channels.MarkOpened(channel) == false)
             return;
 
         if (_channelEvents != null)
@@ -291,7 +233,7 @@ public class NativeWebRtcPeer : IWebRtcPeer, IWebRtcChannels
             return;
         }
 
-        var index = IndexOf(channel);
+        var index = _channels.IndexOf(channel);
 
         if (index < 0)
             return;
@@ -310,77 +252,7 @@ public class NativeWebRtcPeer : IWebRtcPeer, IWebRtcChannels
         }
     }
 
-    private int ResolveIndex(int channel)
-    {
-        // One channel: any label of the peer is the channel.
-        if (_channelEvents == null)
-            return 0;
-
-        var label = ChannelLabel(channel);
-
-        for (var i = 0; i < _specs.Count; i++)
-        {
-            if (_specs[i].Label == label)
-                return i;
-        }
-
-        // A peer of another version or a bug: the whole connection is lost, as it is when a channel closes.
-        NativeWebRtcApi.Check(NativeWebRtcApi.Delete(channel), "delete a channel of an unknown label");
-        Lost($"unknown channel label: {label}");
-        return -1;
-    }
-
-    private static string ChannelLabel(int channel)
-    {
-        var size = Check(NativeWebRtcApi.GetDataChannelLabel(channel, IntPtr.Zero, 0), "channel label size");
-        var buffer = Marshal.AllocHGlobal(size);
-
-        try
-        {
-            Check(NativeWebRtcApi.GetDataChannelLabel(channel, buffer, size), "channel label");
-            return Marshal.PtrToStringUTF8(buffer);
-        }
-        finally
-        {
-            Marshal.FreeHGlobal(buffer);
-        }
-    }
-
-    private int IndexOf(int channel)
-    {
-        var channels = _channels;
-
-        for (var i = 0; i < channels.Length; i++)
-        {
-            if (Volatile.Read(ref channels[i]) == channel)
-                return i;
-        }
-
-        return -1;
-    }
-
-    private int ChannelId(int channel)
-    {
-        var channels = _channels;
-
-        if ((uint)channel >= (uint)channels.Length)
-            throw new ArgumentOutOfRangeException(nameof(channel), channel, "[Network] [NativeWebRtc] No such channel");
-
-        var id = Volatile.Read(ref channels[channel]);
-
-        if (id < 0)
-            throw new InvalidOperationException($"[Network] [NativeWebRtc] The channel {channel} is not created");
-
-        return id;
-    }
-
-    private void ThrowIfDisposed()
-    {
-        if (_isDisposed == true)
-            throw new InvalidOperationException("[Network] [NativeWebRtc] The peer is disposed");
-    }
-
-    private int CreateConnection(WebRtcPeerOptions options)
+    private static int CreateConnection(WebRtcPeerOptions options)
     {
         var servers = new IntPtr[options.IceServers.Count];
         var serversHandle = default(GCHandle);

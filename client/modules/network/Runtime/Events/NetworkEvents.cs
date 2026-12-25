@@ -106,19 +106,19 @@ public static class NetworkEventsExtensions
         {
             var type = typeof(T);
 
-            if (events.Entries.ContainsKey(type) == false)
-            {
-                var source = new NetworkEventSource<T>();
+            if (events.Entries.TryGetValue(type, out var existing) == true)
+                return existing as ViewableDelegate<T>;
 
-                events.AddSource(type, source, payload => {
-                    if (payload is not T castedPayload)
-                        throw new InvalidCastException();
+            var source = new NetworkEventSource<T>();
 
-                    source.Receive(castedPayload);
-                });
-            }
+            events.AddSource(type, source, payload => {
+                if (payload is not T castedPayload)
+                    throw new InvalidCastException();
 
-            return events.Entries[type] as ViewableDelegate<T>;
+                source.Receive(castedPayload);
+            });
+
+            return source;
         }
 
         // Passes the event to the listeners of this client only, nothing is sent: the sender of an event does not

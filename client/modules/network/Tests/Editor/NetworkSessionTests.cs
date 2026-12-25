@@ -38,8 +38,53 @@ public class NetworkSessionTests
 
         Assert.IsInstanceOf<OperationCanceledException>(exception, exception?.ToString());
         Assert.IsNotInstanceOf<TimeoutException>(exception);
+        Assert.IsNull(session.Lifetime, "failed Start clears its lifetime");
         lifetime.Terminate();
     });
+
+    [UnityTest]
+    public IEnumerator Start_WhileActive_ThrowsInvalidOperation() => UniTask.ToCoroutine(async () =>
+    {
+        var writer = new ClosableWriter();
+        var connection = new FakeConnection(writer);
+        var users = new NetworkUsersCollection();
+        var session = new NetworkSession(new NetworkSessionCallbacks(), users, new OpenSession(), connection,
+            Logs.Of<NetworkSession>());
+        var lifetime = new Lifetime();
+
+        var first = session.Start(lifetime, "ws://test", "ticket");
+        await UniTask.Yield();
+
+        Assert.Throws<InvalidOperationException>(() => session.Start(lifetime, "ws://test", "ticket").GetAwaiter().GetResult());
+
+        writer.IsClosed = true;
+
+        try
+        {
+            await first.Timeout(TimeSpan.FromSeconds(2));
+        }
+        catch (OperationCanceledException)
+        {
+        }
+
+        lifetime.Terminate();
+    });
+
+    [Test]
+    public void UsersCollection_LocalUserEnds_ClearsLocal()
+    {
+        var users = new NetworkUsersCollection();
+        var userLifetime = new Lifetime();
+        var local = new NetworkUser(1, Guid.NewGuid(), true, userLifetime);
+
+        users.Add(local);
+        Assert.AreSame(local, users.Local);
+
+        userLifetime.Terminate();
+
+        Assert.IsNull(users.Local);
+        Assert.IsEmpty(users.Entries);
+    }
 
     private class OpenSession : ISessionConnection
     {

@@ -15,12 +15,13 @@ public interface INetworkProperty
     byte[] Collect();
 
     // As Collect, the value serialized into the buffer instead of a new array (the sync of every interval).
+    // Does not clear IsDirty: OnWriteSent commits the send once the writer accepts the message.
     void Collect(IBufferWriter<byte> buffer);
 
-    // The collected value has gone to the server as a write (SetProperty): the server gives it the next version
-    // and sends it to the others but not to this client, so the property takes that version itself. Without it
-    // a write of another client that the server applied before this one (an older version) replaced the value
-    // here, while the server and the other clients kept this one.
+    // The collected value has gone to the server as a write (SetProperty): clears IsDirty and takes the next
+    // server version (the server does not echo the write back to this client). Without it a write of another
+    // client that the server applied before this one (an older version) replaced the value here, while the
+    // server and the other clients kept this one.
     void OnWriteSent();
 
     // The object of the property is live in the session (INetworkObjectsCollection.Add): from now on every
@@ -79,6 +80,14 @@ public class NetworkProperty<T> : INetworkProperty<T> where T : new()
 
     public void Update(byte[] value, int version)
     {
+        // A local write is still pending for the next sync tick: keep the local value and track the remote
+        // version so the unsent local write advances past it when sent.
+        if (_isDirty == true)
+        {
+            _version = Math.Max(_version, version);
+            return;
+        }
+
         var deserialized = MemoryPackSerializer.Deserialize<T>(value);
         _lifetimedValue.Set(deserialized);
         _version = version;
@@ -86,19 +95,19 @@ public class NetworkProperty<T> : INetworkProperty<T> where T : new()
 
     public byte[] Collect()
     {
-        _isDirty = false;
         var serialized = MemoryPackSerializer.Serialize(Value);
+        _isDirty = false;
         return serialized;
     }
 
     public void Collect(IBufferWriter<byte> buffer)
     {
-        _isDirty = false;
         MemoryPackSerializer.Serialize(buffer, Value);
     }
 
     public void OnWriteSent()
     {
+        _isDirty = false;
         _version++;
     }
 

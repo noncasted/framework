@@ -28,6 +28,8 @@ internal static class PeerTunnelHello
         }
         catch (OperationCanceledException)
         {
+            // The attempt ended (connected, lost or cancelled): stop repeating hellos.
+            return;
         }
     }
 }

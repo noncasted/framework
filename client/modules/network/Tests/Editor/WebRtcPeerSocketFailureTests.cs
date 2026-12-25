@@ -301,6 +301,51 @@ public class WebRtcPeerSocketFailureTests
         Assert.IsFalse(WebRtcPeers.IsSupported(RuntimePlatform.IPhonePlayer));
     }
 
+    [Test]
+    public void FrameAssembler_InvalidPart_ClearsPendingState()
+    {
+        var assembler = new WebRtcFrameAssembler();
+
+        Assert.IsNull(assembler.Add(new byte[] { WebRtcFraming.More, 10, 20 }));
+        Assert.Throws<System.IO.InvalidDataException>(() => assembler.Add(Array.Empty<byte>()));
+        Assert.Throws<System.IO.InvalidDataException>(() => assembler.Add(new byte[] { 99, 1 }));
+
+        var next = assembler.Add(new byte[] { WebRtcFraming.Last, 42 });
+        CollectionAssert.AreEqual(new byte[] { 42 }, next, "partial bytes from the failed frame were discarded");
+    }
+
+    // A corrupt frame header on an open data channel closes the link cleanly via Closed instead of escaping the pump.
+    [UnityTest]
+    public IEnumerator InvalidFrameHeader_ClosesSocketWithFramingFailure() => UniTask.ToCoroutine(async () =>
+    {
+        var lifetime = new Lifetime();
+
+        try
+        {
+            var socket = new WebRtcPeerSocket(WebRtcPeerRole.Answer, new PeerHostTests.SignalingEnd(), Options, lifetime);
+            var events = Events(socket);
+            Replace(socket, false);
+
+            var closed = new List<SocketCloseInfo>();
+            socket.Closed.Advise(lifetime, closed.Add);
+
+            var connect = socket.Connect();
+            events.OnOpen();
+            await connect.Timeout(TimeSpan.FromSeconds(5));
+
+            LogAssert.ignoreFailingMessages = true;
+            events.OnMessage(0, new byte[] { 99, 1, 2 });
+
+            await UniTask.WaitUntil(() => closed.Count > 0).Timeout(TimeSpan.FromSeconds(5));
+            StringAssert.Contains("framing failed", closed[0].Reason);
+        }
+        finally
+        {
+            LogAssert.ignoreFailingMessages = false;
+            lifetime.Terminate();
+        }
+    });
+
     private class FakePeer : IWebRtcChannels
     {
         public FakePeer(IWebRtcChannels inner, bool throwsOnSend, WebRtcSignalKind? throwsOnSignal)

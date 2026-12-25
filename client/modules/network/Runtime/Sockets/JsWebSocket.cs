@@ -20,6 +20,7 @@ public class JsWebSocket : IWebSocket
     // JsWebSocketSend: readyState is not OPEN.
     private const int SendNotOpen = -3;
 
+    private bool _isConnectStarted;
     private bool _isConnected;
     private bool _isOpened;
     private bool _isDisposed;
@@ -63,10 +64,13 @@ public class JsWebSocket : IWebSocket
 
     public async UniTask Connect()
     {
-        if (_isDisposed)
+        if (_isDisposed == true)
             throw new ObjectDisposedException(nameof(JsWebSocket));
 
-        if (_isConnected)
+        if (_isClosed == true)
+            throw new WebSocketClosedException(_closeCode);
+
+        if (_isConnected == true)
         {
             _log.Warning("Already connected: id={Id}", _handlerId);
             return;
@@ -74,6 +78,7 @@ public class JsWebSocket : IWebSocket
 
         _log.Debug("Connecting: id={Id}", _handlerId);
 
+        _isConnectStarted = true;
         var result = JsWebSocketInterop.JsWebSocketConnect(_handlerId);
 
         if (result != 0)
@@ -142,18 +147,22 @@ public class JsWebSocket : IWebSocket
 
     public void Drop(string reason)
     {
-        if (_isDisposed == true || _isClosed == true || _isConnected == false)
+        if (_isDisposed == true || _isClosed == true)
             return;
 
-        // OnClose of this close does not report it again: the socket is not connected any more.
+        // OnClose of this close does not report it again: the socket is already marked closed.
         _isConnected = false;
         _isClosed = true;
         _closeCode = SocketCloseInfo.AbnormalClosure;
 
         _log.Warning("Dropped: id={Id}, {Reason}", _handlerId, reason);
-        _closed.Invoke(new SocketCloseInfo(SocketCloseInfo.AbnormalClosure, $"dropped: {reason}"));
 
-        JsWebSocketInterop.JsWebSocketClose(_handlerId, 4000, "Dropped");
+        // Close in the browser before notifying listeners, which may terminate the lifetime and free the handler.
+        if (_isConnectStarted == true)
+            JsWebSocketInterop.JsWebSocketClose(_handlerId, 4000, "Dropped");
+
+        _pendingClose = new SocketCloseInfo(SocketCloseInfo.AbnormalClosure, $"dropped: {reason}");
+        Deliver();
     }
 
     private void Dispose()
@@ -199,6 +208,9 @@ public class JsWebSocket : IWebSocket
     // The socket is open in the browser: OnOpen of JsWebSocketCallbacks.
     internal void OnBrowserOpen()
     {
+        if (_isClosed == true || _isDisposed == true)
+            return;
+
         _isConnected = true;
         _isOpened = true;
     }

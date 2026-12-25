@@ -132,6 +132,15 @@ public class ConnectionWriterTests
         Assert.IsTrue(new ConnectionWriter(new NetworkTraffic()).IsClosed);
     }
 
+    [Test]
+    public void NeverRun_CloseAndForceSendAll_DoNotThrow()
+    {
+        var writer = new ConnectionWriter(new NetworkTraffic());
+
+        Assert.DoesNotThrow(writer.Close);
+        Assert.AreEqual(UniTaskStatus.Succeeded, writer.ForceSendAll().Status);
+    }
+
     // The meta reconnect runs the same writer on a new socket: the closed state of the lost one does not stay.
     [UnityTest]
     public IEnumerator RunAgainAfterLoss_SendsToNewSocket() => UniTask.ToCoroutine(async () =>

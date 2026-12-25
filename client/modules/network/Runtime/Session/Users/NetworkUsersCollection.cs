@@ -50,6 +50,11 @@ public class NetworkUsersCollection : INetworkUsersCollection
             _local = user;
 
         _entries.Add(user.Index, user);
-        user.Lifetime.Listen(() => _entries.Remove(user.Index));
+        user.Lifetime.Listen(() => {
+            _entries.Remove(user.Index);
+
+            if (user.IsLocal == true)
+                _local = null;
+        });
     }
 }

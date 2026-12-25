@@ -121,8 +121,9 @@ public class NativeWebRtcLateChannelTests
 
     private static int Channel(IWebRtcPeer peer)
     {
-        var channels = (int[])peer.GetType().GetField("_channels", Instance).GetValue(peer);
-        return channels[0];
+        var table = peer.GetType().GetField("_channels", Instance).GetValue(peer);
+        var ids = (int[])table.GetType().GetField("_ids", Instance).GetValue(table);
+        return ids[0];
     }
 
     private static IWebRtcPeer Create()

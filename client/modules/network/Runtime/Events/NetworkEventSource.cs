@@ -32,6 +32,12 @@ public class NetworkEventSource<T> : ViewableDelegate<T>, IViewableDelegate<T>, 
     {
         if (_held != null)
         {
+            if (_held.Count >= NetworkEvents.MaxPendingEvents)
+            {
+                throw new InvalidOperationException(
+                    $"[Network] No listener for event type {typeof(T)}: {NetworkEvents.MaxPendingEvents} events wait already");
+            }
+
             _held.Add(payload);
             return;
         }
@@ -46,10 +52,27 @@ public class NetworkEventSource<T> : ViewableDelegate<T>, IViewableDelegate<T>, 
         if (_held == null || lifetime.IsTerminated == true)
             return;
 
+        // Clear before the pass so held items belong only to this first listener, even if a handler advises again.
         var held = _held;
         _held = null;
 
+        List<Exception> exceptions = null;
+
         foreach (var payload in held)
-            handler.Invoke(payload);
+        {
+            if (lifetime.IsTerminated == true)
+                break;
+
+            try
+            {
+                handler.Invoke(payload);
+            }
+            catch (Exception exception)
+            {
+                Keep(ref exceptions, exception);
+            }
+        }
+
+        Report(exceptions);
     }
 }

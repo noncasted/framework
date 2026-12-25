@@ -211,6 +211,123 @@ public class LocalSessionServerTests
         Assert.AreEqual(1, client.Count<SharedSessionObject.PropertyUpdate>());
     });
 
+    // The last user drops its connection while the reconnect window is active: the session stays alive for the
+    // away seat and the user can return with its ticket.
+    [UnityTest]
+    public IEnumerator LastUser_DisconnectsWithReconnectWindow_ReturnsWithTicket() => UniTask.ToCoroutine(async () =>
+    {
+        var serverLifetime = new Lifetime();
+
+        try
+        {
+            var server = new LocalSessionServer(serverLifetime, "offline://game");
+            var session = server.Create(Guid.NewGuid(), SessionType.Match, 1, _ => Array.Empty<IService>(), TimeSpan.FromSeconds(30));
+            var userId = Guid.NewGuid();
+            var ticket = server.GetTicket(session.Id, userId, 0);
+
+            var first = new Client(server);
+            Assert.AreEqual(SessionAuthStatus.Ok, (await first.Authorize(ticket)).Status);
+            var firstUpdate = await first.WaitOneWay<SharedSessionPlayer.LocalUpdate>();
+            first.Dispose();
+
+            await UniTask.WaitUntil(() => session.Core.Users.Count == 0).Timeout(Timeout);
+
+            Assert.IsFalse(session.Lifetime.IsTerminated, "away seat keeps the session alive during the reconnect window");
+
+            using var returned = new Client(server);
+            Assert.AreEqual(SessionAuthStatus.Ok, (await returned.Authorize(ticket)).Status);
+            var secondUpdate = await returned.WaitOneWay<SharedSessionPlayer.LocalUpdate>();
+
+            Assert.AreEqual(firstUpdate.Index, secondUpdate.Index);
+        }
+        finally
+        {
+            serverLifetime.Terminate();
+        }
+    });
+
+    // Invalid seat indices in tickets are refused before Ok is sent, so the client gets InvalidTicket and no
+    // duplicate response follows.
+    [UnityTest]
+    public IEnumerator ConflictingTicketIndex_RefusedBeforeOk_SocketClosed() => UniTask.ToCoroutine(async () =>
+    {
+        using var first = new Client();
+        var session = first.Server.Create(SessionType.Match, 2, _ => Array.Empty<IService>());
+        var firstUser = Guid.NewGuid();
+        var secondUser = Guid.NewGuid();
+
+        Assert.AreEqual(SessionAuthStatus.Ok, (await first.Authorize(first.Server.GetTicket(session.Id, firstUser, 1))).Status);
+
+        using var colliding = new Client(first.Server);
+        var collidingResponse = await colliding.Authorize(first.Server.GetTicket(session.Id, secondUser, 1));
+
+        Assert.AreEqual(SessionAuthStatus.InvalidTicket, collidingResponse.Status);
+        await colliding.Closed.Task.Timeout(Timeout);
+
+        using var negative = new Client(first.Server);
+        var negativeResponse = await negative.Authorize(first.Server.GetTicket(session.Id, secondUser, -1));
+
+        Assert.AreEqual(SessionAuthStatus.InvalidTicket, negativeResponse.Status);
+        await negative.Closed.Task.Timeout(Timeout);
+    });
+
+    // If a request handler already responded before throwing, HandleRequest must not send a second response.
+    [Test]
+    public void RequestThrowsAfterResponding_SendsOnlyOneResponse()
+    {
+        var lifetime = new Lifetime();
+        var client = new RecordingLocalClient();
+        var connection = new ThrowAfterRespondConnection(lifetime, client);
+
+        var requestBytes = MemoryPackSerializer.Serialize<IMessageFromClient>(new RequestMessageFromClient
+        {
+            RequestId = 7,
+            Context = new SharedSessionAuth.Request { Ticket = "test" }
+        });
+
+        LogAssert.Expect(LogType.Exception, new Regex("post-response failure"));
+        connection.OnReceived(requestBytes);
+
+        Assert.AreEqual(1, client.Sent.Count);
+
+        var message = MemoryPackSerializer.Deserialize<IMessageFromServer>(client.Sent[0]);
+        var response = (ResponseMessageFromServer)message;
+        Assert.AreEqual(7, response.RequestId);
+        Assert.IsInstanceOf<SharedSessionAuth.Response>(response.Context);
+        lifetime.Terminate();
+    }
+
+    private class RecordingLocalClient : ILocalClient
+    {
+        public readonly List<byte[]> Sent = new();
+
+        public void Send(byte[] bytes)
+        {
+            Sent.Add(bytes);
+        }
+
+        public void Close(SocketCloseInfo info)
+        {
+        }
+    }
+
+    private class ThrowAfterRespondConnection : LocalServerConnection
+    {
+        public ThrowAfterRespondConnection(IReadOnlyLifetime lifetime, ILocalClient client) : base(lifetime, client)
+        {
+        }
+
+        protected override void OnOneWay(INetworkContext context)
+        {
+        }
+
+        protected override void OnRequest(int requestId, INetworkContext context)
+        {
+            Respond(requestId, new SharedSessionAuth.Response { Status = SessionAuthStatus.Ok });
+            throw new InvalidOperationException("post-response failure");
+        }
+    }
+
     private class CounterService : Service
     {
         public CounterService() : base(ServiceKey)

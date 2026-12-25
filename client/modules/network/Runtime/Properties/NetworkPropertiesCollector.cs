@@ -21,9 +21,10 @@ public class NetworkPropertiesCollector : IUpdatable, IScopeSetup, INetworkDirty
 
     private readonly List<DirtyEntry> _dirty = new();
 
-    // Reused by every sync: the serialized values, their entries and the message written from them.
+    // Reused by every sync: the serialized values, their entries, collected properties and the message written from them.
     private readonly NetworkBuffer _values = new();
     private readonly List<SetPropertiesMessage.Entry> _entries = new();
+    private readonly List<INetworkProperty> _collected = new();
     private readonly NetworkBuffer _message = new();
 
     private float _timer = 0f;
@@ -71,23 +72,29 @@ public class NetworkPropertiesCollector : IUpdatable, IScopeSetup, INetworkDirty
                 var start = _values.Count;
                 property.Collect(_values);
                 _entries.Add(new SetPropertiesMessage.Entry(owner.Id, property.Id, start, _values.Count - start));
-
-                // The server versions this write once more and does not send it back to this client.
-                property.OnWriteSent();
+                _collected.Add(property);
             }
 
-            _dirty.Clear();
-
             if (_entries.Count == 0)
+            {
+                _dirty.Clear();
                 return;
+            }
 
             // One SetProperties, written from the reused buffers and copied by the writer at once.
             SetPropertiesMessage.Write(_message, _entries, _values);
             _connection.Writer.WriteOneWay(_message.Written);
+
+            // The server versions each write once more and does not send it back to this client.
+            foreach (var property in _collected)
+                property.OnWriteSent();
+
+            _dirty.Clear();
         }
         finally
         {
             _entries.Clear();
+            _collected.Clear();
             _values.Clear();
             _message.Clear();
         }

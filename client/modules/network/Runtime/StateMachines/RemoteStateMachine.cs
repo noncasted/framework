@@ -25,20 +25,32 @@ public class RemoteStateMachine : IRemoteStateMachine
 
     public void Initialize(IReadOnlyLifetime lifetime)
     {
+        var previous = _currentLifetime;
+
         _entityLifetime = lifetime;
         _currentLifetime = null;
         _currentState = null;
+
+        previous?.Terminate();
     }
 
     public void Enter(IStateDefinition definition, IStatePayload payload)
     {
         var state = Find(definition);
 
-        _currentLifetime?.Terminate();
-        _currentState = state;
-        _currentLifetime = _entityLifetime.Child();
+        // Install the new state before ending the previous one so a listener of the previous state sees the new
+        // entry and any reentrant Enter replaces it rather than being overwritten.
+        var previous = _currentLifetime;
+        var lifetime = _entityLifetime.Child();
 
-        state.Enter(_currentLifetime, payload).NoAwait();
+        _currentState = state;
+        _currentLifetime = lifetime;
+
+        previous?.Terminate();
+
+        // A listener of the previous state may have entered another state or re-initialized the machine.
+        if (_currentLifetime == lifetime)
+            state.Enter(lifetime, payload).NoAwait();
     }
 
     private IRemoteState Find(IStateDefinition definition)

@@ -66,6 +66,9 @@ public class ConnectionWriter : IConnectionWriter
     /// </summary>
     public void Close()
     {
+        if (_run == null)
+            return;
+
         _run.Lose();
         _pendingRequests.CancelAll();
     }
@@ -205,6 +208,9 @@ public class ConnectionWriter : IConnectionWriter
     // send. Messages written after it still go with the loop; requests are refused.
     public UniTask ForceSendAll()
     {
+        if (_run == null)
+            return UniTask.CompletedTask;
+
         _lifetime.Terminate();
 
         return _run.Flush();

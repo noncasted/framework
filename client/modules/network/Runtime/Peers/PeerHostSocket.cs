@@ -75,15 +75,22 @@ public class PeerHostSocket : IWebSocket
     private async UniTask<IWebSocket> TryDirect()
     {
         var attempt = _lifetime.Child();
-        var direct = new WebRtcPeerSocket(WebRtcPeerRole.Offer, _control.Signaling.Open(attempt, _hostIndex), _options, attempt);
+        WebRtcPeerSocket direct;
 
         try
         {
+            direct = new WebRtcPeerSocket(WebRtcPeerRole.Offer, _control.Signaling.Open(attempt, _hostIndex), _options, attempt);
             await direct.Connect();
         }
-        catch (WebRtcConnectFailedException exception)
+        catch (WebRtcConnectFailedException exception) when (_lifetime.IsTerminated == false)
         {
             _log.Warning("No direct connection to the host {HostIndex}: {Message}", _hostIndex, exception.Message);
+            attempt.Terminate();
+            return null;
+        }
+        catch (Exception exception) when (_lifetime.IsTerminated == false)
+        {
+            _log.Exception(exception);
             attempt.Terminate();
             return null;
         }

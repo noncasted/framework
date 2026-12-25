@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Text;
 using Cysharp.Threading.Tasks;
 
@@ -19,10 +20,10 @@ public class WebRtcPeerLink : IWebRtcChannelEvents
         IReadOnlyLifetime lifetime)
     {
         _role = role;
-        _signaling = signaling;
         _options = options;
         _lifetime = lifetime.Child();
         _inbox = new SocketInbox<WebRtcLinkEvent>(_lifetime, Handle);
+        _signalRelay = new WebRtcSignalRelay(role, signaling);
 
         _channels = new WebRtcLinkChannel[options.Channels.Count];
 
@@ -33,32 +34,23 @@ public class WebRtcPeerLink : IWebRtcChannelEvents
         _lifetime.Listen(Dispose);
 
         // From the start: the offer of the peer may come before Connect.
-        _signaling.Received.Advise(_lifetime, OnSignal);
+        signaling.Received.Advise(_lifetime, OnSignal);
         SocketPump.Run(_lifetime, _inbox.Drain).NoAwait();
     }
 
     private static readonly ILog _log = Logs.Of<WebRtcPeerLink>();
 
     private readonly WebRtcPeerRole _role;
-    private readonly IWebRtcSignaling _signaling;
     private readonly WebRtcPeerOptions _options;
     private readonly ILifetime _lifetime;
     private readonly IWebRtcChannels _peer;
     private readonly WebRtcLinkChannel[] _channels;
     private readonly ViewableDelegate<SocketCloseInfo> _closed = new();
+    private readonly WebRtcSignalRelay _signalRelay;
 
     // The events of the peer, from the threads of the platform, in their order.
     private readonly SocketInbox<WebRtcLinkEvent> _inbox;
 
-    // Candidates of the peer that came before its description: applied once it is set.
-    private readonly List<WebRtcSignal> _pendingCandidates = new();
-
-    // Candidates of the offering side, kept until the answer is set. The library sets a description on its ICE agent
-    // first and stores it for the check of the DTLS certificate after that: a peer that already has these candidates
-    // connects in between, the check finds no description and the handshake fails.
-    private readonly List<WebRtcSignal> _heldCandidates = new();
-
-    private bool _isRemoteDescriptionSet;
     private bool _isOpen;
     private bool _isConnecting;
     private bool _isClosedNotified;
@@ -167,7 +159,7 @@ public class WebRtcPeerLink : IWebRtcChannelEvents
         // what the peer does not take. Either way this connection is lost, as when a send fails.
         try
         {
-            ApplySignal(signal);
+            _signalRelay.ApplyRemote(_peer, signal);
         }
         catch (Exception exception)
         {
@@ -176,31 +168,7 @@ public class WebRtcPeerLink : IWebRtcChannelEvents
         }
 
         if (signal.Kind == WebRtcSignalKind.Description)
-            SendHeldCandidates();
-    }
-
-    private void ApplySignal(WebRtcSignal signal)
-    {
-        switch (signal.Kind)
-        {
-            case WebRtcSignalKind.Description:
-                _peer.SetRemoteDescription(signal.Type, signal.Value);
-                _isRemoteDescriptionSet = true;
-
-                foreach (var candidate in _pendingCandidates)
-                    _peer.AddRemoteCandidate(candidate.Value, candidate.Mid);
-
-                _pendingCandidates.Clear();
-                break;
-            case WebRtcSignalKind.Candidate:
-                if (_isRemoteDescriptionSet == true)
-                    _peer.AddRemoteCandidate(signal.Value, signal.Mid);
-                else
-                    _pendingCandidates.Add(signal);
-                break;
-            default:
-                throw new ArgumentOutOfRangeException(nameof(signal), signal.Kind, null);
-        }
+            _signalRelay.SendHeldCandidates();
     }
 
     private void Handle(WebRtcLinkEvent linkEvent)
@@ -208,7 +176,7 @@ public class WebRtcPeerLink : IWebRtcChannelEvents
         switch (linkEvent.EventKind)
         {
             case WebRtcLinkEvent.Kind.Signal:
-                SendLocalSignal(linkEvent.Signal);
+                _signalRelay.SendLocal(linkEvent.Signal);
                 break;
             case WebRtcLinkEvent.Kind.Open:
                 // Here, not in Connect: a frame in the same pass is answered before Connect wakes up.
@@ -219,7 +187,17 @@ public class WebRtcPeerLink : IWebRtcChannelEvents
                 break;
             case WebRtcLinkEvent.Kind.Message:
                 var linkChannel = _channels[linkEvent.Channel];
-                var frame = linkChannel.ReceivedFrame(linkEvent.Bytes);
+                byte[] frame;
+
+                try
+                {
+                    frame = linkChannel.ReceivedFrame(linkEvent.Bytes);
+                }
+                catch (InvalidDataException exception)
+                {
+                    Lose($"framing failed: {exception.Message}");
+                    break;
+                }
 
                 if (frame != null)
                     linkChannel.RaiseReceived(frame);
@@ -234,22 +212,6 @@ public class WebRtcPeerLink : IWebRtcChannelEvents
             default:
                 throw new ArgumentOutOfRangeException(nameof(linkEvent), linkEvent.EventKind, null);
         }
-    }
-
-    private void SendLocalSignal(WebRtcSignal signal)
-    {
-        if (_role == WebRtcPeerRole.Offer && signal.Kind == WebRtcSignalKind.Candidate && _isRemoteDescriptionSet == false)
-            _heldCandidates.Add(signal);
-        else
-            _signaling.Send(signal);
-    }
-
-    private void SendHeldCandidates()
-    {
-        foreach (var candidate in _heldCandidates)
-            _signaling.Send(candidate);
-
-        _heldCandidates.Clear();
     }
 
     private void Lose(string reason)
@@ -297,5 +259,4 @@ public class WebRtcPeerLink : IWebRtcChannelEvents
 
         return text.ToString();
     }
-
 }

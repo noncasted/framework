@@ -19,6 +19,9 @@ public abstract class LocalServerConnection : ILocalServerConnection
 
     private readonly ILocalClient _client;
 
+    private int? _activeRequestId;
+    private bool _isActiveRequestResponded;
+
     public IReadOnlyLifetime Lifetime { get; }
 
     public void OnReceived(byte[] bytes)
@@ -48,6 +51,9 @@ public abstract class LocalServerConnection : ILocalServerConnection
 
     protected void Respond(int requestId, INetworkContext context)
     {
+        if (_activeRequestId == requestId)
+            _isActiveRequestResponded = true;
+
         Write(new ResponseMessageFromServer { Context = context, RequestId = requestId });
     }
 
@@ -64,6 +70,10 @@ public abstract class LocalServerConnection : ILocalServerConnection
     private void HandleRequest(RequestMessageFromClient request)
     {
         var name = request.Context?.GetType().Name ?? "null";
+        var previousRequestId = _activeRequestId;
+        var previousResponded = _isActiveRequestResponded;
+        _activeRequestId = request.RequestId;
+        _isActiveRequestResponded = false;
 
         try
         {
@@ -72,17 +82,27 @@ public abstract class LocalServerConnection : ILocalServerConnection
         catch (LocalServerRequestException exception)
         {
             _log.Warning("Request {Name} is refused: {Message}", name, exception.Message);
-            Respond(request.RequestId, new ErrorResponse { Code = exception.Code, Message = $"{name}: {exception.Message}" });
+
+            if (_isActiveRequestResponded == false)
+                Respond(request.RequestId, new ErrorResponse { Code = exception.Code, Message = $"{name}: {exception.Message}" });
         }
         catch (Exception exception)
         {
             _log.Exception(exception);
 
-            Respond(request.RequestId, new ErrorResponse
+            if (_isActiveRequestResponded == false)
             {
-                Code = ErrorCode.Internal,
-                Message = $"{name}: {exception.GetType().Name} {exception.Message}"
-            });
+                Respond(request.RequestId, new ErrorResponse
+                {
+                    Code = ErrorCode.Internal,
+                    Message = $"{name}: {exception.GetType().Name} {exception.Message}"
+                });
+            }
+        }
+        finally
+        {
+            _activeRequestId = previousRequestId;
+            _isActiveRequestResponded = previousResponded;
         }
     }
 

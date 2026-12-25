@@ -132,6 +132,75 @@ public partial class NetworkEventsBufferTests
         StringAssert.Contains(nameof(SecondEvent), exception.Message, "the type nobody listens to");
     }
 
+    [Test]
+    public void Overflow_AfterGetEventWithoutListener_Throws()
+    {
+        _events.Invoke(First(0));
+        _events.GetEvent<FirstEvent>();
+
+        for (var value = 1; value < NetworkEvents.MaxPendingEvents; value++)
+            _events.Invoke(First(value));
+
+        var exception = Assert.Throws<InvalidOperationException>(() => _events.Invoke(First(NetworkEvents.MaxPendingEvents)));
+
+        StringAssert.Contains(nameof(FirstEvent), exception.Message);
+    }
+
+    [Test]
+    public void HeldDelivery_LifetimeTerminatesMidPass_StopsAndDoesNotDeliverToSecondListener()
+    {
+        _events.Invoke(First(1));
+        _events.Invoke(First(2));
+        _events.Invoke(First(3));
+
+        var listenerLifetime = _lifetime.Child();
+        var received = new List<int>();
+
+        _events.GetEvent<FirstEvent>().Advise(listenerLifetime, payload => {
+            received.Add(payload.Value);
+
+            if (payload.Value == 1)
+                listenerLifetime.Terminate();
+        });
+
+        Assert.AreEqual(new[] { 1 }, received, "delivery stops once the listener lifetime ends");
+
+        var second = Listen<FirstEvent>();
+        Assert.IsEmpty(second, "held items still belong only to the first listener");
+    }
+
+    [Test]
+    public void HeldDelivery_HandlerThrows_DeliversRemainingAndReportsViaReactiveExceptions()
+    {
+        _events.Invoke(First(1));
+        _events.Invoke(First(2));
+        _events.Invoke(First(3));
+
+        var previousHandler = ReactiveExceptions.Handler;
+        var reported = new List<Exception>();
+        var received = new List<int>();
+
+        ReactiveExceptions.SetHandler(reported.Add);
+
+        try
+        {
+            _events.GetEvent<FirstEvent>().Advise(_lifetime, payload => {
+                received.Add(payload.Value);
+
+                if (payload.Value == 2)
+                    throw new InvalidOperationException("held handler failed");
+            });
+        }
+        finally
+        {
+            ReactiveExceptions.SetHandler(previousHandler);
+        }
+
+        Assert.AreEqual(new[] { 1, 2, 3 }, received, "an exception on one held item does not abort the rest");
+        Assert.AreEqual(1, reported.Count);
+        Assert.IsInstanceOf<InvalidOperationException>(reported[0]);
+    }
+
     private List<int> Listen<T>() where T : IValueEvent, IEventPayload
     {
         var received = new List<int>();

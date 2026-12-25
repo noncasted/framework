@@ -88,12 +88,13 @@ public class SessionControl : ISessionControl
     private readonly PeerTunnels _tunnels;
     private readonly ViewableDictionary<int, Guid> _peers = new();
     private readonly Dictionary<int, Action<SharedSessionObject.PropertyUpdate>> _objects = new();
+    private readonly HashSet<int> _unsubscribed = new();
 
     private int _localIndex;
     private Guid _localId;
 
     public int LocalIndex => _localIndex != 0 ? _localIndex : throw new InvalidOperationException("[Network] [Control] No local seat yet");
-    public Guid LocalId => _localId;
+    public Guid LocalId => _localIndex != 0 ? _localId : throw new InvalidOperationException("[Network] [Control] No local seat yet");
     public IViewableDictionary<int, Guid> Peers => _peers;
     public IPeerSignaling Signaling => _signaling;
     public IPeerTunnels Tunnels => _tunnels;
@@ -125,14 +126,28 @@ public class SessionControl : ISessionControl
         IReadOnlyList<int> propertyIds,
         Action<SharedSessionObject.PropertyUpdate> onUpdate)
     {
+        lifetime.Token.ThrowIfCancellationRequested();
+
         var response = await _connection.Request<SharedSessionService.GetResponse>(new SharedSessionService.GetRequest
         {
             Key = key,
             PropertiesIds = propertyIds
         });
 
+        // The lifetime may end while GetRequest is in flight: the server has already subscribed this client,
+        // so remember the object id to drop late updates rather than failing the reader.
+        if (lifetime.IsTerminated == true)
+        {
+            _unsubscribed.Add(response.Id);
+            lifetime.Token.ThrowIfCancellationRequested();
+        }
+
+        _unsubscribed.Remove(response.Id);
         _objects.Add(response.Id, onUpdate);
-        lifetime.Listen(() => _objects.Remove(response.Id));
+        lifetime.Listen(() => {
+            _objects.Remove(response.Id);
+            _unsubscribed.Add(response.Id);
+        });
 
         return response;
     }
@@ -216,13 +231,23 @@ public class SessionControl : ISessionControl
         _tunnels.OnPeerGone(disconnect.Index);
     }
 
-    // An update of a service this player has not fetched never comes (the server sends them to the subscribers).
+    // An update of a service this player has not fetched never comes (the server sends them to the subscribers);
+    // updates for a service whose local listener lifetime already ended are dropped.
     private void OnPropertyUpdate(SharedSessionObject.PropertyUpdate update)
     {
-        if (_objects.TryGetValue(update.ObjectId, out var handler) == false)
-            throw new InvalidOperationException($"[Network] [Control] An update of unknown object {update.ObjectId}");
+        if (_objects.TryGetValue(update.ObjectId, out var handler) == true)
+        {
+            handler(update);
+            return;
+        }
 
-        handler(update);
+        if (_unsubscribed.Contains(update.ObjectId) == true)
+        {
+            _log.Debug("PropertyUpdate for unsubscribed object {ObjectId} dropped", update.ObjectId);
+            return;
+        }
+
+        throw new InvalidOperationException($"[Network] [Control] An update of unknown object {update.ObjectId}");
     }
 
     private class HandlerCommand<T> : OneWayCommand<T> where T : INetworkContext

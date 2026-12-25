@@ -52,7 +52,7 @@ public class LocalSessionConnection : LocalServerConnection, IUserConnection
             throw new LocalServerRequestException(ErrorCode.InvalidRequest, "The connection is already authorized");
 
         var session = _server.FindByTicket(auth.Ticket, out var userId, out var index);
-        var status = session == null ? SessionAuthStatus.InvalidTicket : session.GetEntryStatus(userId);
+        var status = session == null ? SessionAuthStatus.InvalidTicket : session.GetEntryStatus(userId, index);
 
         // The response goes before LocalUpdate, as from the game gateway.
         Respond(requestId, new SharedSessionAuth.Response { Status = status });

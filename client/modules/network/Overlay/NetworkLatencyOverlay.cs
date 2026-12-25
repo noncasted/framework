@@ -35,13 +35,23 @@ public class NetworkLatencyOverlay : MonoBehaviour
         var gameObject = new GameObject(nameof(NetworkLatencyOverlay), typeof(RectTransform));
         DontDestroyOnLoad(gameObject);
 
-        var canvas = gameObject.AddComponent<Canvas>();
-        canvas.sortingOrder = short.MaxValue;
+        try
+        {
+            var canvas = gameObject.AddComponent<Canvas>();
+            canvas.sortingOrder = short.MaxValue;
 
-        var overlay = gameObject.AddComponent<NetworkLatencyOverlay>();
-        overlay._monitor = monitor;
-        overlay.CreatePanel(font);
-        screenCanvas.Attach(canvas);
+            var overlay = gameObject.AddComponent<NetworkLatencyOverlay>();
+            overlay._monitor = monitor;
+            overlay.CreatePanel(font);
+            screenCanvas.Attach(canvas);
+        }
+        catch
+        {
+            // Disable immediately so Update does not run on a half-initialized overlay before Destroy takes effect.
+            gameObject.SetActive(false);
+            Destroy(gameObject);
+            throw;
+        }
 
         lifetime.Listen(() => Destroy(gameObject));
     }

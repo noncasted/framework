@@ -102,7 +102,7 @@ internal sealed class PeerPair
 
         _state = PeerPairState.Gone;
         _publication.ReportLost();
-        CancelRetry();
+        _retry.Cancel();
         EndAttempt();
         _lifetime.Terminate();
     }
@@ -125,7 +125,7 @@ internal sealed class PeerPair
         if (_state == PeerPairState.Gone || _meshOptions.IsDirectAllowed == false)
             return;
 
-        CancelRetry();
+        _retry.Cancel();
         EndAttempt();
 
         // The attempt is the current one at once: a link that fails to build ends it with its signaling channel.
@@ -148,22 +148,16 @@ internal sealed class PeerPair
             return;
         }
 
-        var inbox = new PeerLinkInbox(_options.Channels.Count, attempt);
-
-        for (var i = 0; i < link.Channels.Count; i++)
-        {
-            var channel = i;
-            link.Channels[i].Received.Advise(attempt, frame => inbox.Receive(channel, frame));
-        }
+        var inbox = PeerPairAttempts.CreateDirectInbox(link, _options.Channels.Count, attempt);
 
         _direct = link;
         _state = PeerPairState.ConnectingDirect;
         link.Closed.Advise(attempt, info => OnDirectClosed(link, info));
 
-        ConnectAsync(link, inbox, attempt).NoAwait();
+        ConnectDirect(link, inbox, attempt).NoAwait();
     }
 
-    private async UniTaskVoid ConnectAsync(WebRtcPeerLink link, PeerLinkInbox inbox, ILifetime attempt)
+    private async UniTaskVoid ConnectDirect(WebRtcPeerLink link, PeerLinkInbox inbox, ILifetime attempt)
     {
         try
         {
@@ -212,24 +206,21 @@ internal sealed class PeerPair
         if (_state == PeerPairState.Gone)
             return;
 
-        CancelRetry();
+        _retry.Cancel();
         EndAttempt();
 
         var attempt = _lifetime.Child();
-        var tunnel = _control.Tunnels.Open(attempt, _remoteIndex);
-        var inbox = new PeerLinkInbox(_options.Channels.Count, attempt);
 
-        TunnelPeerLink.Listen(tunnel, inbox, _remoteIndex, attempt);
+        // The offering side opens the tunnel after a failed direct connection; a player without direct connections
+        // opens it for any role.
+        var shouldRepeatHello = _role == WebRtcPeerRole.Offer || _meshOptions.IsDirectAllowed == false;
+        var (tunnel, inbox) = PeerPairAttempts.OpenTunnel(
+            _control, _remoteIndex, _options.Channels.Count, shouldRepeatHello, _meshOptions.ReconnectDelay, attempt);
 
         _attempt = attempt;
         _tunnel = tunnel;
         _state = PeerPairState.Connected;
         tunnel.Closed.Advise(attempt, info => OnTunnelClosed(tunnel, info));
-
-        // The offering side opens the tunnel after a failed direct connection; a player without direct connections
-        // opens it for any role.
-        if (_role == WebRtcPeerRole.Offer || _meshOptions.IsDirectAllowed == false)
-            PeerTunnelHello.Repeat(tunnel, _meshOptions.ReconnectDelay, attempt).NoAwait();
 
         _publication.Prepare(id => new TunnelPeerLink(tunnel, inbox, _remoteIndex, id, attempt.Child()), inbox);
         TryPublish();
@@ -237,7 +228,7 @@ internal sealed class PeerPair
 
     private void OnDirectClosed(WebRtcPeerLink link, SocketCloseInfo info)
     {
-        // Before the open the loss is the failure of ConnectAsync.
+        // Before the open the loss is the failure of ConnectDirect.
         if (_state != PeerPairState.Connected || _direct != link)
             return;
 
@@ -276,11 +267,6 @@ internal sealed class PeerPair
 
         _log.Info("A new try of the connection to {RemoteIndex}", _remoteIndex);
         Begin();
-    }
-
-    private void CancelRetry()
-    {
-        _retry.Cancel();
     }
 
     private void EndAttempt()

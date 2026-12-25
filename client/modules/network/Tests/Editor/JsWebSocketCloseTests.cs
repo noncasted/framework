@@ -79,6 +79,78 @@ public class JsWebSocketCloseTests
         }
     });
 
+    // Drop while connecting (before OnBrowserOpen) fails WaitOpened, ignores late OnBrowserOpen and blocks Connect.
+    [UnityTest]
+    public IEnumerator DropWhileConnecting_FailsWaitOpened_AndIgnoresLateOpen() => UniTask.ToCoroutine(async () =>
+    {
+        var lifetime = new Lifetime();
+        var socket = Create(lifetime);
+        var closed = new List<SocketCloseInfo>();
+        socket.Closed.Advise(lifetime, closed.Add);
+
+        try
+        {
+            var wait = (UniTask)Call(socket, "WaitOpened");
+
+            socket.Drop("cancelled");
+            Call(socket, "OnBrowserOpen");
+
+            try
+            {
+                await wait.Timeout(TimeSpan.FromSeconds(5));
+                Assert.Fail("WaitOpened succeeded after Drop");
+            }
+            catch (WebSocketClosedException exception)
+            {
+                Assert.AreEqual(SocketCloseInfo.AbnormalClosure, exception.Code);
+            }
+
+            Assert.AreEqual(1, closed.Count);
+            Assert.AreEqual(SocketCloseInfo.AbnormalClosure, closed[0].Code);
+
+            try
+            {
+                await socket.Connect();
+                Assert.Fail("Connect succeeded on a dropped socket");
+            }
+            catch (WebSocketClosedException exception)
+            {
+                Assert.AreEqual(SocketCloseInfo.AbnormalClosure, exception.Code);
+            }
+        }
+        finally
+        {
+            lifetime.Terminate();
+        }
+    });
+
+    // Drop drains buffered messages before notifying Closed so frames received prior to Drop are not lost.
+    [Test]
+    public void Drop_DrainsInboxBeforeClosed()
+    {
+        var lifetime = new Lifetime();
+        var socket = Create(lifetime);
+        var order = new List<string>();
+
+        socket.Received.Advise(lifetime, bytes => order.Add($"msg:{bytes[0]}"));
+        socket.Closed.Advise(lifetime, info => order.Add($"closed:{info.Code}"));
+
+        try
+        {
+            Call(socket, "OnBrowserOpen");
+            Call(socket, "OnBrowserMessage", (object)new byte[] { 1 });
+            Call(socket, "OnBrowserMessage", (object)new byte[] { 2 });
+
+            socket.Drop("test");
+
+            CollectionAssert.AreEqual(new[] { "msg:1", "msg:2", $"closed:{SocketCloseInfo.AbnormalClosure}" }, order);
+        }
+        finally
+        {
+            lifetime.Terminate();
+        }
+    }
+
     private static JsWebSocket Create(IReadOnlyLifetime lifetime)
     {
         var socket = (JsWebSocket)FormatterServices.GetUninitializedObject(typeof(JsWebSocket));

@@ -105,7 +105,8 @@ var LibraryJsWebRtcPeer = {
                 }
                 try {
                     {{{ makeDynCall('vi', 'jsWebRtcState.onOpen') }}}(handler.id);
-                } catch (_) {
+                } catch (error) {
+                    console.error("[JsWebRtcPeer] onOpen callback failed:", error);
                 }
             };
 
@@ -126,7 +127,8 @@ var LibraryJsWebRtcPeer = {
                     buffer = _malloc(data.length);
                     HEAPU8.set(data, buffer);
                     {{{ makeDynCall('viii', 'jsWebRtcState.onMessage') }}}(handler.id, buffer, data.length);
-                } catch (_) {
+                } catch (error) {
+                    console.error("[JsWebRtcPeer] onMessage callback failed:", error);
                 } finally {
                     if (buffer !== 0) {
                         _free(buffer);
@@ -305,7 +307,14 @@ var LibraryJsWebRtcPeer = {
             handler.channel.onmessage = null;
             handler.channel.onclose = null;
             handler.channel.onerror = null;
-            try { handler.channel.close(); } catch (_) {}
+            if (handler.channel.readyState !== "closed") {
+                try {
+                    handler.channel.close();
+                } catch (error) {
+                    // Teardown: log and continue freeing the peer connection.
+                    console.error("[JsWebRtcPeer] channel.close failed during free:", error);
+                }
+            }
         }
 
         if (handler.pc) {
@@ -313,7 +322,14 @@ var LibraryJsWebRtcPeer = {
             handler.pc.onnegotiationneeded = null;
             handler.pc.ondatachannel = null;
             handler.pc.onconnectionstatechange = null;
-            try { handler.pc.close(); } catch (_) {}
+            if (handler.pc.signalingState !== "closed") {
+                try {
+                    handler.pc.close();
+                } catch (error) {
+                    // Teardown: log any browser error while closing the peer connection.
+                    console.error("[JsWebRtcPeer] pc.close failed during free:", error);
+                }
+            }
         }
     }
 };

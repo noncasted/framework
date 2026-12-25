@@ -73,6 +73,93 @@ public class NetworkPropertiesCollectorTests
         world.Lifetime.Terminate();
     });
 
+    // Remote update arrives while a local write is still unsent (dirty): the local value is preserved, its version
+    // tracks the remote version, and the next sync sends the local value with version + 1.
+    [UnityTest]
+    public IEnumerator RemoteUpdate_WhileLocalPropertyDirty_KeepsLocalValueAndAdvancesVersion() => UniTask.ToCoroutine(async () =>
+    {
+        var world = new World();
+
+        world.Object.Property.Set(5);
+        Assert.IsTrue(world.Object.Property.IsDirty);
+        Assert.AreEqual(0, world.Object.Property.Version);
+
+        world.Objects.ApplyUpdate(new SharedSessionObject.PropertyUpdate
+        {
+            ObjectId = ObjectId,
+            PropertyId = PropertyId,
+            Value = Bytes(9),
+            Version = 4
+        });
+
+        Assert.AreEqual(5, world.Object.Property.Value, "unsent local value is not overwritten");
+        Assert.IsTrue(world.Object.Property.IsDirty);
+        Assert.AreEqual(4, world.Object.Property.Version);
+
+        await world.Sync();
+
+        Assert.AreEqual(1, world.Writer.OneWays.Count);
+        Assert.IsFalse(world.Object.Property.IsDirty);
+        Assert.AreEqual(5, world.Object.Property.Version);
+        Assert.AreEqual(5, world.Object.Property.Value);
+
+        // Stale update <= 5 is ignored; newer update 6 is applied.
+        world.Objects.ApplyUpdate(new SharedSessionObject.PropertyUpdate
+        {
+            ObjectId = ObjectId,
+            PropertyId = PropertyId,
+            Value = Bytes(12),
+            Version = 5
+        });
+
+        Assert.AreEqual(5, world.Object.Property.Value);
+
+        world.Objects.ApplyUpdate(new SharedSessionObject.PropertyUpdate
+        {
+            ObjectId = ObjectId,
+            PropertyId = PropertyId,
+            Value = Bytes(15),
+            Version = 6
+        });
+
+        Assert.AreEqual(15, world.Object.Property.Value);
+        world.Lifetime.Terminate();
+    });
+
+    // When WriteOneWay throws, dirty state and versions are preserved so the next sync retries the send.
+    [UnityTest]
+    public IEnumerator WriteOneWayThrows_PreservesDirtyStateAndVersion() => UniTask.ToCoroutine(async () =>
+    {
+        var world = new World();
+        world.Writer.SetThrowOnWrite(true);
+
+        world.Object.Property.Set(42);
+
+        Exception caught = null;
+
+        try
+        {
+            await world.Sync();
+        }
+        catch (InvalidOperationException exception)
+        {
+            caught = exception;
+        }
+
+        Assert.IsNotNull(caught);
+        Assert.IsTrue(world.Object.Property.IsDirty, "dirty flag stays set after failed write");
+        Assert.AreEqual(0, world.Object.Property.Version, "version does not advance after failed write");
+        Assert.AreEqual(0, world.Writer.OneWays.Count);
+
+        world.Writer.SetThrowOnWrite(false);
+        await world.Sync();
+
+        Assert.AreEqual(1, world.Writer.OneWays.Count);
+        Assert.IsFalse(world.Object.Property.IsDirty);
+        Assert.AreEqual(1, world.Object.Property.Version);
+        world.Lifetime.Terminate();
+    });
+
     private static byte[] Bytes(int value)
     {
         var property = new NetworkProperty<int>(0);
@@ -159,10 +246,23 @@ public class NetworkPropertiesCollectorTests
     {
         public readonly List<INetworkContext> OneWays = new();
 
+        private bool _throwOnWrite;
+
         public bool IsClosed => false;
         public object CurrentRun => this;
 
-        public void WriteOneWay(ReadOnlySpan<byte> message) => OneWays.Add(((OneWayMessageFromClient)MemoryPackSerializer.Deserialize<IMessageFromClient>(message)).Context);
+        public void SetThrowOnWrite(bool value)
+        {
+            _throwOnWrite = value;
+        }
+
+        public void WriteOneWay(ReadOnlySpan<byte> message)
+        {
+            if (_throwOnWrite == true)
+                throw new InvalidOperationException("write failed");
+
+            OneWays.Add(((OneWayMessageFromClient)MemoryPackSerializer.Deserialize<IMessageFromClient>(message)).Context);
+        }
         public void WriteOneWay(INetworkContext value) => OneWays.Add(value);
         public UniTask<T> WriteRequest<T>(INetworkContext commandContext) => throw new NotSupportedException();
         public void WriteResponse(INetworkContext commandContext, int requestId) => throw new NotSupportedException();

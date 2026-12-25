@@ -44,17 +44,29 @@ public class NetworkSession : INetworkSession
 
     public async UniTask Start(IReadOnlyLifetime lifetime, string serverUrl, string ticket)
     {
+        if (_lifetime is { IsTerminated: false })
+            throw new InvalidOperationException("[Network] [Session] Session is already started");
+
         _lifetime = lifetime.Child();
 
-        _log.Info("Starting session connection...");
-        await _connection.Connect(_lifetime, serverUrl, ticket);
-        _log.Info("Session connection established.");
-        _log.Info("Waiting for local user data...");
-        await WaitLocalUser();
+        try
+        {
+            _log.Info("Starting session connection...");
+            await _connection.Connect(_lifetime, serverUrl, ticket);
+            _log.Info("Session connection established.");
+            _log.Info("Waiting for local user data...");
+            await WaitLocalUser();
 
-        _log.Info("Local user data received.");
-        _log.Info("Starting session services");
-        await _callbacks.InvokeSessionSetupCompleted(_lifetime);
+            _log.Info("Local user data received.");
+            _log.Info("Starting session services");
+            await _callbacks.InvokeSessionSetupCompleted(_lifetime);
+        }
+        catch
+        {
+            _lifetime.Terminate();
+            _lifetime = null;
+            throw;
+        }
     }
 
     // The server sends the local user right after the authorization. A connection lost before it never brings
