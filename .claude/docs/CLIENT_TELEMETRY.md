@@ -9,7 +9,7 @@ and their host: [BACKEND_CLIENT_TELEMETRY_TEST_HOST.md](BACKEND_CLIENT_TELEMETRY
 - The transport, one of two: `AddSocketClientTelemetry(options)` over the meta socket, which the game gives as
   `ITelemetrySocket`, so it is called in the scope of the meta backend (`Internal.Telemetry.Socket`, compiled only with the
   `network` package, `FRAMEWORK_NETWORK`); or `AddHttpClientTelemetry(options, TelemetryHttpOptions)`, JSON POSTs of
-  `JsonUtility` to `<BaseUrl>/start|batch|end|startup` (`fetch` of the page on WebGL, System.Net.Http elsewhere; no
+  `JsonUtility` to `<BaseUrl>/start|batch|end|startup|crash` (`fetch` of the page on WebGL, System.Net.Http elsewhere; no
   MemoryPack, network or UnityWebRequest; a failure is a warning and a new link).
 - `IClientTelemetry`: `StartSession(lifetime, tags)` per part of the game, `Mark`, `SendStartupTrace` after every
   authorization of the socket. Nothing runs without a session.
@@ -40,8 +40,7 @@ what the code does not say at a glance:
   `web.gl.context_lost`, the marks `webgl.context_lost` / `webgl.context_restored`, the error `WebGL context lost`. Unity
   stops its player loop while the context is lost, so all this is sent only after a restore; without one the samples just
   stop and the session closes as `lost`. A loss outside a session waits on the page and comes once with the next one.
-- The page: the marks `page.*` (hidden / visible, pagehide, pageshow, freeze / resume, fullscreen, resize with the sizes,
-  collapsed) and `audio.context.<state>` of the `AudioContext` of Unity.
+- The page: the marks `page.*` (hidden / visible, pagehide, pageshow, freeze / resume, fullscreen, resize with the sizes) and `audio.context.<state>` of the `AudioContext` of Unity.
 - Loads of assets in a session: the marks `load.start` / `end` / `failed` / `slow` / `unfinished` with the key and the
   duration (`AssetLoads` of the core; `slowLoadSeconds` of the options).
 - The warnings of the log of Unity go as the level `Warning` under their own limits.
@@ -55,6 +54,6 @@ what the code does not say at a glance:
   via `TelemetryCrashInjection`): on `AddHttpClientTelemetry`, `WebTelemetryHttp` registers the HTTP base url with JS at
   scope construction so fatal WASM traps (`RuntimeError: unreachable`, OOM, dead WASM) and errors between sessions are
   posted directly from JS with `fetch(..., { keepalive: true })` (to the active session's `/batch`, waiting for any
-  in-flight request, or a standalone `/start` `["crash"]` -> `/batch` -> `/end` session) without re-entering halted WASM;
+  in-flight request, or a standalone `/crash` `["crash"]` report with `/start` -> `/batch` -> `/end` fallback on 404/405) without re-entering halted WASM;
   templates that call `window.telemetryCrash.configure({ baseUrl, buildVersion })` and `.report(...)` also capture
   pre-WASM load failures (`["boot_crash"]`) and hand off cleanly once Unity starts.

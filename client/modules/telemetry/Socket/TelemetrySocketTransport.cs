@@ -59,9 +59,9 @@ public class TelemetrySocketTransport : ITelemetryTransport
     {
         get
         {
-            var writer = _socket.Connection.Writer;
+            var writer = _socket.Connection?.Writer;
 
-            return writer.IsClosed ? null : writer.CurrentRun;
+            return writer == null || writer.IsClosed ? null : writer.CurrentRun;
         }
     }
 
@@ -82,9 +82,9 @@ public class TelemetrySocketTransport : ITelemetryTransport
     // of the game) is a bug and goes up to the session, which writes its line.
     private async UniTask<T> Request<T>(INetworkContext request) where T : class
     {
-        var writer = _socket.Connection.Writer;
+        var writer = _socket.Connection?.Writer;
 
-        if (writer.IsClosed)
+        if (writer == null || writer.IsClosed)
             return null;
 
         try

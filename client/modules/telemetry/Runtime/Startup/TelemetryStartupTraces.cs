@@ -33,6 +33,12 @@ public static class TelemetryStartupTraces
         {
             if (TryAdd(spans, ref bytes, Renamed(span, Clean(span.Name, names))) == false)
                 return Trace(startupId, device, trace, isFinal, page, spans, names);
+
+            if (watch.Elapsed.TotalMilliseconds < frameBudgetMs)
+                continue;
+
+            await UniTask.Yield();
+            watch.Restart();
         }
 
         foreach (var span in trace.Spans)

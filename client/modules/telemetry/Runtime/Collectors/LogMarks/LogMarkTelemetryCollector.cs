@@ -15,13 +15,13 @@ public class LogMarkTelemetryCollector : ILogSink, ITelemetryCollector, ITelemet
         _clock = clock;
     }
 
-    public const int MaxPending = 64;
-
     private readonly TelemetryBuffer _buffer;
     private readonly ITelemetryClock _clock;
     private readonly object _lock = new();
     private readonly List<PendingMark> _pending = new(MaxPending);
     private readonly List<PendingMark> _taken = new(MaxPending);
+
+    public const int MaxPending = 64;
 
     public void Start(IReadOnlyLifetime running)
     {
@@ -37,12 +37,12 @@ public class LogMarkTelemetryCollector : ILogSink, ITelemetryCollector, ITelemet
         if (record.IsMark == false)
             return;
 
-        var mark = new PendingMark(_clock.ElapsedMilliseconds, NameOf(record.Level), DetailOf(record));
-
         lock (_lock)
         {
-            if (_pending.Count < MaxPending)
-                _pending.Add(mark);
+            if (_pending.Count >= MaxPending)
+                return;
+
+            _pending.Add(new PendingMark(_clock.ElapsedMilliseconds, NameOf(record.Level), DetailOf(record)));
         }
     }
 

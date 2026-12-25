@@ -87,7 +87,7 @@ var LibraryTelemetryBrowserErrors = {
             // The boundary of the page: the module has no way to the managed side any more, the page must not hear about
             // it. Hand the error to the pure-JS crash channel if available and stop calling into the dead module.
             _TelemetryBrowserErrorsStop();
-            telemetryBrowserErrorsSendCrash(messageText || String(message).slice(0, state.maxMessage), stackText, sourceEvent);
+            telemetryBrowserErrorsSendCrash(messageText || 'Script error', stackText, sourceEvent);
         } finally {
             if (messagePointer) {
                 try {
@@ -122,8 +122,21 @@ var LibraryTelemetryBrowserErrors = {
         }
 
         state.onError = function (event) {
-            var error = event.error;
-            telemetryBrowserErrorsReport(event.message || (error && error.message) || 'Script error', (error && error.stack) || '', error, event);
+            var message = 'Script error';
+            var stack = '';
+            var error = null;
+
+            try {
+                error = event.error;
+                message = event.message || (error && error.message) || 'Script error';
+                stack = (error && error.stack) || '';
+            } catch (ignored) {
+                message = 'Script error';
+                stack = '';
+                error = null;
+            }
+
+            telemetryBrowserErrorsReport(message, stack, error, event);
         };
 
         // What was rejected may be anything, a getter that throws too. Only an error or a string says something.

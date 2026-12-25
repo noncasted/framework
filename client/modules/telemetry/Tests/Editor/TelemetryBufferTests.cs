@@ -47,16 +47,41 @@ public class TelemetryBufferTests
         var fixture = new TelemetryFixture();
         fixture.Buffer.Open();
 
-        for (var time = 0; time < TelemetryLimits.MaxErrorsPerBatch + 5; time++)
+        for (var time = 0; time < TelemetryBuffer.ErrorsCapacity + 5; time++)
         {
             fixture.Clock.Set(time);
             fixture.Errors.Add(TelemetryErrorLevel.Error, null, "failed", null, 1);
         }
 
-        var errors = fixture.Writer.WriteNext().Errors;
+        var batches = fixture.Writer.WriteAll();
+        var errors = batches.SelectMany(batch => batch.Errors).ToArray();
 
-        Assert.AreEqual(TelemetryLimits.MaxErrorsPerBatch, errors.Count);
+        Assert.AreEqual(TelemetryBuffer.ErrorsCapacity, errors.Length);
         Assert.AreEqual(5, errors[0].Time);
+        Assert.IsTrue(batches.All(batch => batch.Errors.Count <= TelemetryLimits.MaxErrorsPerBatch));
+    }
+
+    [Test]
+    public void Errors_MoreThanBatchLimit_AllPreservedAndSplitAcrossBatches()
+    {
+        var fixture = new TelemetryFixture();
+        fixture.Buffer.Open();
+        const int total = 50;
+
+        for (var i = 0; i < total; i++)
+        {
+            fixture.Clock.Set(i);
+            fixture.Errors.Add(TelemetryErrorLevel.Error, null, $"error {i}", null, 1);
+        }
+
+        var batches = fixture.Writer.WriteAll();
+
+        Assert.AreEqual(2, batches.Count);
+        Assert.AreEqual(TelemetryLimits.MaxErrorsPerBatch, batches[0].Errors.Count);
+        Assert.AreEqual(total - TelemetryLimits.MaxErrorsPerBatch, batches[1].Errors.Count);
+        CollectionAssert.AreEqual(
+            Enumerable.Range(0, total).Select(i => (long)i),
+            batches.SelectMany(batch => batch.Errors).Select(error => error.Time));
     }
 
     [Test]

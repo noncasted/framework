@@ -7,7 +7,7 @@ using Cysharp.Threading.Tasks;
 namespace Global.Telemetry;
 
 // System.Net.Http outside the page: the editor and the native players. BaseUrl must be absolute here.
-public class NetTelemetryHttp : ITelemetryHttp
+public class NetTelemetryHttp : ITelemetryHttp, IDisposable
 {
     public NetTelemetryHttp(TelemetryHttpOptions options)
     {
@@ -17,6 +17,11 @@ public class NetTelemetryHttp : ITelemetryHttp
 
     private readonly TelemetryHttpOptions _options;
     private readonly HttpClient _client;
+
+    public void Dispose()
+    {
+        _client.Dispose();
+    }
 
     public async UniTask<string> Post(string path, string json)
     {

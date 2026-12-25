@@ -154,6 +154,37 @@ public class TelemetryErrorLimitsTests
     }
 
     [Test]
+    public void RepeatingDistinctErrorsAbove32_AllStayMemoized_AndFifoEvictsOldest()
+    {
+        var cleaner = new TelemetryTextCleaner();
+        const int count = 50;
+
+        for (var i = 0; i < count; i++)
+        {
+            cleaner.BeginPass();
+            Assert.IsTrue(cleaner.TryCleanMessage($"Distinct error {i}", out _));
+        }
+
+        // All 50 stay cached: one pass handles every one of them without spending scrub budget.
+        cleaner.BeginPass();
+
+        for (var i = 0; i < count; i++)
+            Assert.IsTrue(cleaner.TryCleanMessage($"Distinct error {i}", out _));
+
+        // Fill up to capacity + 1: only entry 0 is evicted by FIFO, entry 1..MaxMemoTexts stay cached.
+        for (var i = count; i <= TelemetryErrorLimits.MaxMemoTexts; i++)
+        {
+            cleaner.BeginPass();
+            Assert.IsTrue(cleaner.TryCleanMessage($"Distinct error {i}", out _));
+        }
+
+        cleaner.BeginPass();
+
+        for (var i = 1; i <= TelemetryErrorLimits.MaxMemoTexts; i++)
+            Assert.IsTrue(cleaner.TryCleanMessage($"Distinct error {i}", out _));
+    }
+
+    [Test]
     public void ManyGroupsAtOnce_LimitPerWindow_RestWaits()
     {
         LogAssert.ignoreFailingMessages = true;

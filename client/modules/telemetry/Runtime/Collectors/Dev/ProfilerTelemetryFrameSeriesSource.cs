@@ -12,16 +12,25 @@ public class ProfilerTelemetryFrameSeriesSource : ITelemetryFrameSeriesSource
     // The frames of one sample with room: 1 s at 240 fps.
     private const int Capacity = 256;
 
-    private Dictionary<string, string> _categories;
-    private HashSet<(string Category, string Name)> _available;
+    private readonly Dictionary<string, string> _categories = new();
+    private readonly HashSet<(string Category, string Name)> _available = new();
+    private bool _isLoaded;
 
     public bool TryOpenCounter(IReadOnlyLifetime lifetime, string category, string name, out ITelemetryFrameSeries series)
     {
         series = null;
-        ReadAvailable();
+        var refreshed = EnsureLoaded();
 
         if (_available.Contains((category, name)) == false)
-            return false;
+        {
+            if (refreshed)
+                return false;
+
+            RefreshAvailable();
+
+            if (_available.Contains((category, name)) == false)
+                return false;
+        }
 
         var recorder = ProfilerRecorder.StartNew(new ProfilerCategory(category), name, Capacity);
 
@@ -34,9 +43,15 @@ public class ProfilerTelemetryFrameSeriesSource : ITelemetryFrameSeriesSource
 
     public ITelemetryFrameSeries OpenMarker(IReadOnlyLifetime lifetime, string name)
     {
-        ReadAvailable();
+        var refreshed = EnsureLoaded();
 
-        var category = _categories.TryGetValue(name, out var known) ? new ProfilerCategory(known) : ProfilerCategory.Scripts;
+        if (_categories.TryGetValue(name, out var known) == false && refreshed == false)
+        {
+            RefreshAvailable();
+            _categories.TryGetValue(name, out known);
+        }
+
+        var category = known != null ? new ProfilerCategory(known) : ProfilerCategory.Scripts;
 
         return Opened(lifetime, ProfilerRecorder.StartNew(category, name, Capacity));
     }
@@ -48,16 +63,23 @@ public class ProfilerTelemetryFrameSeriesSource : ITelemetryFrameSeriesSource
         return series;
     }
 
-    private void ReadAvailable()
+    private bool EnsureLoaded()
     {
-        if (_available != null)
-            return;
+        if (_isLoaded)
+            return false;
 
+        RefreshAvailable();
+        return true;
+    }
+
+    private void RefreshAvailable()
+    {
+        _isLoaded = true;
         var handles = new List<ProfilerRecorderHandle>();
         ProfilerRecorderHandle.GetAvailable(handles);
 
-        _available = new HashSet<(string, string)>();
-        _categories = new Dictionary<string, string>();
+        _available.Clear();
+        _categories.Clear();
 
         foreach (var handle in handles)
         {

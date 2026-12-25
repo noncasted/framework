@@ -148,4 +148,16 @@ public class TelemetryScrubberTests
         StringAssert.Contains("wasm-function[46561]:0x4a2f", scrubbed);
         Assert.AreEqual(scrubbed, TelemetryScrubber.Scrub(scrubbed));
     }
+
+    [Test]
+    public void Scrub_BracedPlaceholder_Matches32CharLimit()
+    {
+        var len31 = new string('a', 31);
+        var len32 = new string('a', 32);
+        var len33 = new string('a', 33);
+
+        Assert.AreEqual("{<id>}", TelemetryScrubber.Scrub("{" + len31 + "}"));
+        Assert.AreEqual("{<id>}", TelemetryScrubber.Scrub("{" + len32 + "}"));
+        Assert.AreEqual("{<str>}", TelemetryScrubber.Scrub("{" + len33 + "}"));
+    }
 }

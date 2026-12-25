@@ -4,6 +4,7 @@ namespace Global.Telemetry.Tests;
 public class MemoryTraceStore : ITelemetryTraceStore
 {
     public string Text { get; private set; }
+    public int Writes { get; private set; }
 
     public string Read()
     {
@@ -13,6 +14,7 @@ public class MemoryTraceStore : ITelemetryTraceStore
     public void Write(string text)
     {
         Text = text;
+        Writes++;
     }
 
     public void Clear()

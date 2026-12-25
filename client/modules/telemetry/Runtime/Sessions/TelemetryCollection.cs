@@ -37,6 +37,8 @@ public class TelemetryCollection
     private readonly TelemetrySessionTrace _trace;
     private readonly IReadOnlyList<ITelemetryLiveCollector> _liveCollectors;
 
+    public TelemetryBuffer Buffer => _buffer;
+
     public ILifetime Begin()
     {
         var running = new Lifetime();
@@ -52,8 +54,17 @@ public class TelemetryCollection
 
     public void Sample()
     {
-        _sampler.Sample();
-        _trace.Sampled(_clock.ElapsedMilliseconds);
+        _trace.BeginBatch();
+
+        try
+        {
+            _sampler.Sample();
+            _trace.Sampled(_clock.ElapsedMilliseconds);
+        }
+        finally
+        {
+            _trace.EndBatch();
+        }
     }
 
     public void AddMark(string name)

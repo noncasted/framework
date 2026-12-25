@@ -126,6 +126,30 @@ public class TelemetryStartupReport : IScopeSetup
             _options.StartupFrameBudgetMs,
             _page.Read());
 
+        var current = _transport.Link;
+
+        if (current == null)
+        {
+            Refuse(isCallOfTheGame, "no open connection");
+            return;
+        }
+
+        if (current != link)
+        {
+            if (isCallOfTheGame == false)
+                return;
+
+            Begin(current);
+            message = new TelemetryStartupTrace(
+                Guid.Empty,
+                message.Device,
+                message.Name,
+                message.IsFinal,
+                message.DurationMs,
+                message.Frames,
+                message.Spans);
+        }
+
         Accept(await _transport.SendStartup(message), isFinal);
     }
 

@@ -12,8 +12,6 @@ public class FrameTimingsTelemetryCollector : ITelemetryCollector, ITelemetryLiv
         _timings = timings;
     }
 
-    public const int ProbeFrames = 120;
-
     private readonly IUpdater _updater;
     private readonly ITelemetryFrameTimings _timings;
     private readonly FrameTimingAverage _cpu = new();
@@ -22,6 +20,8 @@ public class FrameTimingsTelemetryCollector : ITelemetryCollector, ITelemetryLiv
 
     private ILifetime _listening;
     private int _probeFramesLeft = ProbeFrames;
+
+    public const int ProbeFrames = 120;
 
     public void Start(IReadOnlyLifetime running)
     {

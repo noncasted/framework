@@ -32,7 +32,7 @@ public class WebTelemetryHttp : ITelemetryHttp
         var completion = new UniTaskCompletionSource<string>();
 
         _pending.Add(id, completion);
-        TelemetryHttpPost(id, _options.BaseUrl + path, json, (int)(_options.TimeoutSeconds * 1000f), OnDone);
+        TelemetryHttpPost(id, _options.BaseUrl + path, json, _options.TimeoutMilliseconds, OnDone);
 
         try
         {

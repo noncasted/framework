@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using Cysharp.Threading.Tasks;
 using Internal;
@@ -79,6 +80,9 @@ public class ClientTelemetry : IClientTelemetry
 
     public void AddCollector(IReadOnlyLifetime lifetime, ITelemetryCollector collector)
     {
+        if (collector == null)
+            throw new ArgumentNullException(nameof(collector));
+
         if (_options.IsEnabled)
             _added.Add(lifetime, collector);
     }

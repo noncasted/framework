@@ -331,4 +331,67 @@ public class TelemetryStartupReportTests
 
         Assert.IsFalse(transport.Calls.Any(call => call.Kind == TelemetryCallKind.Start));
     }
+
+    [UnityTest]
+    public IEnumerator LinkChangesDuringBuild_CallOfTheGame_SendsWithEmptyIdOnNewLink() => UniTask.ToCoroutine(async () =>
+    {
+        var fixture = new TelemetryFixture();
+        var options = new ClientTelemetryOptions(enabledInEditor: true, startupFrameBudgetMs: 0d);
+        var report = new TelemetryStartupReport(
+            options,
+            fixture.StartupSource,
+            fixture.Transport,
+            fixture.Gate,
+            new FixedDeviceSource(new TelemetryDevice()),
+            new TelemetryStartupPage(fixture.PageTimeline, fixture.StartupSource));
+        report.OnSetup(_lifetime);
+
+        var spans = new[]
+        {
+            new ProfilerSpanData { Id = 0, ParentId = -1, Name = "a" },
+            new ProfilerSpanData { Id = 1, ParentId = 0, Name = "b" }
+        };
+        fixture.StartupSource.Open(FakeTelemetryStartupSource.Trace("Open", spans));
+        report.Send();
+        await UniTask.WaitUntil(() => fixture.Transport.Startups.Count == 1).Timeout(TimeSpan.FromSeconds(5));
+
+        fixture.StartupSource.Close(FakeTelemetryStartupSource.Trace("Closed", spans));
+        report.Send();
+        fixture.Transport.OpenLink();
+        await UniTask.WaitUntil(() => fixture.Transport.Startups.Count == 2).Timeout(TimeSpan.FromSeconds(5));
+
+        Assert.AreEqual(Guid.Empty, fixture.Transport.Startups[1].StartupId);
+        Assert.AreEqual(_second, report.Id);
+    });
+
+    [UnityTest]
+    public IEnumerator LinkClosesDuringBuild_NothingSent() => UniTask.ToCoroutine(async () =>
+    {
+        var fixture = new TelemetryFixture();
+        var options = new ClientTelemetryOptions(enabledInEditor: true, startupFrameBudgetMs: 0d);
+        var report = new TelemetryStartupReport(
+            options,
+            fixture.StartupSource,
+            fixture.Transport,
+            fixture.Gate,
+            new FixedDeviceSource(new TelemetryDevice()),
+            new TelemetryStartupPage(fixture.PageTimeline, fixture.StartupSource));
+        report.OnSetup(_lifetime);
+
+        var spans = new[]
+        {
+            new ProfilerSpanData { Id = 0, ParentId = -1, Name = "a" },
+            new ProfilerSpanData { Id = 1, ParentId = 0, Name = "b" }
+        };
+        fixture.StartupSource.Open(FakeTelemetryStartupSource.Trace("Open", spans));
+        LogAssert.Expect(LogType.Log, new System.Text.RegularExpressions.Regex("\\[Telemetry\\]"));
+        report.Send();
+        fixture.Transport.CloseLink();
+
+        await UniTask.Yield();
+        await UniTask.Yield();
+        await UniTask.Yield();
+
+        Assert.IsEmpty(fixture.Transport.Startups);
+    });
 }

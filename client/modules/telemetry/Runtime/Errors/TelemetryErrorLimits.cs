@@ -10,8 +10,8 @@ public static class TelemetryErrorLimits
     // nothing, so this only cuts a message with a new id each time: such a stream counts less than it happened.
     public const int MaxScrubsPerPass = 8;
 
-    // The known texts, by kind of text. When full the memo starts over: the price is one more scrubbing.
-    public const int MaxMemoTexts = 32;
+    // The known texts, by kind of text. When full the oldest entry is evicted so repeating errors keep their cache hits.
+    public const int MaxMemoTexts = MaxGroups + MaxWarningGroups;
 
     // Different errors of a session. A new one over it is lost, the known ones go on counting.
     public const int MaxGroups = 64;

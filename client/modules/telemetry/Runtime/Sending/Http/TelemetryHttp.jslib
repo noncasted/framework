@@ -301,9 +301,17 @@ var LibraryTelemetryHttp = {
             if (state.managedActive)
                 return;
 
-            var error = event.error;
-            var message = event.message || (error && error.message) || 'Script error';
-            var stack = (error && error.stack) || '';
+            var message = 'Script error';
+            var stack = '';
+
+            try {
+                var error = event.error;
+                message = event.message || (error && error.message) || 'Script error';
+                stack = (error && error.stack) || '';
+            } catch (ignored) {
+                message = 'Script error';
+                stack = '';
+            }
 
             // Cross-origin third-party script errors have no stack and no detail: do not open a standalone crash session.
             if (!stack && (message === 'Script error.' || message === 'Script error'))

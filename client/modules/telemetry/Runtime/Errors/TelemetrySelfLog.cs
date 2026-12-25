@@ -17,8 +17,15 @@ public static class TelemetrySelfLog
         var wasInside = _isInside;
 
         _isInside = true;
-        Debug.LogException(exception);
-        _isInside = wasInside;
+
+        try
+        {
+            Debug.LogException(exception);
+        }
+        finally
+        {
+            _isInside = wasInside;
+        }
     }
 
     public static void Line(string text)
@@ -26,8 +33,15 @@ public static class TelemetrySelfLog
         var wasInside = _isInside;
 
         _isInside = true;
-        Debug.Log($"[Telemetry] {text}");
-        _isInside = wasInside;
+
+        try
+        {
+            Debug.Log($"[Telemetry] {text}");
+        }
+        finally
+        {
+            _isInside = wasInside;
+        }
     }
 
     // The top of the handling of errors: whatever breaks here, the game goes on.

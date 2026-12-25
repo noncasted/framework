@@ -94,9 +94,10 @@ public class TelemetryBatchWriter
     private IReadOnlyList<TelemetryBatchError> WriteErrors()
     {
         var errors = _buffer.Errors;
+        var limit = Math.Min(errors.Count, TelemetryLimits.MaxErrorsPerBatch);
         var written = new List<TelemetryBatchError>();
 
-        while (written.Count < errors.Count && TryTake(SizeOf(errors.At(written.Count))))
+        while (written.Count < limit && TryTake(SizeOf(errors.At(written.Count))))
         {
             var error = errors.At(written.Count);
             written.Add(new TelemetryBatchError(error.Time, error.Level, error.Category, error.Message, error.Stack, error.Repeat));

@@ -9,8 +9,8 @@ public class TelemetryTextCleaner
 {
     private const string _tooSlow = "<too slow to scrub>";
 
-    private readonly Dictionary<string, string> _messages = new();
-    private readonly Dictionary<string, string> _stacks = new();
+    private readonly Memo _messages = new();
+    private readonly Memo _stacks = new();
     private int _scrubsLeft;
 
     public void BeginPass()
@@ -31,11 +31,11 @@ public class TelemetryTextCleaner
     }
 
     // False: no budget in this pass for a new text.
-    private bool TryClean(Dictionary<string, string> memo, string raw, int limit, out string clean)
+    private bool TryClean(Memo memo, string raw, int limit, out string clean)
     {
         var cut = TelemetryLimits.Cut(raw, limit);
 
-        if (memo.TryGetValue(cut, out clean))
+        if (memo.TryGet(cut, out clean))
             return true;
 
         if (_scrubsLeft == 0)
@@ -43,11 +43,7 @@ public class TelemetryTextCleaner
 
         _scrubsLeft--;
         clean = TelemetryLimits.Cut(Scrub(cut), limit);
-
-        if (memo.Count == TelemetryErrorLimits.MaxMemoTexts)
-            memo.Clear();
-
-        memo[cut] = clean;
+        memo.Add(cut, clean);
         return true;
     }
 
@@ -61,6 +57,30 @@ public class TelemetryTextCleaner
         catch (RegexMatchTimeoutException)
         {
             return _tooSlow;
+        }
+    }
+
+    private class Memo
+    {
+        private readonly Dictionary<string, string> _entries = new(TelemetryErrorLimits.MaxMemoTexts);
+        private readonly string[] _keys = new string[TelemetryErrorLimits.MaxMemoTexts];
+        private int _next;
+
+        public bool TryGet(string key, out string value)
+        {
+            return _entries.TryGetValue(key, out value);
+        }
+
+        public void Add(string key, string value)
+        {
+            var oldest = _keys[_next];
+
+            if (oldest != null)
+                _entries.Remove(oldest);
+
+            _keys[_next] = key;
+            _entries[key] = value;
+            _next = (_next + 1) % _keys.Length;
         }
     }
 }

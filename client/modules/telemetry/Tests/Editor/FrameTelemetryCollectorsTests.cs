@@ -162,16 +162,34 @@ public class FrameTelemetryCollectorsTests
         Frame(clock, Phases());
 
         for (var i = 0; i < FrameSpikesTelemetryCollector.MaxMarked + 10; i++)
-        {
             Frame(clock, Phases(), before: 300d);
-            fixture.Buffer.Marks.RemoveOldest(fixture.Buffer.Marks.Count);
-        }
 
         spikes.Collect(sample);
         Assert.AreEqual(FrameSpikesTelemetryCollector.MaxMarked + 10, sample.Values["frame.spikes"]);
+        Assert.Greater(fixture.Buffer.Marks.Count, 0);
 
+        fixture.Buffer.Marks.RemoveOldest(fixture.Buffer.Marks.Count);
         Frame(clock, Phases(), before: 300d);
+        spikes.Collect(sample);
         Assert.AreEqual(0, fixture.Buffer.Marks.Count);
+    }
+
+    [Test]
+    public void Spikes_BufferedDuringFrame_FlushedOnStop()
+    {
+        var fixture = new TelemetryFixture();
+        var spikes = new FrameSpikesTelemetryCollector(fixture.Buffer, fixture.Clock, fixture.Page);
+        fixture.Buffer.Open();
+        spikes.Start(_running);
+        var clock = Clock(spikes);
+
+        Frame(clock, Phases());
+        Frame(clock, Phases(update: 300d));
+        Assert.AreEqual(0, fixture.Buffer.Marks.Count, "PlayerLoop only buffers pending spikes");
+
+        _running.Terminate();
+        var marks = Enumerable.Range(0, fixture.Buffer.Marks.Count).Select(i => fixture.Buffer.Marks.At(i).Name).ToArray();
+        CollectionAssert.AreEqual(new[] { "frame.spike", "frame.spike.update" }, marks);
     }
 
     [Test]
@@ -187,6 +205,7 @@ public class FrameTelemetryCollectorsTests
         fixture.Page.Hide();
         fixture.Page.Show();
         Frame(clock, Phases(), before: 5000d);
+        spikes.Collect(new RecordingSample());
 
         Assert.AreEqual(0, fixture.Buffer.Marks.Count);
     }

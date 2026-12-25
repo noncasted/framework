@@ -201,7 +201,7 @@ public class TelemetrySession
     private void OpenTrace(Guid sessionId)
     {
         _sessionId = sessionId;
-        _trace.Open(sessionId, _tags);
+        _trace.Open(sessionId, _tags, _collection.Buffer);
 
         if (_previous != null)
             _collection.AddMark(PreviousMark);

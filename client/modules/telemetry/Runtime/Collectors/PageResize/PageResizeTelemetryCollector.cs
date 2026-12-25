@@ -13,14 +13,14 @@ public class PageResizeTelemetryCollector : ITelemetryLiveCollector
         _clock = clock;
     }
 
-    public const int MaxMarks = 32;
-
     private const string Mark = "page.resize";
 
     private readonly ITelemetryPage _page;
     private readonly TelemetryBuffer _buffer;
     private readonly ITelemetryClock _clock;
     private int _marks;
+
+    public const int MaxMarks = 32;
 
     public void Start(IReadOnlyLifetime running)
     {

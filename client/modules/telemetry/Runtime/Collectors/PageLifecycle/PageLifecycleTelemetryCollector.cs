@@ -14,13 +14,13 @@ public class PageLifecycleTelemetryCollector : ITelemetryLiveCollector
         _clock = clock;
     }
 
-    // A tab switched back and forth all the time stops marking: its first events are the ones that tell.
-    public const int MaxMarks = 64;
-
     private readonly ITelemetryPage _page;
     private readonly TelemetryBuffer _buffer;
     private readonly ITelemetryClock _clock;
     private int _marks;
+
+    // A tab switched back and forth all the time stops marking: its first events are the ones that tell.
+    public const int MaxMarks = 64;
 
     public void Start(IReadOnlyLifetime running)
     {

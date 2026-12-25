@@ -13,9 +13,11 @@ public class TelemetryBuffer
     private readonly TelemetrySessionTrace _trace;
     private bool _isOpen;
 
+    public const int ErrorsCapacity = TelemetryErrorLimits.MaxGroups + TelemetryErrorLimits.MaxWarningGroups;
+
     public TelemetryRing<TelemetrySampleRecord> Samples { get; }
     public TelemetryRing<TelemetryMarkRecord> Marks { get; } = new(TelemetryLimits.MaxMarksPerBatch);
-    public TelemetryRing<TelemetryErrorRecord> Errors { get; } = new(TelemetryLimits.MaxErrorsPerBatch);
+    public TelemetryRing<TelemetryErrorRecord> Errors { get; } = new(ErrorsCapacity);
 
     public void Open()
     {

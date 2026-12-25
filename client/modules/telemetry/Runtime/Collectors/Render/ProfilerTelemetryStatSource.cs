@@ -8,12 +8,13 @@ namespace Global.Telemetry;
 // Asks the profiler for its list first: a recorder of a counter that does not exist may still look valid.
 public class ProfilerTelemetryStatSource : ITelemetryStatSource
 {
-    private HashSet<(string Category, string Name)> _available;
+    private readonly HashSet<(string Category, string Name)> _available = new();
+    private bool _isLoaded;
 
     public bool TryOpen(IReadOnlyLifetime lifetime, string category, string name, out ITelemetryStat stat)
     {
         stat = null;
-        _available ??= ReadAvailable();
+        EnsureLoaded();
 
         if (_available.Contains((category, name)) == false)
             return false;
@@ -30,19 +31,19 @@ public class ProfilerTelemetryStatSource : ITelemetryStatSource
         return true;
     }
 
-    private static HashSet<(string, string)> ReadAvailable()
+    private void EnsureLoaded()
     {
+        if (_isLoaded)
+            return;
+
+        _isLoaded = true;
         var handles = new List<ProfilerRecorderHandle>();
         ProfilerRecorderHandle.GetAvailable(handles);
-
-        var available = new HashSet<(string, string)>();
 
         foreach (var handle in handles)
         {
             var description = ProfilerRecorderHandle.GetDescription(handle);
-            available.Add((description.Category.Name, description.Name));
+            _available.Add((description.Category.Name, description.Name));
         }
-
-        return available;
     }
 }

@@ -305,4 +305,59 @@ public class TelemetrySessionTraceTests
 
         Assert.AreEqual(0, process.ExitCode, output + errors.Result);
     }
+
+    [UnityTest]
+    public IEnumerator PreAnswerMarksAndSamples_AreSeededWhenStartAnswers() => UniTask.ToCoroutine(async () =>
+    {
+        var transport = new GatedTransport();
+        var dead = new TelemetryFixture(transport: transport, sampleIntervalSeconds: 100f, sendIntervalSeconds: 100f);
+        dead.Telemetry.StartSession(new Lifetime(), "menu");
+        await UniTask.WaitUntil(() => transport.InFlight == 1).Timeout(TimeSpan.FromSeconds(5));
+
+        dead.Clock.Set(500);
+        dead.Buffer.AddMark(500, "load.start", "Group: Boot");
+        dead.Collector.Script(sample => sample.Gauge("frame.dt.max", 33d, TelemetryUnits.Milliseconds));
+        dead.Clock.Set(1000);
+        dead.Collection.Sample();
+        dead.Clock.Set(1500);
+        dead.Buffer.AddMark(1500, "page.hidden");
+
+        Assert.IsNull(dead.TraceStore.Text, "no trace before the server assigns an id");
+
+        transport.Answer();
+        await UniTask.WaitUntil(() => dead.TraceStore.Text != null).Timeout(TimeSpan.FromSeconds(5));
+
+        var next = new TelemetryFixture(traceStore: dead.TraceStore);
+        next.Telemetry.StartSession(new Lifetime(), "run");
+
+        var previous = PreviousOf(next, 0);
+        Assert.AreEqual(1000, previous.LastSampleTime);
+        CollectionAssert.AreEqual(new[] { "load.start", "page.hidden" }, previous.Marks.Select(mark => mark.Name));
+        Assert.AreEqual("Group: Boot", previous.Marks[0].Detail);
+        Assert.AreEqual(1, previous.Samples.Count);
+        var dtMax = previous.SampleNames.ToList().IndexOf("frame.dt.max");
+        Assert.AreEqual(33d, previous.Samples[0].Values[dtMax]);
+    });
+
+    [Test]
+    public void Sample_FlushingManyMarks_WritesTraceOnce()
+    {
+        var fixture = new TelemetryFixture();
+        var lifetime = new Lifetime();
+        fixture.Telemetry.StartSession(lifetime, "menu");
+        var writesBefore = fixture.TraceStore.Writes;
+
+        fixture.Collector.Script(sample =>
+        {
+            for (var i = 0; i < 20; i++)
+                fixture.Buffer.AddMark(1000 + i, $"log.mark.{i}");
+
+            sample.Gauge("frame.dt.max", 16d, TelemetryUnits.Milliseconds);
+        });
+        fixture.Clock.Set(2000);
+        fixture.Collection.Sample();
+
+        Assert.AreEqual(writesBefore + 1, fixture.TraceStore.Writes);
+        lifetime.Terminate();
+    }
 }

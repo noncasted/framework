@@ -17,25 +17,28 @@ public class FrameSpikesTelemetryCollector : ITelemetryCollector, ITelemetryLive
             _phaseMarks[i] = SpikeMark + "." + FramePhases.Names[i];
     }
 
-    public const double ThresholdMs = 250d;
-    public const int MaxMarked = 64;
-    public const string SpikeMark = "frame.spike";
-    public const string BrowserMark = SpikeMark + ".browser";
-
     private readonly TelemetryBuffer _buffer;
     private readonly ITelemetryClock _clock;
     private readonly ITelemetryPage _page;
     private readonly string[] _phaseMarks = new string[FramePhases.Count];
+    private readonly PendingSpike[] _pending = new PendingSpike[MaxMarked];
 
     private bool _wasHidden;
     private bool _isRunning;
     private int _marked;
     private int _spikes;
+    private int _pendingCount;
+
+    public const double ThresholdMs = 250d;
+    public const int MaxMarked = 64;
+    public const string SpikeMark = "frame.spike";
+    public const string BrowserMark = SpikeMark + ".browser";
 
     public void Start(IReadOnlyLifetime running)
     {
         _marked = 0;
         _spikes = 0;
+        _pendingCount = 0;
         _wasHidden = false;
         _isRunning = true;
         _page.BecameHidden.Advise(running, OnHidden);
@@ -62,10 +65,8 @@ public class FrameSpikesTelemetryCollector : ITelemetryCollector, ITelemetryLive
         if (_marked == MaxMarked)
             return;
 
+        _pending[_pendingCount++] = new PendingSpike(_clock.ElapsedMilliseconds, LongestPart(frame));
         _marked++;
-        var time = _clock.ElapsedMilliseconds;
-        _buffer.AddMark(time, SpikeMark);
-        _buffer.AddMark(time, LongestPart(frame));
     }
 
     public void Collect(ITelemetrySample sample)
@@ -73,6 +74,7 @@ public class FrameSpikesTelemetryCollector : ITelemetryCollector, ITelemetryLive
         if (_isRunning == false)
             return;
 
+        Flush();
         sample.Gauge("frame.spikes", _spikes, TelemetryUnits.Count);
         _spikes = 0;
     }
@@ -94,6 +96,18 @@ public class FrameSpikesTelemetryCollector : ITelemetryCollector, ITelemetryLive
         return longest;
     }
 
+    private void Flush()
+    {
+        for (var i = 0; i < _pendingCount; i++)
+        {
+            var spike = _pending[i];
+            _buffer.AddMark(spike.Time, SpikeMark);
+            _buffer.AddMark(spike.Time, spike.Part);
+        }
+
+        _pendingCount = 0;
+    }
+
     private void OnHidden()
     {
         _wasHidden = true;
@@ -101,6 +115,19 @@ public class FrameSpikesTelemetryCollector : ITelemetryCollector, ITelemetryLive
 
     private void OnStopped()
     {
+        Flush();
         _isRunning = false;
+    }
+
+    private readonly struct PendingSpike
+    {
+        public PendingSpike(long time, string part)
+        {
+            Time = time;
+            Part = part;
+        }
+
+        public long Time { get; }
+        public string Part { get; }
     }
 }
