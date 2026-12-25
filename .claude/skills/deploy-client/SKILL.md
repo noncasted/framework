@@ -42,6 +42,8 @@ DEPLOY below is the `deploy` script of the json, ARGS(t) the `deployArgs` of tar
 | `--platforms=<t>&<t>...` (also `,` or `+` between them) | `deploy-client.sh '--platforms=<t>&<t>'`: the same as the targets one by one (quote it, `&` is a shell operator); mixes with positional targets, a target named twice runs once. Each name is a target of the json (`website&telegram&steam` only where the json has those) |
 | `--notest` / `skip-tests` (with any of the above) | `deploy-client.sh [targets] --notest`: no tests |
 | `--no-deploy` (with any of the above) | `deploy-client.sh [targets] --no-deploy`: tests, builds and checks, no upload (a dry run, or a measure of the times) |
+| `--perf-gate` (with any of the above) | `deploy-client.sh [targets] --perf-gate`: runs `web-bench/gate/perf_gate.py check` on each built target before upload; aborts upload on non-zero exit |
+| `--perf-gate-strict` (with any of the above) | implies `--perf-gate` and passes `--strict` to `perf_gate.py` (treats WARN as FAIL, exit 1) |
 | a target with `"upload": false` in the json | built, checked and kept in `<root>/<output>` (with `--no-deploy` too), never uploaded, needs no `deployArgs` (a portal that takes the files by hand: CrazyGames) |
 | `--list [t]` | only `DEPLOY ARGS(t) --list` (every target when none is given; a target with `"upload": false` is skipped), then report |
 | `--rollback <t> <tag>` | only `DEPLOY ARGS(t) --rollback <tag>`, then report. The target is required: tags of the targets look alike |
@@ -70,7 +72,7 @@ From the root of the game, in the background (`run_in_background`), then wait fo
 sleep:
 
 ```bash
-tools/framework/tools/scripts/deploy-client.sh [targets] ['--platforms=<t>&<t>'] [--notest] [--no-deploy]
+tools/framework/tools/scripts/deploy-client.sh [targets] ['--platforms=<t>&<t>'] [--notest] [--no-deploy] [--perf-gate] [--perf-gate-strict]
 ```
 
 A full run takes several minutes (the longest build plus the uploads). Environment, only when needed:
@@ -104,7 +106,7 @@ or `DEPLOY-CLIENT FAILED`. Logs (default `/tmp/<game>-deploy-client/<time>/`): `
 - Exit 0 - everything passed and every target was uploaded, `--list` names the new tag as current.
 - Exit 1 - a stage failed, the summary says which. A failed `preflight`: nothing was built; a failed `before upload`:
   the builds passed, nothing was uploaded - report its last line. Failed tests: the script prints the failed tests and the summary of the
-  test run, nothing was built to the end or uploaded. A failed build or check: nothing was uploaded. A failed upload:
+  test run, nothing was built to the end or uploaded. A failed build, check, or `perf-gate <t>`: nothing was uploaded (note: `perf-gate` exits `1` on regression FAIL, `2` on config/baseline error, `3` on noisy host). A failed upload:
   the targets before it stay deployed, the rest were not uploaded - report which.
 - Exit 2 - bad arguments or `.claude/deploy-client.json` (an unknown target, a missing field): fix the call or report the
   json, do not edit the script.

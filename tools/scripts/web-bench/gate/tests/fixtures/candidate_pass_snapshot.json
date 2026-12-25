@@ -1,0 +1,38 @@
+{
+  "schema_version": 1,
+  "timestamp": "2026-12-25T10:15:00Z",
+  "git_sha": "pass222",
+  "build_id": "web-head",
+  "device": "mali-g52",
+  "scenario": "autorun",
+  "samples": 3,
+  "metrics": {
+    "download_kib": 4010.0,
+    "boot_ms": 1980.0,
+    "frame_p95_ms": 20.4,
+    "peak_wasm_heap_mib": 121.0,
+    "frame_p50_ms": 14.1,
+    "frame_p99_ms": 25.2,
+    "peak_wasm_used_mib": 91.0,
+    "boot_spans_ms": {
+      "Unity: framework to preRun": 295.0,
+      "Unity: preRun to runtime": 690.0,
+      "Unity: runtime to subsystems": 400.0,
+      "Unity: subsystems to first scene": 345.0,
+      "Unity: first scene to Awake": 250.0
+    },
+    "download_files_kib": {
+      "build.wasm.br": 2810.0,
+      "build.data.br": 1100.0,
+      "build.framework.js.br": 85.0,
+      "build.loader.js": 15.0
+    }
+  },
+  "env": {
+    "cpu_throttle": 6,
+    "angle": "swiftshader",
+    "source": "stand",
+    "load_before": 1.0,
+    "load_after": 1.2
+  }
+}

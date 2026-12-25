@@ -1,7 +1,8 @@
 # Stand: headless Chromium over CDP
 
 `$WB/stand/`: `run.mjs` (one run), `batch.sh` (A/B series), `quiet.sh` (wait for a quiet machine), `serve_tls.py` (the build over
-TLS like the production nginx), `probe.js` (the GL probe, injected by `run.mjs`), `cdp.mjs` / `config.mjs` / `steps.mjs` /
+TLS like the production nginx), `probe.js` (the GL probe, rAF frame-time ring, and WASM heap sampler, injected by `run.mjs`),
+`metrics.mjs` (frame-time percentiles, boot spans, and peak WASM heap extraction), `cdp.mjs` / `config.mjs` / `steps.mjs` /
 `guard.mjs` / `network.mjs` (parts of `run.mjs`). Needs node (built-in `WebSocket` and `fetch`), `/usr/bin/chromium` (`CHROMIUM`), openssl.
 
 What it is: the page opens with its production url `https://<host>/...` while Chromium resolves the host to `serve_tls.py` on
@@ -29,8 +30,12 @@ node $WB/stand/run.mjs --build web --autorun --device mali-g52 --cpu 6 --gpu \
 - `--scenario f.json`: a JSON array of `{at, eval: "<js>"}`, `{at, call: "<method>", args: [...]}` (calls
   `window.<scenarioApi>.<method>`) and `{at, waitFor: "<js>", timeout: <s>}`; returned values go to the summary. This is how a game
   drives its stress API (pixel-swarm: `window.stress.*`) through stages.
-- `--out` must be new or empty: `summary.json` (steps, GL calls per frame, the network check `meta` and its `warnings`, errors, load before / after), `console.txt`,
+- `--out` must be new or empty: `summary.json` (steps, GL calls per frame, the network check `meta` and its `warnings`, errors, load before / after, plus additive perf-gate metric fields), `console.txt`,
   `errs.json` and the files of the steps.
+  - Additive `summary.json` fields (`metrics.mjs` + `probe.js`):
+    - `frameTimes`: `{ p50, p95, p99, sampleCount }` — rAF frame durations in ms (null percentiles when no samples).
+    - `boot`: `{ totalMs, spans }` — startup / `Unity: *` measure span durations in ms (`totalMs` falls back to first GL frame or `loadEventEnd`).
+    - `wasmHeap`: `{ peakTotalMB, peakUsedMB }` (or `null` when unavailable).
 
 Network: the page host goes to the local server, the meta host to `127.0.0.1:1`, every other host to `~NOTFOUND` (blocked, never
 resolved). `summary.meta`: `sockets` (every websocket: url, outcome), `attempts` / `refused` (the meta host), `requests` (fetch / XHR

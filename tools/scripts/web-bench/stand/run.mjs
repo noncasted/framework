@@ -55,6 +55,7 @@ import path from 'node:path';
 import { launch } from './cdp.mjs';
 import { certDir, parseArgs, resolveOptions } from './config.mjs';
 import { collectConsole, guardBuild, hookRecordError } from './guard.mjs';
+import { collectMetrics } from './metrics.mjs';
 import { guardNetwork, hostRules } from './network.mjs';
 import { planSteps, setMetrics } from './steps.mjs';
 
@@ -151,6 +152,10 @@ async function runPage(s) {
     const wait = t0 + o.end * 1000 - Date.now();
     if (wait > 0) await sleep(wait);
     summary.gpu = await s.evaluate('__gp.info()');
+    const perf = await collectMetrics(s);
+    summary.frameTimes = perf.frameTimes;
+    summary.boot = perf.boot;
+    summary.wasmHeap = perf.wasmHeap;
     const errs = await s.evaluate('({errs: __gp.errs, emErrs: __gp.emErrs})');
     fs.writeFileSync(path.join(o.out, 'errs.json'), JSON.stringify(errs, null, 1));
     summary.glErrors = { getError: errs.errs.length, emscripten: errs.emErrs.length };

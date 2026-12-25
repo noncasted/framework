@@ -1,0 +1,110 @@
+{
+  "schemaVersion": 1,
+  "generatedUtc": "2026-12-25T10:00:00Z",
+  "sinceHours": 24,
+  "baselineBuild": "1.2.0",
+  "candidateBuild": "1.3.0",
+  "verdict": "FAIL",
+  "cohorts": [
+    {
+      "deviceTier": "low-mobile",
+      "verdict": "FAIL",
+      "baseline": {
+        "buildVersion": "1.2.0",
+        "deviceTier": "low-mobile",
+        "sessionCount": 25,
+        "startupCount": 22,
+        "bootP50Ms": 3600.0,
+        "bootP95Ms": 5500.0,
+        "frameP95Ms": 24.0,
+        "freezeRate": 0.02,
+        "peakHeapMb": 135.0,
+        "heapGrowthMbPerMin": 0.4,
+        "errorRate": 0.01,
+        "sampleGpuModels": ["Adreno (TM) 610"]
+      },
+      "candidate": {
+        "buildVersion": "1.3.0",
+        "deviceTier": "low-mobile",
+        "sessionCount": 18,
+        "startupCount": 16,
+        "bootP50Ms": 4100.0,
+        "bootP95Ms": 6800.0,
+        "frameP95Ms": 29.5,
+        "freezeRate": 0.09,
+        "peakHeapMb": 152.0,
+        "heapGrowthMbPerMin": 1.6,
+        "errorRate": 0.08,
+        "sampleGpuModels": ["Adreno (TM) 610", "Mali-G57"]
+      },
+      "deltas": {
+        "bootP50Ms": {"baseline": 3600.0, "candidate": 4100.0, "deltaAbs": 500.0, "deltaPct": 13.89, "status": "FAIL"},
+        "bootP95Ms": {"baseline": 5500.0, "candidate": 6800.0, "deltaAbs": 1300.0, "deltaPct": 23.64, "status": "FAIL"},
+        "frameP95Ms": {"baseline": 24.0, "candidate": 29.5, "deltaAbs": 5.5, "deltaPct": 22.92, "status": "FAIL"},
+        "freezeRate": {"baseline": 0.02, "candidate": 0.09, "deltaAbs": 0.07, "deltaPct": 350.0, "status": "FAIL"},
+        "peakHeapMb": {"baseline": 135.0, "candidate": 152.0, "deltaAbs": 17.0, "deltaPct": 12.59, "status": "FAIL"},
+        "heapGrowthMbPerMin": {"baseline": 0.4, "candidate": 1.6, "deltaAbs": 1.2, "deltaPct": 300.0, "status": "FAIL"},
+        "errorRate": {"baseline": 0.01, "candidate": 0.08, "deltaAbs": 0.07, "deltaPct": 700.0, "status": "FAIL"}
+      },
+      "regressedMetrics": ["bootP50Ms", "bootP95Ms", "frameP95Ms", "freezeRate", "peakHeapMb", "heapGrowthMbPerMin", "errorRate"],
+      "sampleGpuModels": ["Adreno (TM) 610", "Mali-G57"],
+      "sessionCount": 18,
+      "startupCount": 16
+    },
+    {
+      "deviceTier": "desktop",
+      "verdict": "PASS",
+      "baseline": {
+        "buildVersion": "1.2.0",
+        "deviceTier": "desktop",
+        "sessionCount": 40,
+        "startupCount": 38,
+        "bootP50Ms": 1500.0,
+        "bootP95Ms": 2100.0,
+        "frameP95Ms": 12.0,
+        "freezeRate": 0.0,
+        "peakHeapMb": 110.0,
+        "heapGrowthMbPerMin": -0.1,
+        "errorRate": 0.0,
+        "sampleGpuModels": ["RTX 4070"]
+      },
+      "candidate": {
+        "buildVersion": "1.3.0",
+        "deviceTier": "desktop",
+        "sessionCount": 42,
+        "startupCount": 40,
+        "bootP50Ms": 1490.0,
+        "bootP95Ms": 2120.0,
+        "frameP95Ms": 12.1,
+        "freezeRate": 0.0,
+        "peakHeapMb": 111.0,
+        "heapGrowthMbPerMin": -0.05,
+        "errorRate": 0.0,
+        "sampleGpuModels": ["RTX 4070"]
+      },
+      "deltas": {
+        "bootP50Ms": {"baseline": 1500.0, "candidate": 1490.0, "deltaAbs": -10.0, "deltaPct": -0.67, "status": "PASS"},
+        "bootP95Ms": {"baseline": 2100.0, "candidate": 2120.0, "deltaAbs": 20.0, "deltaPct": 0.95, "status": "PASS"},
+        "frameP95Ms": {"baseline": 12.0, "candidate": 12.1, "deltaAbs": 0.1, "deltaPct": 0.83, "status": "PASS"},
+        "freezeRate": {"baseline": 0.0, "candidate": 0.0, "deltaAbs": 0.0, "deltaPct": 0.0, "status": "PASS"},
+        "peakHeapMb": {"baseline": 110.0, "candidate": 111.0, "deltaAbs": 1.0, "deltaPct": 0.91, "status": "PASS"},
+        "heapGrowthMbPerMin": {"baseline": -0.1, "candidate": -0.05, "deltaAbs": 0.05, "deltaPct": null, "status": "PASS"},
+        "errorRate": {"baseline": 0.0, "candidate": 0.0, "deltaAbs": 0.0, "deltaPct": 0.0, "status": "PASS"}
+      },
+      "regressedMetrics": [],
+      "sampleGpuModels": ["RTX 4070"],
+      "sessionCount": 42,
+      "startupCount": 40
+    }
+  ],
+  "worstOffenders": [
+    {
+      "deviceTier": "low-mobile",
+      "verdict": "FAIL",
+      "regressedMetrics": ["bootP50Ms", "bootP95Ms", "frameP95Ms", "freezeRate", "peakHeapMb", "heapGrowthMbPerMin", "errorRate"],
+      "sessionCount": 18,
+      "startupCount": 16,
+      "sampleGpuModels": ["Adreno (TM) 610", "Mali-G57"]
+    }
+  ]
+}

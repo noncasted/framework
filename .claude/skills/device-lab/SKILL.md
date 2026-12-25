@@ -25,6 +25,7 @@ first run of a script, the files below only choose and connect.
 | a local build on a phone of the LAN with its console in a log file | [lan.md](lan.md) |
 | Chrome on an Android phone over adb: open, eval, screenshot | [android.md](android.md) |
 | the heat of a phone / tablet: is it cold enough to measure, let it cool, its temperature along a series | [Heat](#heat-of-a-device) below |
+| automated A/B perf regression gate, size/CPU attribution, baseline checks, prod telemetry digest bridge | [Perf Gate](#perf-gate) below |
 
 **The telemetry of a session is not here.** A production run on a device (`ios/run-res.sh`, a run the user starts) is read with the
 `client-telemetry` skill: do not repeat its analysis. The stand and the LAN builds send no telemetry at all (below).
@@ -147,6 +148,22 @@ background tab Chrome froze does not answer CDP: `cooldown` leaves it after 5 s.
 16 s later, 28.7 two minutes later (in air the same iPad lost 0.2 C/min on the cable); taken off, it rose from 28.2 to its resting
 34.1 over 20 min. The iPhone under-read by 3 C the same way. From the board to rest 25 min, about what the air alone takes:
 the board cools the sensor much more than the device.
+
+## Perf Gate
+
+`python3 "$WB/gate/perf_gate.py"` runs the closed-loop WebGL performance regression gate across four hard metrics: **Download KiB**, **Boot ms**, **Frame P95 ms**, and **Peak WASM Heap MiB** (full schema and default thresholds in `$WB/gate/README.md`).
+
+```bash
+PG() { python3 "$WB/gate/perf_gate.py" "$@"; }
+PG snapshot --build <dir> [--from-summary summary.json | --from-suite-report suite-report.json] --out perf-snapshot.json [--append-history] [--project <root>]
+PG compare  --base <build|snapshot.json> --head <build|snapshot.json> [--runs 3] [--strict] [--attribute] [--md-out report.md] [--json-out report.json]
+PG check    --build <build|snapshot.json> [--baseline <snapshot.json>] [--update-baseline] [--strict] [--project <root>]
+PG bridge   --digest perf-digest.json [--tier low-mobile|mid-mobile|high-mobile|desktop|unknown] [--all-tiers] [--out preset.json]
+```
+
+- **Exit codes:** `0` PASS (or WARN without `--strict`), `1` FAIL (or WARN with `--strict`), `2` config/schema/CLI error, `3` noisy host load, excessive run variance, or hot USB device (not a build regression; override only with `--allow-noisy`).
+- **Attribution:** on `download_kib` or `frame_p95_ms` WARN/FAIL (or always with `--attribute`), `compare` and `check` automatically attribute download deltas to build files, WASM symbols, and `.data.br` entries (`diff_size.py`), and CPU deltas to `.cpuprofile` functions and Unity player-loop phases (`diff_cpu.py`).
+- **Baselines and config:** saved baselines (`baseline.json` and append-only `history.jsonl`) live in `docs/perf/baselines/` of the consumer game repository by default, configurable via an optional `"perfGate"` block (`baselineDir`, `strict`, `maxHostLoad`, `maxIqrRatio`, `thresholds`) in `.claude/device-lab.json`.
 
 ## Report
 

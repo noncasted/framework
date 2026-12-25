@@ -2,7 +2,7 @@
 # Tests and WebGL builds of a game at once, then the uploads: the parallel path of the deploy-client skill.
 #
 # Run from the root of the game: tools/framework/tools/scripts/deploy-client.sh [target...] [--platforms=<t>&<t>...]
-#   [--notest] [--no-deploy]
+#   [--notest] [--no-deploy] [--perf-gate] [--perf-gate-strict]
 # --platforms= names the targets as one list ("web&telegram", also "," or "+" between them; quote the "&" in a shell),
 # together with the positional ones; a target named twice builds once.
 #
@@ -69,8 +69,9 @@ set -euo pipefail
 # bash reads a script while it runs: run from a temporary copy, so an edit of these files breaks no run in progress.
 if [[ -z "${DEPLOY_CLIENT_SELF:-}" ]]; then
     source_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+    DEPLOY_CLIENT_SCRIPTS_DIR="$source_dir"
     DEPLOY_CLIENT_SELF="$(mktemp -d "${TMPDIR:-/tmp}/deploy-client.XXXXXX")"
-    export DEPLOY_CLIENT_SELF
+    export DEPLOY_CLIENT_SELF DEPLOY_CLIENT_SCRIPTS_DIR
     cp "$source_dir/deploy-client.sh" "$DEPLOY_CLIENT_SELF/"
     cp -r "$source_dir/deploy-client" "$DEPLOY_CLIENT_SELF/"
     exec bash "$DEPLOY_CLIENT_SELF/deploy-client.sh" "$@"
@@ -100,11 +101,15 @@ load_config
 
 NO_TEST=0
 NO_DEPLOY=0
+PERF_GATE=0
+PERF_GATE_STRICT=0
 TARGETS=()
 while (($# > 0)); do
     case "$1" in
         --notest) NO_TEST=1 ;;
         --no-deploy) NO_DEPLOY=1 ;;
+        --perf-gate) PERF_GATE=1 ;;
+        --perf-gate-strict) PERF_GATE=1; PERF_GATE_STRICT=1 ;;
         --platforms=*)
             IFS='&,+ ' read -r -a platforms <<<"${1#--platforms=}"
             ((${#platforms[@]} > 0)) || fail_config "--platforms= names no target (targets: ${CONFIG_TARGETS[*]})"
@@ -274,6 +279,29 @@ fi
 if any_failed; then
     print_summary
     exit 1
+fi
+
+if [[ "$PERF_GATE" == 1 ]]; then
+    perf_gate_script="${DEPLOY_CLIENT_SCRIPTS_DIR:-$ROOT/tools/framework/tools/scripts}/web-bench/gate/perf_gate.py"
+    [[ -f "$perf_gate_script" ]] || fail_config "Missing perf_gate.py: $perf_gate_script"
+    gate_extra=()
+    [[ "$PERF_GATE_STRICT" == 1 ]] && gate_extra+=(--strict)
+    for target in "${TARGETS[@]}"; do
+        stage_start=$SECONDS
+        gate_build="$WORK/$target/$(target_value "$target" output)"
+        gate_log="$LOG_DIR/perf-gate-$target.log"
+        gate_code=0
+        python3 "$perf_gate_script" check --build "$gate_build" --project "$ROOT" --build-id "$target" \
+            --md-out "$LOG_DIR/perf-gate-$target.md" --json-out "$LOG_DIR/perf-gate-$target.json" \
+            "${gate_extra[@]}" >"$gate_log" 2>&1 || gate_code=$?
+        if ((gate_code != 0)); then
+            tail -25 "$gate_log" >&2
+            record "perf-gate $target" FAIL $((SECONDS - stage_start)) "exit $gate_code, see $gate_log"
+            print_summary
+            exit "$gate_code"
+        fi
+        record "perf-gate $target" PASS $((SECONDS - stage_start)) "$LOG_DIR/perf-gate-$target.md"
+    done
 fi
 
 # --- 4. Deploy -------------------------------------------------------------------------------------------------------

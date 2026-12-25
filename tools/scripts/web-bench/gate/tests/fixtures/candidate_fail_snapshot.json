@@ -1,0 +1,29 @@
+{
+  "schema_version": 1,
+  "timestamp": "2026-12-25T10:30:00Z",
+  "git_sha": "fail444",
+  "build_id": "web-fail",
+  "device": "mali-g52",
+  "scenario": "autorun",
+  "samples": 3,
+  "metrics": {
+    "download_kib": 4080.0,
+    "boot_ms": 2300.0,
+    "frame_p95_ms": 23.5,
+    "peak_wasm_heap_mib": 135.0,
+    "boot_spans_ms": {
+      "Unity: framework to preRun": 350.0,
+      "Unity: preRun to runtime": 850.0,
+      "Unity: runtime to subsystems": 450.0,
+      "Unity: subsystems to first scene": 400.0,
+      "Unity: first scene to Awake": 250.0
+    }
+  },
+  "env": {
+    "cpu_throttle": 6,
+    "angle": "swiftshader",
+    "source": "stand",
+    "load_before": 1.1,
+    "load_after": 1.3
+  }
+}

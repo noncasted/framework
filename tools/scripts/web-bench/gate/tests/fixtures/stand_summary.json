@@ -1,0 +1,39 @@
+{
+  "url": "https://example.test/?autorun=1",
+  "prod": false,
+  "device": {
+    "width": 895,
+    "height": 393,
+    "dpr": 2.75,
+    "mobile": true
+  },
+  "cpu": 6,
+  "angle": "swiftshader",
+  "machineGpu": false,
+  "args": ["--build", "web", "--device", "mali-g52", "--cpu", "6", "--out", "/tmp/stand-run"],
+  "loadBefore": "1.12",
+  "loadAfter": "1.34",
+  "started": "2026-12-25T10:00:00.000Z",
+  "ended": "2026-12-25T10:00:45.000Z",
+  "steps": [],
+  "frameTimes": {
+    "p50": 14.5,
+    "p95": 19.2,
+    "p99": 24.8,
+    "sampleCount": 360
+  },
+  "boot": {
+    "totalMs": 2150.5,
+    "spans": {
+      "Unity: framework to preRun": 310.0,
+      "Unity: preRun to runtime": 780.5,
+      "Unity: runtime to subsystems": 420.0,
+      "Unity: subsystems to first scene": 390.0,
+      "Unity: first scene to Awake": 250.0
+    }
+  },
+  "wasmHeap": {
+    "peakTotalMB": 128.0,
+    "peakUsedMB": 94.25
+  }
+}

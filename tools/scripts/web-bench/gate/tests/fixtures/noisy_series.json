@@ -1,0 +1,82 @@
+[
+  {
+    "schema_version": 1,
+    "timestamp": "2026-12-25T11:00:00Z",
+    "git_sha": "noisy555",
+    "build_id": "web-noisy",
+    "device": "mali-g52",
+    "scenario": "autorun",
+    "samples": 1,
+    "metrics": {
+      "download_kib": 4000.0,
+      "boot_ms": 1950.0,
+      "frame_p95_ms": 17.0,
+      "peak_wasm_heap_mib": 120.0
+    },
+    "env": {"source": "stand"}
+  },
+  {
+    "schema_version": 1,
+    "timestamp": "2026-12-25T11:01:00Z",
+    "git_sha": "noisy555",
+    "build_id": "web-noisy",
+    "device": "mali-g52",
+    "scenario": "autorun",
+    "samples": 1,
+    "metrics": {
+      "download_kib": 4000.0,
+      "boot_ms": 2050.0,
+      "frame_p95_ms": 20.0,
+      "peak_wasm_heap_mib": 120.0
+    },
+    "env": {"source": "stand"}
+  },
+  {
+    "schema_version": 1,
+    "timestamp": "2026-12-25T11:02:00Z",
+    "git_sha": "noisy555",
+    "build_id": "web-noisy",
+    "device": "mali-g52",
+    "scenario": "autorun",
+    "samples": 1,
+    "metrics": {
+      "download_kib": 4000.0,
+      "boot_ms": 2400.0,
+      "frame_p95_ms": 25.0,
+      "peak_wasm_heap_mib": 120.0
+    },
+    "env": {"source": "stand"}
+  },
+  {
+    "schema_version": 1,
+    "timestamp": "2026-12-25T11:03:00Z",
+    "git_sha": "noisy555",
+    "build_id": "web-noisy",
+    "device": "mali-g52",
+    "scenario": "autorun",
+    "samples": 1,
+    "metrics": {
+      "download_kib": 4000.0,
+      "boot_ms": 2900.0,
+      "frame_p95_ms": 33.0,
+      "peak_wasm_heap_mib": 120.0
+    },
+    "env": {"source": "stand"}
+  },
+  {
+    "schema_version": 1,
+    "timestamp": "2026-12-25T11:04:00Z",
+    "git_sha": "noisy555",
+    "build_id": "web-noisy",
+    "device": "mali-g52",
+    "scenario": "autorun",
+    "samples": 1,
+    "metrics": {
+      "download_kib": 4000.0,
+      "boot_ms": 3400.0,
+      "frame_p95_ms": 40.0,
+      "peak_wasm_heap_mib": 120.0
+    },
+    "env": {"source": "stand"}
+  }
+]

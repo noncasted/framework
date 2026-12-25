@@ -32,6 +32,55 @@ from traces import extract as extract_traps, scan_console
 
 HERE = Path(__file__).resolve().parent
 RUNNER = HERE / "runner.mjs"
+PERF_GATE = HERE.parent / "web-bench" / "gate" / "perf_gate.py"
+
+
+def run_perf_gate(project_root, ship_dir, suite_report_path, out, platform, baseline=None, strict=False):
+    snap_path = out / "perf-snapshot.json"
+    if suite_report_path and suite_report_path.is_file():
+        snap_cmd = [
+            sys.executable, str(PERF_GATE), "snapshot",
+            "--from-suite-report", str(suite_report_path),
+            "--build", str(ship_dir),
+            "--out", str(snap_path),
+            "--project", str(project_root),
+            "--build-id", str(platform),
+        ]
+        snap_proc = subprocess.run(snap_cmd, cwd=project_root)
+        if snap_proc.returncode != 0:
+            return snap_proc.returncode
+    head_arg = str(snap_path) if snap_path.is_file() else str(ship_dir)
+    if baseline is not None:
+        base_path = resolve_project_path(project_root, baseline)
+        if not base_path.exists():
+            print(f"[pipeline] ERROR: --perf-gate-baseline not found: {base_path}", file=sys.stderr)
+            return 2
+        if base_path.is_dir():
+            cmd = [sys.executable, str(PERF_GATE), "compare", "--base", str(base_path), "--head", str(ship_dir)]
+        elif base_path.suffix.lower() != ".json":
+            print(
+                f"[pipeline] ERROR: --perf-gate-baseline must be a .json snapshot file or build directory: {base_path}",
+                file=sys.stderr,
+            )
+            return 2
+        elif snap_path.is_file():
+            cmd = [
+                sys.executable, str(PERF_GATE), "compare", "--from-snapshots",
+                "--base", str(base_path), "--head", str(snap_path),
+            ]
+        else:
+            cmd = [sys.executable, str(PERF_GATE), "check", "--baseline", str(base_path), "--build", str(ship_dir)]
+    else:
+        cmd = [sys.executable, str(PERF_GATE), "check", "--build", head_arg]
+    cmd += [
+        "--project", str(project_root),
+        "--candidate-build", str(ship_dir),
+        "--md-out", str(out / "perf-gate.md"),
+        "--json-out", str(out / "perf-gate.json"),
+    ]
+    if strict:
+        cmd.append("--strict")
+    return subprocess.run(cmd, cwd=project_root).returncode
 
 
 def load_project_config(project_root, config_path=None):
@@ -729,6 +778,22 @@ def run_pipeline(args):
             if shapes_registry:
                 remember_shapes(packed, [observed_profile], shapes_registry)
 
+    perf_gate_code = None
+    if getattr(args, "perf_gate", False) and winner_dir is not None and ship_dir.exists():
+        bare_suite = out / "validate-bare" / "suite-report.json"
+        round_suite = out / f"validate-{rounds_run}" / "suite-report.json"
+        suite_report_path = bare_suite if bare_suite.is_file() else round_suite
+        print("[pipeline] Stage 7: Running perf-gate")
+        perf_gate_code = run_perf_gate(
+            project_root,
+            ship_dir,
+            suite_report_path,
+            out,
+            args.platform,
+            baseline=getattr(args, "perf_gate_baseline", None),
+            strict=bool(getattr(args, "perf_gate_strict", False)),
+        )
+
     measured_ship = ship_dir if ship_dir.exists() else (last_candidate_dir or packed)
     ship_sizes = measure_build(measured_ship)
     report_manifest = winner_manifest or last_candidate_manifest
@@ -762,12 +827,15 @@ def run_pipeline(args):
         },
         "validationSummary": last_val_report["summary"] if last_val_report else None,
         "bareValidationSummary": bare_val_report["summary"] if bare_val_report else None,
+        "perfGateExitCode": perf_gate_code,
     }
     (out / "report.json").write_text(json.dumps(summary, indent=2) + "\n")
     write_markdown_report(out / "report.md", summary)
     print(f"[pipeline] Done: status={summary['status']} report={out / 'report.md'}")
     if summary["status"] != "PASS":
         sys.exit(1)
+    if perf_gate_code not in (None, 0):
+        sys.exit(perf_gate_code)
     return summary
 
 
@@ -827,6 +895,9 @@ def build_parser():
     cli.add_argument("--no-harden", dest="harden", action="store_false")
     cli.add_argument("--skip-preflight", action="store_true")
     cli.add_argument("--skip-unit-tests", action="store_true")
+    cli.add_argument("--perf-gate", action="store_true", default=False, help="Run web-bench/gate/perf_gate.py after verification passes")
+    cli.add_argument("--perf-gate-baseline", type=Path, default=None, help="Explicit baseline snapshot JSON or build dir for --perf-gate")
+    cli.add_argument("--perf-gate-strict", action="store_true", default=False, help="Treat perf-gate WARN as FAIL (exit 1)")
     return cli
 
 
