@@ -55,6 +55,7 @@ A game stands on a release, not on a random commit, and gets the list of what to
 | [0.26.0](0.26.0.md) | 2026-12-24 | Recoverable Lightbox choices and optional desktop hooks | Update local approval instructions and multi-file `lightbox-show` calls |
 | [0.27.0](0.27.0.md) | 2026-12-25 | Framework-wide backend/client/analyzer/webgl-cut audit hardening and Unity 7 IL2CPP WebGL preservation | Yes: `LobbySessions`/`LobbyReturns` (`ILobbyReservations`), `IOpenLobbiesWatcher.Lobbies`, `IClientTelemetryReader.GetErrorGroup`, `DeploymentState.DeployId`, compound-key `Delete<T>`, `IBehaviourNode.Reset(time)`, `IPlatformUser` lifetimes, `TelemetryHttpTransport` ctor, `FWR001` on `[MemoryPackable]`, `ContainerGenerator` rebuild |
 | [0.28.0](0.28.0.md) | 2026-12-25 | Forked Unity built-in packages (`rp.core`, `rp.universal`, `ugui`) updated to `7000.0.0b2`, `7000.0.0b2` WebGL measurements, `IClientTelemetrySwitch` enabled by default | Yes: Unity `7000.0.0b2`, clean up manual WebGL ICU/`icudt.dat` workarounds, check `IClientTelemetrySwitch` default |
+| [0.28.1](0.28.1.md) | 2026-12-25 | `webgl-cut/repack.py` Unity `7000.0.0*` support and `drop_data` / `drop_builtin_resources` options | No |
 
 ## Versions
 
