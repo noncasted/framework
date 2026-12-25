@@ -10,7 +10,7 @@ using Kind = Shared.SharedMatchMetrics.MatchSeriesKind;
 namespace Framework.Tests.MatchMetrics;
 
 // The stream of the server does not stop on a series the dictionary refuses, and a write after its end is a mistake of the code.
-public class MatchMetricsServerStreamFailureTests : IClassFixture<MatchMetricsDatabase>
+public class MatchMetricsServerStreamFailureTests : LifetimeTest, IClassFixture<MatchMetricsDatabase>
 {
     public MatchMetricsServerStreamFailureTests(MatchMetricsDatabase database)
     {
@@ -51,7 +51,7 @@ public class MatchMetricsServerStreamFailureTests : IClassFixture<MatchMetricsDa
         var stream = (await client.Open(Open(_match, Guid.NewGuid()))).StreamId;
         (await client.Accept(Batch(stream, 1, [Series(0, name, Kind.Counter)], [Chunk(0, 0, 1)]))).Status.Should().Be(Status.Ok);
 
-        var lifetime = new Lifetime();
+        var lifetime = TestLifetime.Child();
         var server = _database.ServerWriter(new MatchMetricsOptions { ServerFlush = TimeSpan.FromMilliseconds(100) }).Open(lifetime, _match);
 
         server.Gauge(name, 4);
@@ -72,7 +72,7 @@ public class MatchMetricsServerStreamFailureTests : IClassFixture<MatchMetricsDa
     public async Task A_failed_last_write_is_tried_again_until_it_goes()
     {
         var db = new SwitchableDbSource(_database);
-        var lifetime = new Lifetime();
+        var lifetime = TestLifetime.Child();
         var options = new MatchMetricsOptions { ServerFlush = TimeSpan.FromHours(1), ServerLastWriteRetry = TimeSpan.FromMilliseconds(50) };
         var server = _database.ServerWriter(options, db).Open(lifetime, _match);
 
@@ -90,7 +90,7 @@ public class MatchMetricsServerStreamFailureTests : IClassFixture<MatchMetricsDa
     public async Task The_tries_of_the_last_write_end_after_the_close_grace()
     {
         var db = new SwitchableDbSource(_database);
-        var lifetime = new Lifetime();
+        var lifetime = TestLifetime.Child();
         var options = new MatchMetricsOptions
         {
             ServerFlush = TimeSpan.FromHours(1),
@@ -125,7 +125,7 @@ public class MatchMetricsServerStreamFailureTests : IClassFixture<MatchMetricsDa
         (await client.Accept(Batch(stream, 1, [Series(0, counter, Kind.Counter)], [Chunk(0, 0, 1)]))).Status.Should().Be(Status.Ok);
 
         var db = new SwitchableDbSource(_database);
-        var lifetime = new Lifetime();
+        var lifetime = TestLifetime.Child();
         var server = _database.ServerWriter(new MatchMetricsOptions { ServerFlush = TimeSpan.FromMilliseconds(100) }, db).Open(lifetime, _match);
 
         server.Gauge("session.users", 1);
@@ -148,7 +148,7 @@ public class MatchMetricsServerStreamFailureTests : IClassFixture<MatchMetricsDa
     [Fact]
     public async Task A_write_after_the_end_throws()
     {
-        var lifetime = new Lifetime();
+        var lifetime = TestLifetime.Child();
         var server = _database.ServerWriter(new MatchMetricsOptions { ServerFlush = TimeSpan.FromHours(1) }).Open(lifetime, _match);
 
         server.Gauge("session.users", 2);

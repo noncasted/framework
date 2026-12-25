@@ -212,4 +212,22 @@ public class MatchMetricsSendingTests
 
         Assert.AreEqual(0, _metrics.Count);
     }
+
+    // Periodic cuts respect the retry cooldown on a failed link; ending the stream retries immediately.
+    [Test]
+    public void FailedLink_PeriodicCutRespectsCooldown_EndRetriesImmediately()
+    {
+        Play(30);
+        _transport.AnswerOpen();
+        Play(20);
+        _transport.FailBatch();
+
+        Play(10);
+        Assert.AreEqual(1, _transport.Batches.Count, "a periodic cut bypassed the retry cooldown");
+
+        Play(1);
+        _lifetime.Terminate();
+        Assert.AreEqual(2, _transport.Batches.Count, "ending the stream did not retry immediately");
+        Assert.AreEqual(1, _transport.Batches[1].Seq);
+    }
 }

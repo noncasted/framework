@@ -49,6 +49,12 @@ public sealed class MatchMetricsReader : IMatchMetricsReader
 
     public async Task<IReadOnlyList<MatchMetricGroupPoints>> GetPoints(Guid matchId, MatchMetricPointsQuery query)
     {
+        if (Enum.IsDefined(query.Step) == false)
+            throw new MatchMetricsQueryException($"Unknown step {query.Step}");
+
+        if (Enum.IsDefined(query.Axis) == false)
+            throw new MatchMetricsQueryException($"Unknown axis {query.Axis}");
+
         var filter = query.Filter;
         var rows = await Read(
             command =>

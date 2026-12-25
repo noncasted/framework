@@ -17,6 +17,9 @@ internal sealed class MatchMetricStreamStore
     public async Task<MatchMetricStream> Open(Guid matchId, Guid userId, Guid writerId, SharedMatchMetrics.MatchStreamKind kind, DateTime now)
     {
         await using var connection = await _db.OpenConnection();
+        // Hold the row lock from ON CONFLICT DO UPDATE across MatchMetricSlots.Read so a concurrent Write cannot
+        // commit new slots after last_seq is returned.
+        await using var transaction = await connection.BeginTransactionAsync();
 
         Guid id;
         int lastSeq;
@@ -46,6 +49,7 @@ internal sealed class MatchMetricStreamStore
         }
 
         var slots = await MatchMetricSlots.Read(connection, id);
+        await transaction.CommitAsync();
 
         return new MatchMetricStream(id, matchId, lastSeq, slots);
     }

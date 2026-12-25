@@ -7,9 +7,9 @@ namespace Global.MatchMetrics;
 
 // The sending of one stream: one request in flight, the head of the buffer first. The stream is opened on every new link
 // of the transport (the same writer, so the server gives the same stream and its last Seq); a batch without an answer
-// stays and goes again with its Seq. A link that failed is tried again after the retry interval, at once on a new batch
-// or a new link: the last batch of an ended stream is not lost on a live socket. Closed, NotInMatch and Rejected end the
-// sending for good.
+// stays and goes again with its Seq. A link that failed is tried again after the retry interval, at once on a new link
+// or on the final batch of an ended stream: the last batch of an ended stream is not lost on a live socket. Closed,
+// NotInMatch and Rejected end the sending for good.
 public class MatchMetricsSender
 {
     public MatchMetricsSender(
@@ -45,13 +45,16 @@ public class MatchMetricsSender
     // Nothing more to do: stopped, or every batch confirmed and nothing in flight.
     public bool IsIdle => _isSending == false && (IsStopped || _buffer.IsEmpty);
 
-    public void Enqueue(MatchMetricsBatchRecord batch)
+    public void Enqueue(MatchMetricsBatchRecord batch, bool immediate = false)
     {
         if (IsStopped)
             return;
 
         _buffer.Add(batch);
-        _failedLink = null;
+
+        if (immediate == true)
+            _failedLink = null;
+
         Pump();
     }
 

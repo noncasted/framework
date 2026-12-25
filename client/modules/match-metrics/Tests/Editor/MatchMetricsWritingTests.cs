@@ -160,6 +160,42 @@ public class MatchMetricsWritingTests
     }
 
     [Test]
+    public void Values_CounterRejectsNaNAndInfinity_GaugeAllowsNaN()
+    {
+        var counter = _stream.Counter("kills");
+        var gauge = _stream.Gauge("hearts");
+
+        Assert.Throws<ArgumentException>(() => counter.Add(float.NaN));
+        Assert.Throws<ArgumentException>(() => counter.Add(float.PositiveInfinity));
+        Assert.Throws<ArgumentException>(() => counter.Add(float.NegativeInfinity));
+
+        Assert.Throws<ArgumentException>(() => gauge.Set(float.PositiveInfinity));
+        Assert.Throws<ArgumentException>(() => gauge.Set(float.NegativeInfinity));
+
+        gauge.Set(3f);
+        _clock.Run(1f);
+        gauge.Set(2f);
+        gauge.Set(float.NaN);
+        _clock.Run(1f);
+        gauge.Set(1f);
+        _clock.Run(1f);
+
+        var chunk = _stream.Cut(false).Chunks[0];
+        Assert.AreEqual(3f, chunk.Values[0]);
+        Assert.IsTrue(float.IsNaN(chunk.Values[1]));
+        Assert.AreEqual(1f, chunk.Values[2]);
+    }
+
+    [Test]
+    public void Event_NullDefaultOrDuplicateFieldKeys_Throw()
+    {
+        Assert.Throws<ArgumentNullException>(() => _stream.Event("e", null));
+        Assert.Throws<ArgumentException>(() => _stream.Event("e", default(MatchEventField)));
+        Assert.Throws<ArgumentException>(() =>
+            _stream.Event("e", MatchEventField.Of("card", 1), MatchEventField.Of("card", 2)));
+    }
+
+    [Test]
     public void Write_AllocatesNothing()
     {
         var counter = _stream.Counter("kills");

@@ -39,21 +39,47 @@ public class MatchMetricsStream : IMatchMetricsStream
         RequireOpen();
         MatchMetricNames.RequireName(name);
 
+        if (fields == null)
+            throw new ArgumentNullException(nameof(fields));
+
         if (fields.Length > SharedMatchMetricsLimits.MaxFields)
             throw new ArgumentException($"[MatchMetrics] The event '{name}' has {fields.Length} fields, over {SharedMatchMetricsLimits.MaxFields}");
+
+        for (var i = 0; i < fields.Length; i++)
+        {
+            var key = fields[i].Key;
+
+            if (SharedMatchMetricNames.IsKey(key) == false)
+                throw new ArgumentException($"[MatchMetrics] The event '{name}' has an invalid field key '{key}'");
+
+            for (var j = 0; j < i; j++)
+            {
+                if (fields[j].Key == key)
+                    throw new ArgumentException($"[MatchMetrics] The event '{name}' has a duplicate field key '{key}'");
+            }
+        }
 
         _events.Add(new MatchEventRecord(name, _clock.Seconds, _ticks.NowMs, (MatchEventField[])fields.Clone()));
     }
 
     public void Add(int slot, float value)
     {
-        RequireValue(value);
+        RequireOpenWrite();
+
+        if (float.IsNaN(value) || float.IsInfinity(value))
+            throw new ArgumentException($"[MatchMetrics] Not a finite value: {value}");
+
         _buckets.Add(slot, value);
     }
 
     public void Set(int slot, float value)
     {
-        RequireValue(value);
+        RequireOpenWrite();
+
+        // NaN is allowed on gauges as the unchanged/empty marker per CONTRACT.md.
+        if (float.IsInfinity(value))
+            throw new ArgumentException($"[MatchMetrics] Not a finite value: {value}");
+
         _buckets.Set(slot, value);
     }
 
@@ -111,13 +137,10 @@ public class MatchMetricsStream : IMatchMetricsStream
         return handle;
     }
 
-    private void RequireValue(float value)
+    private void RequireOpenWrite()
     {
         if (IsEnded)
             throw new InvalidOperationException("[MatchMetrics] A write into an ended stream");
-
-        if (float.IsNaN(value) || float.IsInfinity(value))
-            throw new ArgumentException($"[MatchMetrics] Not a finite value: {value}");
     }
 
     private void RequireOpen()

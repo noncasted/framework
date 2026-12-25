@@ -28,7 +28,7 @@ public class MatchMetricsServerStreamTests : LifetimeTest, IClassFixture<MatchMe
     [Fact]
     public async Task The_end_of_the_lifetime_writes_events_and_gauges()
     {
-        var lifetime = new Lifetime();
+        var lifetime = TestLifetime.Child();
         var stream = _database.ServerWriter(new MatchMetricsOptions { ServerFlush = TimeSpan.FromHours(1) }).Open(lifetime, _match);
 
         stream.Event("session.host", new SharedMatchMetrics.MatchEventField { Key = "index", Number = 1 });
@@ -49,7 +49,7 @@ public class MatchMetricsServerStreamTests : LifetimeTest, IClassFixture<MatchMe
     [Fact]
     public async Task The_timer_writes_the_seconds_over_and_the_end_the_rest()
     {
-        var lifetime = new Lifetime();
+        var lifetime = TestLifetime.Child();
         var stream = _database.ServerWriter(new MatchMetricsOptions { ServerFlush = TimeSpan.FromMilliseconds(200) }).Open(lifetime, _match);
 
         stream.Event("session.host", new SharedMatchMetrics.MatchEventField { Key = "index", Number = 0 });

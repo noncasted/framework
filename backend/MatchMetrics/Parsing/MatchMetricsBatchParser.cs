@@ -35,6 +35,9 @@ internal static class MatchMetricsBatchParser
 
         foreach (var declaration in declarations)
         {
+            if (declaration == null)
+                throw Reject("A series declaration is null");
+
             if (declaration.Slot is < 0 or >= SharedMatchMetricsLimits.MaxSeries)
                 throw Reject($"The slot {declaration.Slot} out of 0..{SharedMatchMetricsLimits.MaxSeries - 1}");
 
@@ -103,6 +106,9 @@ internal static class MatchMetricsBatchParser
 
         foreach (var chunk in chunks)
         {
+            if (chunk == null)
+                throw Reject("A chunk is null");
+
             var kind = KindOf(chunk.Slot, slots, declared);
 
             if (chunk.Values == null || chunk.Values.Length == 0)
@@ -174,6 +180,9 @@ internal static class MatchMetricsBatchParser
 
         foreach (var entry in events)
         {
+            if (entry == null)
+                throw Reject("An event is null");
+
             if (SharedMatchMetricNames.IsName(entry.Name) == false)
                 throw Reject("An event name breaks the rule of names");
 
@@ -200,6 +209,9 @@ internal static class MatchMetricsBatchParser
 
         foreach (var field in fields)
         {
+            if (field == null)
+                throw Reject("An event field is null");
+
             if (SharedMatchMetricNames.IsKey(field.Key) == false || keys.Add(field.Key) == false)
                 throw Reject("A field key breaks the rule of names or comes twice");
 

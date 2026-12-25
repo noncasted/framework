@@ -102,6 +102,9 @@ public sealed class MatchMetricsConnection
 
     private async Task<SharedMatchMetrics.MatchMetricsStatus> Write(MatchMetricStream stream, SharedMatchMetrics.Batch batch, DateTime now)
     {
+        if (batch.Seq < 1)
+            return Rejected(stream, batch.Seq, $"Seq {batch.Seq} below 1");
+
         // Before the parse: a copy declares again the slots its first copy stored.
         if (batch.Seq <= stream.LastSeq)
             return SharedMatchMetrics.MatchMetricsStatus.Duplicate;

@@ -1,3 +1,4 @@
+using System.Data;
 using Common.Extensions;
 using Npgsql;
 using NpgsqlTypes;
@@ -20,6 +21,9 @@ internal sealed class MatchMetricBatchWriter
 
     public async Task<MatchMetricWrite> Write(MatchMetricStream stream, ParsedMatchBatch batch, DateTime receivedAt)
     {
+        if (batch.Seq < 1)
+            throw new MatchMetricsRejectedException($"Seq {batch.Seq} below 1");
+
         if (batch.Seq <= stream.LastSeq)
             return MatchMetricWrite.Duplicate;
 
@@ -36,12 +40,20 @@ internal sealed class MatchMetricBatchWriter
         if (await MoveSeq(connection, stream.Id, batch.Seq, receivedAt) == false)
         {
             await transaction.RollbackAsync();
+
+            // Read last_seq and slots from one snapshot so a concurrent batch cannot advance slots past last_seq.
+            await using var readTransaction = await connection.BeginTransactionAsync(IsolationLevel.RepeatableRead);
             var lastSeq = await ReadLastSeq(connection, stream.Id);
 
             if (lastSeq < batch.Seq)
+            {
+                await readTransaction.CommitAsync();
                 return MatchMetricWrite.Gap;
+            }
 
-            stream.OnDuplicate(lastSeq, await MatchMetricSlots.Read(connection, stream.Id));
+            var slots = await MatchMetricSlots.Read(connection, stream.Id);
+            await readTransaction.CommitAsync();
+            stream.OnDuplicate(lastSeq, slots);
             return MatchMetricWrite.Duplicate;
         }
 

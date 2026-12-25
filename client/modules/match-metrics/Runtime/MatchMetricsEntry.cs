@@ -36,12 +36,12 @@ public class MatchMetricsEntry
 
     public void End()
     {
-        Enqueue(_stream.Cut(true));
+        Enqueue(_stream.Cut(true), immediate: true);
     }
 
-    private void Enqueue(MatchMetricsBatchRecord batch)
+    private void Enqueue(MatchMetricsBatchRecord batch, bool immediate = false)
     {
         if (batch != null)
-            _sender.Enqueue(batch);
+            _sender.Enqueue(batch, immediate);
     }
 }
