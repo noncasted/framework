@@ -30,6 +30,7 @@ sitelock in a `RuntimeInitializeOnLoadMethod`): only what does not compile or mu
 | `Runtime/Modules/GameModule.cs`, `Runtime/Plugins/crazySDK.jslib` | `IsInstantMultiplayer` reads `SDK.game.isInstantMultiplayer` of the HTML5 SDK (new `IsInstantMultiplayerSDK` of the jslib), falling back to the URL param `instantJoin` of the game frame that upstream reads alone: the docs of the SDK name the property as the source, the docs do not say the frame URL carries `instantJoin` (task `crazygames_coop`, 2026-12-02). Goes through `WrapSDKFunc` like `IsOfflineMode`: it needs the initialised SDK, false in the editor. `IsInstantJoin` (obsolete) stays as upstream |
 | `Runtime/Plugins/crazySDK.jslib` (`InitSDK`) | Catch rejections and synchronous errors from `window.CrazyGames.SDK.init(initOptions)` and `<script>` load errors instead of leaving an unhandled Promise rejection that triggers Unity's fatal `alert()` during boot (`BootCrash`); reuse an already-loaded `window.CrazyGames.SDK` if present on the page (2026-12-18) |
 | `Runtime/Plugins/crazySDK.jslib`, `Runtime/Modules/UserModule.cs` | Handle rejected or throwing SDK calls, clipboard and pointer lock errors, and late auth callbacks (522c0ba4) |
+| `Runtime/Modules/UserModule.cs` (`ShowAuthPrompt`) | Return immediately after reporting `showAuthPromptInProgress` when `_authPromptCallback != null` so an in-flight auth prompt callback is not overwritten and `ShowAuthPromptSDK()` is not invoked again |
 
 ## How to update
 

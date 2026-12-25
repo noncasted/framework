@@ -273,6 +273,7 @@ namespace CrazyGames
                     {
                         // this is the only error we need to handle here, since JSlib doesn't handle multiple callbacks from the SDK
                         callback(new SdkError { code = "showAuthPromptInProgress" }, null);
+                        return;
                     }
 
                     _authPromptCallback = callback;
