@@ -7,6 +7,7 @@
 #   telemetry watch <id> [--seconds S] [--windows N]
 #   telemetry errors [<id>] [--limit N]
 #   telemetry monitor [--timeout S] [--seconds S] [--poll S] [--platform P] [--build B] [--os O] [--tag T]... [--windows N]
+#   telemetry digest [--builds B1,B2] [--baseline-build B1 --candidate-build B2] [--tier T] [--since-hours H] [--limit N] [--json] [--json-out F]
 # Every subcommand: [--url U] [--env-file F], over the section ## client-telemetry of .claude/project-skills.md.
 import argparse
 import re
@@ -14,6 +15,7 @@ import sys
 
 import commands
 import config
+import digest
 from api import Api
 from common import Failure
 
@@ -123,6 +125,16 @@ def _parser():
     monitor.add_argument("--os")
     monitor.add_argument("--tag", action="append", type=_tag)
     monitor.add_argument("--windows", type=int, default=6)
+
+    digest_cmd = add("digest", digest.run)
+    digest_cmd.add_argument("--builds")
+    digest_cmd.add_argument("--baseline-build")
+    digest_cmd.add_argument("--candidate-build")
+    digest_cmd.add_argument("--tier", choices=list(digest.VALID_TIERS))
+    digest_cmd.add_argument("--since-hours", type=_positive_int)
+    digest_cmd.add_argument("--limit", type=_positive_int, default=100)
+    digest_cmd.add_argument("--json", action="store_true")
+    digest_cmd.add_argument("--json-out")
 
     return parser
 

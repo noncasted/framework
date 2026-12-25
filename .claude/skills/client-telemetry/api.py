@@ -74,6 +74,10 @@ class Api:
     def startup(self, startup_id):
         return self._get(f"/startups/{startup_id}")
 
+    def cohorts(self, builds=None, tier=None, since_hours=None, limit=None):
+        joined = ",".join(builds) if isinstance(builds, (list, tuple)) else builds
+        return self._get("/cohorts", builds=joined, tier=tier, sinceHours=since_hours, limit=limit)
+
     def _rows(self, path, after):
         rows = []
 

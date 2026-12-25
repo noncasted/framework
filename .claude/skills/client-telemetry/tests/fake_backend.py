@@ -80,6 +80,7 @@ class FakeBackend:
         self.errors = {}
         self.marks = {}
         self.startups = []
+        self.cohorts = None
         self.error_groups = {"totalGroups": 0, "countedSessions": 0, "sessionsWithoutDigest": 0, "omittedGroups": 0,
                              "omittedCount": 0, "droppedErrors": 0, "groups": []}
         self.requests = []
@@ -113,6 +114,9 @@ class FakeBackend:
         if path == f"{PREFIX}/errors":
             return 200, self.error_groups, {}
 
+        if path == f"{PREFIX}/cohorts":
+            return self._cohorts(query)
+
         if path == f"{PREFIX}/startups":
             return 200, [page["startup"] for page in self.startups][:int(query.get("limit", "100"))], {}
 
@@ -141,6 +145,27 @@ class FakeBackend:
         items = [row for row in rows if row["seq"] > after]
 
         return 200, {"status": found["status"], "lastSeq": items[-1]["seq"] if items else after, "items": items}, {}
+
+    def _cohorts(self, query):
+        if self.cohorts is None:
+            return 200, {"generatedUtc": "2026-12-25T10:00:00Z", "sinceHours": None, "builds": [], "groups": []}, {}
+        if callable(self.cohorts):
+            return self.cohorts(query)
+        payload = dict(self.cohorts)
+        groups = list(payload.get("groups", []))
+        if query.get("builds"):
+            wanted = {b.strip() for b in query["builds"].split(",") if b.strip()}
+            groups = [g for g in groups if g.get("buildVersion") in wanted]
+        if query.get("tier"):
+            groups = [g for g in groups if g.get("deviceTier") == query["tier"]]
+        if query.get("limit"):
+            groups = groups[:int(query["limit"])]
+        if query.get("sinceHours"):
+            payload["sinceHours"] = int(query["sinceHours"])
+        payload["groups"] = groups
+        if "builds" in payload and (query.get("builds") or query.get("tier")):
+            payload["builds"] = list(dict.fromkeys(g["buildVersion"] for g in groups if isinstance(g, dict) and "buildVersion" in g))
+        return 200, payload, {}
 
     def _list(self, query):
         self.list_calls += 1

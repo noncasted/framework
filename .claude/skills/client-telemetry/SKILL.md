@@ -116,6 +116,21 @@ weak phone; `template`, the spans the template of the game sets with `window.sta
 the build). A start that the user calls long while the trace of the build is short is in `page`: name the longest of its parts. `page none`:
 not the web, or a client built before the page trace.
 
+**Cohort digest & Perf Gate bridge** (deploy-over-deploy production regressions -> local `web-bench/stand` target preset):
+
+```
+$T digest [--builds A,B] [--baseline-build A --candidate-build B] \
+  [--tier low-mobile|mid-mobile|high-mobile|desktop|unknown] [--since-hours N] [--limit N] \
+  [--json] [--json-out perf-digest.json]
+```
+
+`digest` calls the server-side `GET /cohorts` endpoint to aggregate sessions and startup traces by build version and device tier (boot P50/P95, frame P95, freeze rate, peak heap, heap growth, error rate), flags build-over-build WARN/FAIL regressions, and writes Markdown (or machine-readable `perf-digest.json` via `--json-out` / `--json`). Pipe `perf-digest.json` into `perf_gate.py bridge` (`device-lab` skill) to turn the worst-regressed production cohort into local headless stand emulation flags and target budgets:
+
+```
+python3 tools/framework/tools/scripts/web-bench/gate/perf_gate.py bridge \
+  --digest perf-digest.json [--tier <tier>] [--all-tiers] [--out preset.json]
+```
+
 ## Exit codes
 
 | Code | Meaning | Do |

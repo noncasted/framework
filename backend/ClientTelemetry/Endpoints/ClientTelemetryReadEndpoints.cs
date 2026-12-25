@@ -14,6 +14,7 @@ public static class ClientTelemetryReadEndpoints
     private const int _defaultRows = 1000;
     private const int _maxLimit = 5000;
     private const int _maxWaitSeconds = 30;
+    private const int _maxSinceHours = 8760;
 
     private static readonly IReadOnlyDictionary<string, TelemetrySessionStatus> _statuses = new Dictionary<string, TelemetrySessionStatus>
     {
@@ -39,6 +40,7 @@ public static class ClientTelemetryReadEndpoints
         group.MapGet("/errors", GetErrorGroups);
         group.MapGet("/startups", GetStartups);
         group.MapGet("/startups/{id:guid}", GetStartup);
+        group.MapGet(ClientTelemetryRoutes.Cohorts, GetCohorts);
 
         return group;
     }
@@ -189,6 +191,43 @@ public static class ClientTelemetryReadEndpoints
         var sessions = await reader.GetSessions(new TelemetrySessionFilter { StartupId = id, Limit = _maxLimit });
 
         return Json(new TelemetryStartupPage(startup, TelemetryStartupAnalysis.Of(spans), sessions));
+    }
+
+    private static async Task<IResult> GetCohorts(
+        IClientTelemetryReader reader,
+        HttpContext httpContext,
+        string? builds,
+        string? tier,
+        int? sinceHours,
+        int? limit)
+    {
+        if (!IsLimit(limit))
+            return Results.BadRequest($"limit from 1 to {_maxLimit}");
+
+        if (sinceHours is <= 0 or > _maxSinceHours)
+            return Results.BadRequest($"sinceHours from 1 to {_maxSinceHours}");
+
+        if (tier != null && !TelemetryCohortCalculator.IsKnownTier(tier))
+            return Results.BadRequest("tier is low-mobile, mid-mobile, high-mobile, desktop or unknown");
+
+        string[]? buildList = null;
+
+        if (builds != null)
+        {
+            var parts = builds.Split(',');
+
+            if (parts.Length == 0 || parts.Any(string.IsNullOrWhiteSpace))
+                return Results.BadRequest("builds must be a comma-separated list of non-empty build versions");
+
+            buildList = parts.Select(part => part.Trim()).ToArray();
+        }
+
+        var nowUtc = httpContext.RequestServices.GetService<TelemetrySessionClock>()?.UtcNow ?? DateTime.UtcNow;
+        var sessions = await reader.GetSessions(new TelemetrySessionFilter { Limit = _maxLimit });
+        var startups = await reader.GetStartups(_maxLimit);
+        var digest = TelemetryCohortCalculator.Calculate(sessions, startups, nowUtc, buildList, tier, sinceHours, limit ?? _defaultSessions);
+
+        return Json(digest);
     }
 
     private static async Task<IResult> GetRows<T>(
