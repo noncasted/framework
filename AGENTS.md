@@ -102,12 +102,11 @@ approval. Follow the Lightbox steps in `.agents/skills/visualize/SKILL.md` even 
 ## Tests
 
 `tools/scripts/test-all.sh` runs the whole suite on the current tree, uncommitted edits included: `dotnet build
-framework.slnx`, then backend, common and `ContainerGenerator.Verify`; next to them `control`, `telemetry`, `deploy`, `measurements`, `merge-check`, `thermal`, `webgl-cut`, `wasm-cut` and `webgl-cut-js` (python/node tests of these skills and tools), Unity EditMode (`client/project`, needs
+framework.slnx`, then backend, common, `ContainerGenerator.Verify`, `analyzers-verify` and `inspect-tests`; next to them `control`, `telemetry`, `deploy`, `measurements`, `merge-check`, `thermal`, `perf-gate`, `webgl-cut`, `wasm-cut`, `webgl-cut-js`, `devvit` and `reddit-pack` (python/node tests of these skills and tools), Unity EditMode (`client/project`, needs
 its `Library`) and PlayMode (second copy in `.build/test-all/playmode`, kept between runs). It prints a table stage / time /
 tests / result, the failed tests and the logs (`.build/test-all/logs`); any failure gives a non-zero code. It leaves
 `Analyzers/ContainerGenerator.dll` alone: after a change of the generator the Unity stages use the committed dll until a
-Release build replaces it. The expected numbers: backend 1860, common 96, Verify 188, control 24, telemetry 86, deploy 44, measurements 25, merge-check 17, thermal 15, EditMode 1422 (4 of them skipped, the
-benchmarks of `ContainerBenchmarkTests`), PlayMode 151 (24 of them skipped, the end to end tests of the telemetry without their host);
+Release build replaces it. The expected numbers: backend 1942, common 100, Verify 228, analyzers-verify 138, inspect-tests 17, control 24, telemetry 94, deploy 44, measurements 25, merge-check 17, thermal 15, perf-gate 63, webgl-cut 35, wasm-cut 13, webgl-cut-js 6, devvit 60, reddit-pack 10, EditMode 1764 (47 skipped), PlayMode 157 (24 of them skipped, the end to end tests of the telemetry without their host);
 the script does not check them, a smaller number is a lost test.
 
 `tools/scripts/test-telemetry-transport.sh` runs those 24 against a real backend: it starts `ClientTelemetry.TestHost` (needs Docker) and takes

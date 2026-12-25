@@ -2,10 +2,10 @@
 # The full test suite of the framework, on the current state of the tree (uncommitted edits included).
 #
 #   copy, then in parallel:
-#     build -> backend, common, verify (dotnet, after the build)
-#     control, telemetry, deploy, measurements, merge-check, thermal (python, the tests of the skills control and
+#     build -> backend, common, verify, analyzers-verify, inspect-tests (dotnet, after the build)
+#     control, telemetry, deploy, measurements, merge-check, thermal, perf-gate (python, the tests of the skills control and
 #       client-telemetry, of tools/scripts/deploy, of backend/measurements/tools, of tools/scripts/merge-check and of
-#       tools/scripts/web-bench/thermal)
+#       tools/scripts/web-bench/{thermal,gate})
 #     devvit (node: npm ci, vitest, tsc, eslint of the Devvit kit client/platforms/reddit/Devvit~; passes as skipped without
 #       node >= 22), reddit-pack (tools/scripts/reddit/tests/devvit-pack-test.sh)
 #     editmode (Unity, client/project)
@@ -17,11 +17,11 @@
 # because the EditMode tests write assets the other editor would pick up on a refresh. Library is seeded once and
 # survives the runs; the sources are synced with their times kept, so Unity recompiles only what changed.
 #
-# Verify runs the Debug build of the solution: only a Release build overwrites client/core/Analyzers/ContainerGenerator.dll.
+# Verify stages run the Debug build of the solution: only a Release build overwrites client/core/Analyzers/*.dll.
 #
 # A stage passes when its process exits with 0 and its report exists, is readable and holds tests, none of them failed.
 #
-# Only the PlayMode copy is a snapshot: build, backend, common, verify and editmode read the tree itself. A source edited
+# Only the PlayMode copy is a snapshot: build, backend, common, verify, analyzers-verify, inspect-tests and editmode read the tree itself. A source edited
 # during the run (another session working in the tree) is named in the summary and in the reason of a failed stage: a
 # refresh of the EditMode editor that sees a changed script requests a compilation, and while it is pending UniTask does
 # not pump the editor loop, so the next test awaiting a frame hangs until the stage limit.
@@ -183,6 +183,18 @@ stage_verify() {
     record verify "$([[ -z "$reason" ]] && echo PASS || echo FAIL)" "$passed" "$reason"
 }
 
+stage_analyzers_verify() {
+    local code=0 reason passed
+    limited analyzers-verify "$BIN/Analyzers.Verify/Debug/net10.0/Analyzers.Verify" >"$LOGS/analyzers-verify.log" 2>&1 || code=$?
+    passed="$(grep -c '^PASS  ' "$LOGS/analyzers-verify.log" || true)"
+    grep '^FAIL  ' "$LOGS/analyzers-verify.log" >"$LOGS/analyzers-verify.failed" || true
+    reason="$(exit_reason "$code")"
+    if [[ "$(tail -n 1 "$LOGS/analyzers-verify.log")" != "ALL PASSED"* ]]; then
+        reason="no ALL PASSED${reason:+, $reason}"
+    fi
+    record analyzers-verify "$([[ -z "$reason" ]] && echo PASS || echo FAIL)" "$passed" "$reason"
+}
+
 # The import workers and the Burst client of an editor leave its process group and outlive a killed editor: they are
 # found by the variable they inherit.
 kill_stage_processes() {
@@ -308,6 +320,8 @@ stage_dotnet() {
     start_stage backend stage_xunit backend "$BIN/Tests/Debug/net10.0/Framework.Tests"
     start_stage common stage_xunit common "$BIN/Framework.Common.Tests/Debug/net10.0/Framework.Common.Tests"
     start_stage verify stage_verify
+    start_stage analyzers-verify stage_analyzers_verify
+    start_stage inspect-tests stage_xunit inspect-tests "$BIN/Framework.Inspect.Tests/Debug/net10.0/Framework.Inspect.Tests"
     wait
 }
 
@@ -326,6 +340,7 @@ start_stage deploy stage_python deploy "$ROOT/tools/scripts/deploy/tests"
 start_stage measurements stage_python measurements "$ROOT/backend/measurements/tools/tests"
 start_stage merge-check stage_python merge-check "$ROOT/tools/scripts/merge-check/tests"
 start_stage thermal stage_python thermal "$ROOT/tools/scripts/web-bench/thermal/tests"
+start_stage perf-gate stage_python perf-gate "$ROOT/tools/scripts/web-bench/gate/tests"
 start_stage webgl-cut stage_python webgl-cut "$ROOT/tools/scripts/webgl-cut/tests"
 start_stage wasm-cut stage_python wasm-cut "$ROOT/client/measurements/tools"
 start_stage webgl-cut-js stage_webgl_cut_js
@@ -337,18 +352,18 @@ wait
 
 changed_sources >"$LOGS/sources.changed"
 if [[ -s "$LOGS/sources.changed" ]]; then
-    for stage in build backend common verify editmode; do
+    for stage in build backend common verify analyzers-verify inspect-tests editmode; do
         [[ -e "$LOGS/$stage.result" ]] && ! passed "$stage" && sed -i 's/$/, sources changed during the run/' "$LOGS/$stage.result"
     done
 fi
 
 failed=0
-printf '\n%-12s %8s  %-24s %s\n' stage "time, s" tests result
-for stage in copy build backend common verify control telemetry deploy measurements merge-check thermal webgl-cut wasm-cut webgl-cut-js devvit reddit-pack editmode playmode; do
+printf '\n%-16s %8s  %-24s %s\n' stage "time, s" tests result
+for stage in copy build backend common verify analyzers-verify inspect-tests control telemetry deploy measurements merge-check thermal perf-gate webgl-cut wasm-cut webgl-cut-js devvit reddit-pack editmode playmode; do
     status=FAIL tests=- reason="did not finish"
     [[ -e "$LOGS/$stage.result" ]] && IFS='|' read -r status tests reason <"$LOGS/$stage.result"
     passed "$stage" || failed=1
-    printf '%-12s %8s  %-24s %s\n' "$stage" "$(cat "$LOGS/$stage.time" 2>/dev/null || echo -)" "$tests" "$status${reason:+: $reason}"
+    printf '%-16s %8s  %-24s %s\n' "$stage" "$(cat "$LOGS/$stage.time" 2>/dev/null || echo -)" "$tests" "$status${reason:+: $reason}"
 done
 echo "wall $(seconds_since "$BEGIN_ALL") s, load: $(uptime | sed 's/.*load average: //')"
 
@@ -358,7 +373,7 @@ if [[ -s "$LOGS/sources.changed" ]]; then
     head -n 10 "$LOGS/sources.changed" | sed 's/^/  /'
 fi
 
-for stage in copy build backend common verify control telemetry deploy measurements merge-check thermal webgl-cut wasm-cut webgl-cut-js devvit reddit-pack editmode playmode; do
+for stage in copy build backend common verify analyzers-verify inspect-tests control telemetry deploy measurements merge-check thermal perf-gate webgl-cut wasm-cut webgl-cut-js devvit reddit-pack editmode playmode; do
     passed "$stage" && continue
     echo
     echo "$stage failed, log: $LOGS/$stage.log"

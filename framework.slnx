@@ -6,6 +6,9 @@
         <Project Path="common/Tests~/Framework.Common.Tests.csproj" />
     </Folder>
     <Folder Name="/client/">
+        <Project Path="client/core/Source~/Analyzers/Analyzers.csproj" />
+        <Project Path="client/core/Source~/Analyzers.CodeFixes/Analyzers.CodeFixes.csproj" />
+        <Project Path="client/core/Source~/Analyzers.Verify/Analyzers.Verify.csproj" />
         <Project Path="client/core/Source~/ContainerGenerator/ContainerGenerator.csproj" />
         <Project Path="client/core/Source~/ContainerGenerator.Verify/ContainerGenerator.Verify.csproj" />
     </Folder>
@@ -20,5 +23,9 @@
         <Project Path="backend/MatchMetrics/MatchMetrics.csproj" />
         <Project Path="backend/Session/Session.csproj" />
         <Project Path="backend/Tests/Tests.csproj" />
+    </Folder>
+    <Folder Name="/tools/">
+        <Project Path="tools/Inspect/Framework.Inspect.csproj" />
+        <Project Path="tools/Inspect.Tests/Framework.Inspect.Tests.csproj" />
     </Folder>
 </Solution>
