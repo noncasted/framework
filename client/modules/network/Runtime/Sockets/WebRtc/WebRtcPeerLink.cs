@@ -139,7 +139,7 @@ public class WebRtcPeerLink : IWebRtcChannelEvents
         }
     }
 
-    internal void SendRaw(int channel, byte[] message)
+    internal void SendRaw(int channel, ReadOnlySpan<byte> message)
     {
         _peer.Send(channel, message);
     }

@@ -377,7 +377,7 @@ public class WebRtcPeerSocketFailureTests
             ThrowOn(WebRtcSignalKind.Candidate);
         }
 
-        public void Send(int channel, byte[] message)
+        public void Send(int channel, ReadOnlySpan<byte> message)
         {
             if (_throwsOnSend == true)
                 throw new InvalidOperationException("the channel is closed");

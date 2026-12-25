@@ -115,14 +115,20 @@ public class NativeWebRtcPeer : IWebRtcPeer, IWebRtcChannels
             "add remote candidate");
     }
 
-    public void Send(byte[] message)
+    public void Send(ReadOnlySpan<byte> message)
     {
         Send(0, message);
     }
 
-    public void Send(int channel, byte[] message)
+    public void Send(int channel, ReadOnlySpan<byte> message)
     {
-        Check(NativeWebRtcApi.SendMessage(_channels.ChannelId(channel), message, message.Length), "send");
+        byte empty = 0;
+        var channelId = _channels.ChannelId(channel);
+        var result = message.IsEmpty
+            ? NativeWebRtcApi.SendMessage(channelId, ref empty, 0)
+            : NativeWebRtcApi.SendMessage(channelId, ref MemoryMarshal.GetReference(message), message.Length);
+
+        Check(result, "send");
     }
 
     // IWebRtcChannels: the property of IWebRtcPeer is the channel 0, and C# keeps one name per type.

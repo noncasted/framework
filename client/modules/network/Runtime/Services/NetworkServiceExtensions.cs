@@ -1,5 +1,4 @@
 ﻿using System.Collections.Generic;
-using System.Linq;
 using Cysharp.Threading.Tasks;
 using Shared;
 
@@ -33,7 +32,7 @@ public static class NetworkServiceExtensions
 
         public async UniTask OnSessionSetupCompleted(IReadOnlyLifetime lifetime)
         {
-            var propertiesIds = _properties.Select(x => x.Key).ToList();
+            var propertiesIds = new List<int>(_properties.Keys);
 
             var request = new SharedSessionService.GetRequest()
             {

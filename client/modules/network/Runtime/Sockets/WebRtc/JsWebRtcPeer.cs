@@ -55,21 +55,15 @@ public partial class JsWebRtcPeer : IWebRtcPeer
         JsWebRtcAddRemoteCandidate(_id, candidate, mid);
     }
 
-    public void Send(byte[] message)
+    public void Send(ReadOnlySpan<byte> message)
     {
-        var handle = GCHandle.Alloc(message, GCHandleType.Pinned);
+        byte empty = 0;
+        var result = message.IsEmpty
+            ? JsWebRtcSend(_id, ref empty, 0)
+            : JsWebRtcSend(_id, ref MemoryMarshal.GetReference(message), message.Length);
 
-        try
-        {
-            var result = JsWebRtcSend(_id, handle.AddrOfPinnedObject(), message.Length);
-
-            if (result == SendNotOpen)
-                throw new InvalidOperationException($"[Network] [JsWebRtc] Send on a channel that is not open: id={_id}");
-        }
-        finally
-        {
-            handle.Free();
-        }
+        if (result == SendNotOpen)
+            throw new InvalidOperationException($"[Network] [JsWebRtc] Send on a channel that is not open: id={_id}");
     }
 
     public void Dispose()
@@ -153,7 +147,7 @@ public partial class JsWebRtcPeer : IWebRtcPeer
     private static extern void JsWebRtcAddRemoteCandidate(int id, string candidate, string mid);
 
     [DllImport("__Internal")]
-    private static extern int JsWebRtcSend(int id, IntPtr buffer, int length);
+    private static extern int JsWebRtcSend(int id, ref byte buffer, int length);
 
     [DllImport("__Internal")]
     private static extern int JsWebRtcMaxMessageSize(int id);

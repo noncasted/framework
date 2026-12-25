@@ -21,5 +21,5 @@ public interface IWebRtcChannels : IDisposable
     int BufferedAmount(int channel);
 
     // A channel that is not open fails loudly.
-    void Send(int channel, byte[] message);
+    void Send(int channel, ReadOnlySpan<byte> message);
 }

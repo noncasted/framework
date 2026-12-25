@@ -10,13 +10,21 @@ public static class LifetimedValueExtensions
     {
         public void View(IReadOnlyLifetime lifetime, Action listener)
         {
-            property.Advise(lifetime, (_, _) => listener.Invoke());
+            if (property is LifetimedValue<T> lifetimed)
+                lifetimed.AdviseSignal(lifetime, listener);
+            else
+                property.Advise(lifetime, (_, _) => listener.Invoke());
+
             listener.Invoke();
         }
 
         public void View(IReadOnlyLifetime lifetime, Action<T> listener)
         {
-            property.Advise(lifetime, (_, value) => listener.Invoke(value));
+            if (property is LifetimedValue<T> lifetimed)
+                lifetimed.AdviseValue(lifetime, listener);
+            else
+                property.Advise(lifetime, (_, value) => listener.Invoke(value));
+
             listener.Invoke(property.Value);
         }
 
@@ -33,10 +41,20 @@ public static class LifetimedValueExtensions
     {
         public void ViewNotNull(IReadOnlyLifetime lifetime, Action<T> listener)
         {
-            property.Advise(lifetime, (_, value) => {
-                if (value != null)
-                    listener.Invoke(value);
-            });
+            if (property is LifetimedValue<T> lifetimed)
+            {
+                lifetimed.AdviseValue(lifetime, value => {
+                    if (value != null)
+                        listener.Invoke(value);
+                });
+            }
+            else
+            {
+                property.Advise(lifetime, (_, value) => {
+                    if (value != null)
+                        listener.Invoke(value);
+                });
+            }
 
             if (property.Value != null)
                 listener.Invoke(property.Value);

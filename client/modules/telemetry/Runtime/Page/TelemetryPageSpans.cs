@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Linq;
 
 namespace Global.Telemetry;
 
@@ -36,7 +35,14 @@ public static class TelemetryPageSpans
         if (name[0] == '.' || name[name.Length - 1] == '.' || name.Contains(".."))
             return false;
 
-        return name.All(symbol => symbol is >= 'a' and <= 'z' or >= 'A' and <= 'Z' or >= '0' and <= '9' or '.' or '_' or '-');
+        for (var i = 0; i < name.Length; i++)
+        {
+            var symbol = name[i];
+            if (symbol is not (>= 'a' and <= 'z' or >= 'A' and <= 'Z' or >= '0' and <= '9' or '.' or '_' or '-'))
+                return false;
+        }
+
+        return true;
     }
 
     // Cached: nothing came over the network for a body (transfer 0), or only the headers of a revalidation (304).
@@ -74,17 +80,34 @@ public static class TelemetryPageSpans
 
     private static double AddFiles(List<TelemetryStartupSpan> spans, TelemetryPageFile[] files, double buildStartMs)
     {
-        var before = (files ?? Array.Empty<TelemetryPageFile>())
-                     .Where(file => file != null && file.start < buildStartMs && file.end >= file.start)
-                     .OrderBy(file => file.start)
-                     .Take(MaxFiles)
-                     .ToArray();
-
-        if (before.Length == 0)
+        if (files == null || files.Length == 0)
             return 0d;
 
-        var first = before.Min(file => file.start);
-        var last = before.Max(file => file.end);
+        var before = new List<TelemetryPageFile>(files.Length);
+
+        for (var i = 0; i < files.Length; i++)
+        {
+            var file = files[i];
+            if (file != null && file.start < buildStartMs && file.end >= file.start)
+                before.Add(file);
+        }
+
+        if (before.Count == 0)
+            return 0d;
+
+        before.Sort((a, b) => a.start.CompareTo(b.start));
+
+        if (before.Count > MaxFiles)
+            before.RemoveRange(MaxFiles, before.Count - MaxFiles);
+
+        var first = before[0].start;
+        var last = before[0].end;
+
+        for (var i = 1; i < before.Count; i++)
+        {
+            if (before[i].end > last)
+                last = before[i].end;
+        }
         var root = spans.Count;
 
         spans.Add(Span(0, "Files", first, last));

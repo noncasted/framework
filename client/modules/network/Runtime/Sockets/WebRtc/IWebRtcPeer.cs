@@ -17,5 +17,5 @@ public interface IWebRtcPeer : IDisposable
     void AddRemoteCandidate(string candidate, string mid);
 
     // A channel that is not open fails loudly.
-    void Send(byte[] message);
+    void Send(ReadOnlySpan<byte> message);
 }

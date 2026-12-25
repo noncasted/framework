@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Linq;
 using Cysharp.Threading.Tasks;
 
 namespace Internal;
@@ -62,8 +61,7 @@ public static class CollectionsExtensions
 
     public static void Sort<T, TKey>(this List<T> source, Func<T, TKey> comparator)
     {
-        var sorted = source.OrderBy(comparator).ToList();
-        source.Clear();
-        source.AddRange(sorted);
+        var comparer = Comparer<TKey>.Default;
+        source.Sort((a, b) => comparer.Compare(comparator(a), comparator(b)));
     }
 }

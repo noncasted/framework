@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Linq;
 using Shared;
 
 namespace Global.Telemetry;
@@ -14,7 +13,7 @@ public static class TelemetryMessages
         return new SharedClientTelemetry.SessionStart
         {
             Device = ToDevice(start.Device),
-            Tags = start.Tags.ToArray(),
+            Tags = CopyArray(start.Tags),
             StartupId = start.StartupId,
             Previous = start.Previous == null ? null : ToPrevious(start.Previous)
         };
@@ -25,11 +24,11 @@ public static class TelemetryMessages
         return new SharedClientTelemetry.PreviousSession
         {
             SessionId = previous.SessionId,
-            Tags = previous.Tags.ToArray(),
+            Tags = CopyArray(previous.Tags),
             LastSampleTime = previous.LastSampleTime,
             SinceMs = previous.SinceMs,
             Marks = Map(previous.Marks, ToMark),
-            SampleNames = previous.SampleNames.ToArray(),
+            SampleNames = CopyArray(previous.SampleNames),
             Samples = Map(previous.Samples, ToSample)
         };
     }
@@ -123,7 +122,7 @@ public static class TelemetryMessages
         return new SharedClientTelemetry.Sample
         {
             Time = sample.Time,
-            Values = sample.Values.ToArray(),
+            Values = CopyArray(sample.Values),
             Hidden = sample.IsHidden
         };
     }
@@ -150,6 +149,16 @@ public static class TelemetryMessages
             Detail = mark.Detail,
             DurationMs = mark.DurationMs
         };
+    }
+
+    private static T[] CopyArray<T>(IReadOnlyList<T> items)
+    {
+        var result = new T[items.Count];
+
+        for (var i = 0; i < result.Length; i++)
+            result[i] = items[i];
+
+        return result;
     }
 
     private static TOut[] Map<TIn, TOut>(IReadOnlyList<TIn> items, Func<TIn, TOut> convert)

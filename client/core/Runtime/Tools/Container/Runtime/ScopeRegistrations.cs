@@ -31,17 +31,26 @@ internal struct ScopeRegistrations
     public void SetParameter(int index, Type type, object value)
     {
         // A repeated WithParameter of the same type on the same registration replaces the value.
-        for (var i = 0; i < (_holes?.Count ?? 0); i++)
+        if (_holes != null)
         {
-            if (_holes[i].Index == index && _holes[i].Type == type)
+            var holes = CollectionsMarshal.AsSpan(_holes);
+
+            for (var i = 0; i < holes.Length; i++)
             {
-                _holes[i].Release();
-                _holes[i] = new ContainerHole(index, type, value);
-                return;
+                ref var hole = ref holes[i];
+                if (hole.Index == index && hole.Type == type)
+                {
+                    hole.Release();
+                    hole = new ContainerHole(index, type, value);
+                    return;
+                }
             }
         }
+        else
+        {
+            _holes = ContainerRegistrationPool.TakeHoles();
+        }
 
-        _holes ??= ContainerRegistrationPool.TakeHoles();
         _holes.Add(new ContainerHole(index, type, value));
     }
 

@@ -1,6 +1,5 @@
 ﻿using System;
 using System.Collections.Generic;
-using System.Linq;
 using Cysharp.Threading.Tasks;
 using Internal;
 
@@ -30,7 +29,7 @@ public class StateMachine : IStateMachine
 
         previous?.Terminate();
 
-        var pending = _priorityQueue.Values.ToList();
+        var pending = new List<UniTaskCompletionSource<bool>>(_priorityQueue.Values);
         _priorityQueue.Clear();
 
         foreach (var completion in pending)
@@ -166,14 +165,21 @@ public class StateMachine : IStateMachine
         if (_priorityQueue.Count == 0)
             return;
 
-        var selected = IsAlive
-            ? _priorityQueue.Keys.OrderByDescending(t => t.Priority).First()
-            : null;
+        IState selected = null;
+
+        if (IsAlive)
+        {
+            foreach (var candidate in _priorityQueue.Keys)
+            {
+                if (selected == null || candidate.Priority > selected.Priority)
+                    selected = candidate;
+            }
+        }
 
         // TrySetResult synchronously continues the waiting state, and that one may immediately
         // queue up again (strike -> signal -> reaction). So first
         // take a snapshot and clear the dictionary, and only then hand out the results.
-        var pending = _priorityQueue.ToList();
+        var pending = new List<KeyValuePair<IState, UniTaskCompletionSource<bool>>>(_priorityQueue);
         _priorityQueue.Clear();
 
         foreach (var (state, completion) in pending)

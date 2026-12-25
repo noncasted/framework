@@ -9,7 +9,7 @@ public class WebRtcFrameAssembler
     private readonly MemoryStream _pending = new();
 
     // The frame the part completes, null while it goes on.
-    public byte[] Add(byte[] part)
+    public byte[] Add(ReadOnlySpan<byte> part)
     {
         if (part.Length < WebRtcFraming.HeaderSize)
         {
@@ -25,11 +25,13 @@ public class WebRtcFrameAssembler
             throw new InvalidDataException($"[Network] [WebRtc] Unknown part header: {header}");
         }
 
+        var payload = part.Slice(WebRtcFraming.HeaderSize);
+
         // The common case: a frame in one part.
         if (header == WebRtcFraming.Last && _pending.Length == 0)
-            return part.AsSpan(WebRtcFraming.HeaderSize).ToArray();
+            return payload.ToArray();
 
-        _pending.Write(part, WebRtcFraming.HeaderSize, part.Length - WebRtcFraming.HeaderSize);
+        _pending.Write(payload);
 
         if (header == WebRtcFraming.More)
             return null;

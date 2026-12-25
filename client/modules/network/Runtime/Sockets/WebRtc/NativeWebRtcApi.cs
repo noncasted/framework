@@ -192,7 +192,7 @@ internal static class NativeWebRtcApi
     public static extern int SetMessageCallback(int id, MessageCallback callback);
 
     [DllImport(Library, EntryPoint = "rtcSendMessage", CallingConvention = CallingConvention.Cdecl)]
-    public static extern int SendMessage(int id, byte[] data, int size);
+    public static extern int SendMessage(int id, ref byte data, int size);
 
     [DllImport(Library, EntryPoint = "rtcIsOpen", CallingConvention = CallingConvention.Cdecl)]
     [return: MarshalAs(UnmanagedType.U1)]

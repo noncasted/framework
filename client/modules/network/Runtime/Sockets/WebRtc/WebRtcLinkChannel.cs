@@ -49,9 +49,9 @@ internal sealed class WebRtcLinkChannel : IWebRtcLinkChannel
     internal void SendOpen(ArraySegment<byte> bytes)
     {
         if (Spec.Mode == WebRtcChannelMode.ReliableOrdered)
-            WebRtcFraming.Split(bytes.ToArray(), _payloadSize, part => _link.SendRaw(Index, part));
+            WebRtcFraming.Split(bytes, _payloadSize, this, static (part, channel) => channel._link.SendRaw(channel.Index, part));
         else
-            _link.SendRaw(Index, bytes.ToArray());
+            _link.SendRaw(Index, bytes);
     }
 
     // The frame a message completes, null while a reliable frame goes on. An unreliable message is a frame itself.

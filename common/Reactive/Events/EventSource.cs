@@ -7,6 +7,9 @@ public class EventSource : EventSourceBase<Action>, IEventSource
 {
     public void Invoke()
     {
+        if (Listeners.Count == 0)
+            return;
+
         List<Exception> exceptions = null;
 
         foreach (var listener in Listeners)
@@ -32,6 +35,9 @@ public class EventSource<T> : EventSourceBase<Action<T>>, IEventSource<T>
 {
     public void Invoke(T value)
     {
+        if (Listeners.Count == 0)
+            return;
+
         List<Exception> exceptions = null;
 
         foreach (var listener in Listeners)
@@ -57,6 +63,9 @@ public class EventSource<T1, T2> : EventSourceBase<Action<T1, T2>>, IEventSource
 {
     public void Invoke(T1 value1, T2 value2)
     {
+        if (Listeners.Count == 0)
+            return;
+
         List<Exception> exceptions = null;
 
         foreach (var listener in Listeners)
@@ -82,6 +91,9 @@ public class EventSource<T1, T2, T3> : EventSourceBase<Action<T1, T2, T3>>, IEve
 {
     public void Invoke(T1 value1, T2 value2, T3 value3)
     {
+        if (Listeners.Count == 0)
+            return;
+
         List<Exception> exceptions = null;
 
         foreach (var listener in Listeners)

@@ -32,6 +32,8 @@ public class Lifetime : ILifetime
     // Subscription to the parent: created once in Child(), removed in Terminate by the same instance.
     private Action _terminate;
 
+    // Inline slot for the common single-listener case: avoids allocating List<Action> and its backing array.
+    private Action _singleListener;
     private List<Action> _listeners;
 
     // The list taken by Terminate while its pass runs: a listener removed during the pass is cleared in it and
@@ -83,7 +85,19 @@ public class Lifetime : ILifetime
         {
             if (_isTerminated == false)
             {
-                _listeners ??= new List<Action>();
+                if (_listeners == null)
+                {
+                    if (_singleListener == null)
+                    {
+                        _singleListener = callback;
+                        return;
+                    }
+
+                    _listeners = new List<Action>(2) { _singleListener, callback };
+                    _singleListener = null;
+                    return;
+                }
+
                 _listeners.Add(callback);
                 return;
             }
@@ -98,6 +112,14 @@ public class Lifetime : ILifetime
     {
         lock (this)
         {
+            if (_singleListener != null)
+            {
+                if (_singleListener == callback)
+                    _singleListener = null;
+
+                return;
+            }
+
             if (_listeners != null)
             {
                 _listeners.Remove(callback);
@@ -116,8 +138,10 @@ public class Lifetime : ILifetime
 
     public void Terminate()
     {
+        Action singleListener = null;
         List<Action> listeners;
         CancellationTokenSource cancellation;
+        var deferredSingle = false;
 
         // The pass is one-shot: the whole list is taken so that Listen/RemoveListener
         // called from listeners (or from other threads) do not touch the collection being iterated.
@@ -131,6 +155,20 @@ public class Lifetime : ILifetime
             _listeners = null;
             _passListeners = listeners;
             cancellation = _cancellation;
+
+            if (_singleListener != null)
+            {
+                if (cancellation == null)
+                {
+                    singleListener = _singleListener;
+                    _singleListener = null;
+                }
+                else
+                {
+                    // Keep _singleListener visible to RemoveListener during cancellation.Cancel().
+                    deferredSingle = true;
+                }
+            }
         }
 
 #if UNITY_EDITOR
@@ -139,10 +177,30 @@ public class Lifetime : ILifetime
 
         cancellation?.Cancel();
 
+        if (deferredSingle == true)
+        {
+            lock (this)
+            {
+                singleListener = _singleListener;
+                _singleListener = null;
+            }
+        }
+
         // Listeners release resources, so every one of them runs; the failing ones are reported after the pass.
         List<Exception> exceptions = null;
 
-        if (listeners != null)
+        if (singleListener != null)
+        {
+            try
+            {
+                singleListener.Invoke();
+            }
+            catch (Exception exception)
+            {
+                (exceptions ??= new List<Exception>()).Add(exception);
+            }
+        }
+        else if (listeners != null)
         {
             for (var i = 0; i < listeners.Count; i++)
             {
@@ -163,10 +221,10 @@ public class Lifetime : ILifetime
                     (exceptions ??= new List<Exception>()).Add(exception);
                 }
             }
-        }
 
-        lock (this)
-            _passListeners = null;
+            lock (this)
+                _passListeners = null;
+        }
 
         // An intersection has no parent: its sources are unsubscribed by its own listener (Intersect). A parent that
         // is terminating is not asked: its pass has taken the list, and searching it for every child that ends with it

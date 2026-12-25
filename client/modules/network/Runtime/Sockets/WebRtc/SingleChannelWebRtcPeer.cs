@@ -50,7 +50,7 @@ public class SingleChannelWebRtcPeer : IWebRtcChannels, IWebRtcPeerEvents
         throw new NotSupportedException("[Network] [WebRtc] The platform peer does not report the buffered amount");
     }
 
-    public void Send(int channel, byte[] message)
+    public void Send(int channel, ReadOnlySpan<byte> message)
     {
         CheckChannel(channel);
         _peer.Send(message);

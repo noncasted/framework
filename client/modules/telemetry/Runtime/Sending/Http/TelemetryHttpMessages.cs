@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Linq;
 
 namespace Global.Telemetry;
 
@@ -15,7 +14,7 @@ public static class TelemetryHttpMessages
         {
             linkId = linkId.ToString(),
             device = ToDevice(start.Device),
-            tags = start.Tags.ToArray(),
+            tags = CopyArray(start.Tags),
             startupId = start.StartupId.ToString(),
             hasPrevious = start.Previous != null,
             previous = start.Previous == null ? new TelemetryHttpPreviousSession { sessionId = Guid.Empty.ToString() } : ToPrevious(start.Previous)
@@ -101,11 +100,11 @@ public static class TelemetryHttpMessages
         return new TelemetryHttpPreviousSession
         {
             sessionId = previous.SessionId.ToString(),
-            tags = previous.Tags.ToArray(),
+            tags = CopyArray(previous.Tags),
             lastSampleTime = previous.LastSampleTime,
             sinceMs = previous.SinceMs,
             marks = Map(previous.Marks, ToMark),
-            sampleNames = previous.SampleNames.ToArray(),
+            sampleNames = CopyArray(previous.SampleNames),
             samples = Map(previous.Samples, ToSample)
         };
     }
@@ -178,6 +177,16 @@ public static class TelemetryHttpMessages
             hasDuration = mark.DurationMs.HasValue,
             durationMs = mark.DurationMs ?? 0
         };
+    }
+
+    private static T[] CopyArray<T>(IReadOnlyList<T> items)
+    {
+        var result = new T[items.Count];
+
+        for (var i = 0; i < result.Length; i++)
+            result[i] = items[i];
+
+        return result;
     }
 
     private static TOut[] Map<TIn, TOut>(IReadOnlyList<TIn> items, Func<TIn, TOut> convert)

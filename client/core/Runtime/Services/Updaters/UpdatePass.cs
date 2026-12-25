@@ -27,7 +27,7 @@ internal static class UpdatePass
             if (handle.Lifetime.IsTerminated == true)
                 continue;
 
-            var start = UpdaterSampling.Begin();
+            var start = UpdaterSampling.IsEnabled == true ? UpdaterSampling.Begin() : 0;
 
             try
             {
@@ -38,7 +38,8 @@ internal static class UpdatePass
                 (exceptions ??= new List<Exception>()).Add(exception);
             }
 
-            UpdaterSampling.End(handle.Target, start);
+            if (start != 0)
+                UpdaterSampling.End(handle.Target, start);
         }
     }
 

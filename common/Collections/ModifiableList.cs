@@ -21,6 +21,7 @@ public sealed class ModifiableList<T>
 
     private int _iterationDepth;
     private bool _clearRequested;
+    private bool _hasPendingChanges;
 
     /// <summary>Number of items, not counting deferred changes.</summary>
     public int Count => _items.Count;
@@ -28,9 +29,14 @@ public sealed class ModifiableList<T>
     public void Add(T item)
     {
         if (_iterationDepth > 0)
+        {
             _pendingAdd.Add(item);
+            _hasPendingChanges = true;
+        }
         else
+        {
             _items.Add(item);
+        }
     }
 
     public void Remove(T item)
@@ -46,6 +52,7 @@ public sealed class ModifiableList<T>
             return;
 
         _pendingRemove.Add(item);
+        _hasPendingChanges = true;
     }
 
     public void Clear()
@@ -54,9 +61,14 @@ public sealed class ModifiableList<T>
         _pendingRemove.Clear();
 
         if (_iterationDepth > 0)
+        {
             _clearRequested = true;
+            _hasPendingChanges = true;
+        }
         else
+        {
             _items.Clear();
+        }
     }
 
     public Enumerator GetEnumerator()
@@ -66,8 +78,10 @@ public sealed class ModifiableList<T>
 
     private void EndIteration()
     {
-        if (--_iterationDepth > 0)
+        if (--_iterationDepth > 0 || _hasPendingChanges == false)
             return;
+
+        _hasPendingChanges = false;
 
         if (_clearRequested == true)
         {
@@ -75,32 +89,42 @@ public sealed class ModifiableList<T>
             _clearRequested = false;
         }
 
-        foreach (var item in _pendingRemove)
-            _items.Remove(item);
+        if (_pendingRemove.Count > 0)
+        {
+            for (var i = 0; i < _pendingRemove.Count; i++)
+                _items.Remove(_pendingRemove[i]);
 
-        _items.AddRange(_pendingAdd);
+            _pendingRemove.Clear();
+        }
 
-        _pendingAdd.Clear();
-        _pendingRemove.Clear();
+        if (_pendingAdd.Count > 0)
+        {
+            _items.AddRange(_pendingAdd);
+            _pendingAdd.Clear();
+        }
     }
 
     public struct Enumerator : IDisposable
     {
         private readonly ModifiableList<T> _owner;
+        private readonly List<T> _items;
+        private readonly int _count;
         private int _index;
 
         internal Enumerator(ModifiableList<T> owner)
         {
             _owner = owner;
+            _items = owner._items;
+            _count = _items.Count;
             _index = -1;
             owner._iterationDepth++;
         }
 
-        public T Current => _owner._items[_index];
+        public T Current => _items[_index];
 
         public bool MoveNext()
         {
-            return ++_index < _owner._items.Count;
+            return ++_index < _count;
         }
 
         public void Dispose()
