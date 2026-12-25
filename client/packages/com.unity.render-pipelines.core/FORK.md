@@ -1,6 +1,6 @@
 # FORK: com.unity.render-pipelines.core 17.7.0
 
-Base: built-in package of Unity 7000.0.0a10 (`Editor/Data/Resources/PackageManager/BuiltInPackages`).
+Base: built-in package of Unity 7000.0.0b2 (`Editor/Data/Resources/PackageManager/BuiltInPackages`).
 Removed from the base: `Tests`, `Documentation~`, `Samples~`.
 
 ## Patches
