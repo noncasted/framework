@@ -17,11 +17,11 @@ internal static class PlanFields {
             var slot = plan.Slots[i];
             if (slot.SkipEmit || slot.IsTransient)
                 continue;
-            if (slot.IsAlternative && slot.IsGroupPrimary == false)
+            if (slot.IsAlternative && slot.IsSwitch == false && slot.IsGroupPrimary == false)
                 continue;
 
             string fieldType;
-            if (slot.IsAlternative && slot.IsGroupPrimary) {
+            if (slot.IsAlternative && slot.IsSwitch == false && slot.IsGroupPrimary) {
                 // One member: its own type (its [Inject] and every service are reachable). Several: what they share.
                 fieldType = slot.GroupMembers.Count == 1
                     ? slot.ImplementationType
@@ -45,7 +45,7 @@ internal static class PlanFields {
                 Slot = slot.Index,
             });
 
-            if (slot.IsAlternative) {
+            if (slot.IsAlternative && slot.IsSwitch == false) {
                 for (var m = 0; m < slot.GroupMembers.Count; m++) {
                     var member = plan.Slots[slot.GroupMembers[m]];
                     member.ShareField(slot.FieldType, slot.FieldName);

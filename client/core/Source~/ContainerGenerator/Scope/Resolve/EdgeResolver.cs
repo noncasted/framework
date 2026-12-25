@@ -65,7 +65,7 @@ internal static class EdgeResolver {
             Variant = root.Variant,
             ViewType = root.ViewType,
         };
-        RegistrationFlattener.Flatten(document, root, graph.Registrations);
+        RegistrationFlattener.Flatten(document, root, graph.Registrations, graph.Diagnostics);
         if (root.ParentUnresolved)
             graph.MarkParentMissing();
 

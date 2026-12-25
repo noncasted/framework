@@ -34,25 +34,32 @@ internal static class FactoryWriter {
                               factory.DiscriminantType + " " + factory.DiscriminantName +
                               (plan.NeedsRequest ? ", in global::Internal.ScopeBuild request" : "") + ") {");
             writer.AppendLine(body + "switch (" + factory.DiscriminantName + ") {");
+            var hasDefault = false;
             for (var a = 0; a < slot.Registration.Arms.Count; a++) {
                 var arm = slot.Registration.Arms[a];
-                var discriminant = string.IsNullOrEmpty(arm.Discriminant) ? "default" : arm.Discriminant;
+                var discriminant = string.IsNullOrEmpty(arm.Discriminant) || arm.Discriminant == "_" ? "default" : arm.Discriminant;
+                var label = discriminant == "default" ? "default:" : "case " + discriminant + ":";
+                if (discriminant == "default")
+                    hasDefault = true;
                 var created = ArgumentExpressions.NewExpression(plan, graph, arm.ImplementationType, slot.Registration, "Constructor", a);
                 var construct = ArgumentExpressions.Arguments(plan, graph, slot.Registration, "Construct", a);
                 if (construct == null) {
-                    writer.AppendLine(body + "    case " + discriminant + ": return " + created + ";");
+                    writer.AppendLine(body + "    " + label + " return " + created + ";");
                     continue;
                 }
 
-                writer.AppendLine(body + "    case " + discriminant + ": {");
+                writer.AppendLine(body + "    " + label + " {");
                 writer.AppendLine(body + "        var instance = " + created + ";");
                 writer.AppendLine(body + "        " + ArgumentExpressions.ConstructCall(slot.Registration, "instance", construct, a) + ";");
                 writer.AppendLine(body + "        return instance;");
                 writer.AppendLine(body + "    }");
             }
 
-            writer.AppendLine(body + "    default: throw new global::System.ArgumentOutOfRangeException(nameof(" +
-                              factory.DiscriminantName + "), " + factory.DiscriminantName + ", null);");
+            if (hasDefault == false) {
+                writer.AppendLine(body + "    default: throw new global::System.ArgumentOutOfRangeException(nameof(" +
+                                  factory.DiscriminantName + "), " + factory.DiscriminantName + ", null);");
+            }
+
             writer.AppendLine(body + "}");
             writer.AppendLine(indent + "}");
             writer.AppendLine();

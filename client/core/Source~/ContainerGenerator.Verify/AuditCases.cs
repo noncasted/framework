@@ -187,8 +187,8 @@ internal static partial class Program {
     private static void TestG9VariantNames() {
         var run = GenerateWithRuntime(G9VariantNames);
         RequireNoGeneratorErrors(run);
-        RequireGeneratedContains(run.Output, "class VariantFactoryLocalLocalContainer");
-        RequireGeneratedContains(run.Output, "class VariantFactoryRemoteRemoteContainer");
+        RequireGeneratedContains(run.Output, "class VariantFactoryBuildLocalContainer");
+        RequireGeneratedContains(run.Output, "class VariantFactoryBuildRemoteContainer");
     }
 
     private static void TestG9UnknownRoot() {

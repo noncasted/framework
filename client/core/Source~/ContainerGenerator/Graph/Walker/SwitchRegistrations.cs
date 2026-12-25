@@ -36,6 +36,22 @@ internal sealed class SwitchRegistrations {
         if (any == false)
             return false;
 
+        var governingType = state.Model.GetTypeInfo(syntax.GoverningExpression).Type;
+        if (governingType != null) {
+            if (governingType.SpecialType == SpecialType.System_Boolean) {
+                registration.SetDiscriminantType("bool");
+            }
+            else if (UnenumerableConditions.IsClosedEnum(governingType)) {
+                registration.SetDiscriminantType(state.Format(governingType));
+            }
+            else {
+                _walkDiagnostics.Error(
+                    state,
+                    syntax.GoverningExpression,
+                    "switch discriminant of type '" + governingType.ToDisplayString() + "', only bool and closed enum types are supported");
+            }
+        }
+
         // A switch is one field built once: a transient arm would silently become a singleton.
         foreach (var arm in syntax.Arms) {
             if (WalkSyntax.Unwrap(arm.Expression) is not InvocationExpressionSyntax invocation)

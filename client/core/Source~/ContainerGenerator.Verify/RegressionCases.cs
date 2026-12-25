@@ -57,7 +57,7 @@ internal static partial class Program {
         var terminate = dispose.IndexOf("_lifetime.Terminate();", StringComparison.Ordinal);
         var first = dispose.IndexOf("_firstDisposable).Dispose();", StringComparison.Ordinal);
         Require(terminate >= 0 && first > terminate, "the lifetime must end before the services are disposed:\n" + dispose);
-        Require(Occurrences(dispose, "catch (global::System.Exception exception)") == 3,
+        Require(Occurrences(dispose, "catch (global::System.Exception exception)") == 4,
             "every dispose step must be guarded:\n" + dispose);
         Require(dispose.IndexOf("global::Internal.GeneratedScopes.ThrowDisposeErrors(errors);", StringComparison.Ordinal) >= 0,
             "the errors must be rethrown:\n" + dispose);

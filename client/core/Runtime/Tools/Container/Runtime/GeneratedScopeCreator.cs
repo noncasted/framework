@@ -16,7 +16,7 @@ internal static class GeneratedScopeCreator
                 $"No generated container for '{rootId}'. Check generator diagnostics (CINGR00*) for this root.");
         }
 
-        builder.VerifyCovered(rootId, factory.Constructed, factory.Instances);
+        builder.VerifyCovered(rootId, factory.Constructed, factory.Instances, factory.Injections);
 
         var lifetime = builder.CreateLifetime();
         IContainer created = null;

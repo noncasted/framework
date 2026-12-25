@@ -11,4 +11,5 @@ internal interface IGraphWalk {
     void WalkReceiver(WalkState state, InvocationExpressionSyntax invocation);
     GraphMethod WalkMethod(IMethodSymbol method, bool isRoot, bool linkToContainer = true);
     GraphMethod WalkVariant(IMethodSymbol method, string id, string variant, string viewType, Dictionary<string, bool> bools);
+    void MarkInlinedLocal(IMethodSymbol method);
 }

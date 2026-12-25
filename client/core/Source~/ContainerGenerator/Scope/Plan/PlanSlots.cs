@@ -12,7 +12,8 @@ internal static class PlanSlots {
                 ImplementationType = registration.ImplementationType,
                 IsTransient = registration.Lifetime == "Transient",
                 IsHole = IsHoleOrigin(registration.Origin),
-                IsAlternative = registration.Origin == "Alternative",
+                IsAlternative = registration.Origin == "Alternative" ||
+                                (registration.Origin == "SwitchFactory" && string.IsNullOrEmpty(registration.BranchPath) == false),
                 IsSwitch = registration.Origin == "SwitchFactory",
                 // Injectable: no field, no export, no construction, only a case in Inject().
                 SkipEmit = registration.Origin == "SceneServices" ||
@@ -23,9 +24,6 @@ internal static class PlanSlots {
             var symbol = types.Find(registration.ImplementationType);
             if (symbol != null)
                 slot.SetUnity(IsUnityObject(symbol));
-
-            if (slot.IsUnity && slot.IsHole == false && slot.IsSwitch == false && slot.IsTransient == false)
-                slot.MarkHole();
 
             if (slot.IsSwitch)
                 slot.SetCreateMethod(ScopeNames.CreateMethod(

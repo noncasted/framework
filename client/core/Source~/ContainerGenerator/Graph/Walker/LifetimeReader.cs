@@ -3,9 +3,11 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 namespace ContainerGenerator; 
 internal sealed class LifetimeReader {
+    private readonly ReferenceSymbols _references;
     private readonly WalkDiagnostics _walkDiagnostics;
 
-    public LifetimeReader(WalkDiagnostics walkDiagnostics) {
+    public LifetimeReader(ReferenceSymbols references, WalkDiagnostics walkDiagnostics) {
+        _references = references;
         _walkDiagnostics = walkDiagnostics;
     }
 
@@ -17,7 +19,7 @@ internal sealed class LifetimeReader {
 
         IParameterSymbol? parameter = null;
         foreach (var candidate in symbol.Parameters) {
-            if (candidate.Type.Name == "ServiceLifetime")
+            if (ReferenceSymbols.Matches(candidate.Type, _references.ServiceLifetime, "ServiceLifetime"))
                 parameter = candidate;
         }
 

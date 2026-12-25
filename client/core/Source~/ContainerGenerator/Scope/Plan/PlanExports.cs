@@ -16,6 +16,10 @@ internal static class PlanExports {
             for (var s = 0; s < registration.ServiceTypes.Count; s++)
                 AddProvider(plan, registration.ServiceTypes[s], i);
             AddProvider(plan, registration.ImplementationType, i);
+            if (registration.Origin == "SwitchFactory" && registration.ServiceTypes.Count == 0) {
+                for (var a = 0; a < registration.Arms.Count; a++)
+                    AddProvider(plan, registration.Arms[a].ImplementationType, i);
+            }
         }
 
         foreach (var pair in plan.Providers) {

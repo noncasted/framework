@@ -32,6 +32,9 @@ internal static class GeneratedScopeRegistry
         if (factory.Instances == null)
             throw new ArgumentNullException("instances");
 
+        if (factory.Injections == null)
+            throw new ArgumentNullException("injections");
+
         if (_factories.TryAdd(rootId, factory) == true)
             return;
 
@@ -39,7 +42,7 @@ internal static class GeneratedScopeRegistry
         var existing = _factories[rootId];
         if (existing is GeneratedScopeFactory.Callback callback)
         {
-            if (factory is GeneratedScopeFactory.Callback next && callback.Factory.Method == next.Factory.Method)
+            if (factory is GeneratedScopeFactory.Callback next && callback.Factory.Equals(next.Factory))
                 return;
         }
         else if (existing.GetType() == factory.GetType())

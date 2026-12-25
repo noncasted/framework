@@ -54,7 +54,7 @@ internal static class RegistrationBinder {
         // is an error at the registration, not a compile error in the generated file or a silently skipped call.
         var constructs = BindsConstructor(registration.Origin);
         var constructProblems = constructs
-            ? TypeAnalyzer.ConstructProblems(implementation, context.Compilation)
+            ? TypeAnalyzer.ConstructProblems(implementation, context.References, context.Compilation)
             : new List<string>();
         var injectProblems = TypeAnalyzer.InjectProblems(implementation, context.References, context.Compilation);
         for (var i = 0; i < constructProblems.Count; i++)
@@ -64,7 +64,7 @@ internal static class RegistrationBinder {
         if (constructProblems.Count > 0 || injectProblems.Count > 0)
             return;
 
-        var model = TypeAnalyzer.Analyze(implementation, context.References, registration.Location, false);
+        var model = TypeAnalyzer.Analyze(implementation, context.References, context.Compilation, registration.Location, false);
         if (registration.Origin == "Injectable" && (model == null || string.IsNullOrEmpty(model.ConstructName)))
             graph.Diagnostics.Add(ResolveDiagnostics.NoInjectMethod(registration));
         if (model == null)
@@ -75,6 +75,8 @@ internal static class RegistrationBinder {
         // An [Inject] without parameters gives no edges: the emitter needs the method name separately.
         if (arm < 0)
             registration.BindInjectMethod(model.ConstructName);
+        else if (arm < registration.Arms.Count)
+            registration.Arms[arm].BindInjectMethod(model.ConstructName);
 
         if (constructs)
             ParameterBinder.BindParameters(context, ownerIndex, model.ConstructorParameters, "Constructor", arm, armParameterType);

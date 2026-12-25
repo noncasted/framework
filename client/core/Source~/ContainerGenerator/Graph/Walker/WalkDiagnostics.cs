@@ -25,6 +25,13 @@ internal sealed class WalkDiagnostics {
             line));
     }
 
+    public void ReportCycle(SyntaxNode node, string chain) {
+        _document.Diagnostics.Add(new DiagnosticInfo(
+            GraphDescriptors.CircularDependency,
+            LocationInfo.CreateFrom(node.GetLocation()),
+            chain));
+    }
+
     public void ReportOverloadedRoot(string id, IMethodSymbol method) {
         ReportRoot(GraphDescriptors.OverloadedRoot, id, method);
     }

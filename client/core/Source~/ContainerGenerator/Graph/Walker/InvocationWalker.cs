@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 
@@ -100,6 +101,14 @@ internal sealed class InvocationWalker {
             return;
         }
 
+        if (symbol != null && symbol.MethodKind == MethodKind.LocalFunction) {
+            var localRef = _sourceMethods.LocalSyntax(symbol.OriginalDefinition);
+            if (localRef != null && localRef.GetSyntax() is LocalFunctionStatementSyntax localSyntax) {
+                WalkLocalFunction(state, invocation, symbol, localSyntax);
+                return;
+            }
+        }
+
         if (symbol == null && IsAddInstaller(name, state, invocation)) {
             _walk.WalkReceiver(state, invocation);
             AddCall(state, name, null);
@@ -154,13 +163,90 @@ internal sealed class InvocationWalker {
             return;
 
         var typeArgs = TypeSubstitution.EncodeTypeArgs(constructed);
-        if (string.IsNullOrEmpty(typeArgs) && state.Result.Calls.Contains(id)) {
-            state.SetLastCall(state.Result.Calls.IndexOf(id));
+        state.Result.AddCall(id, state.TakeOrdinal(), typeArgs);
+        state.SetLastCall(state.Result.Calls.Count - 1);
+    }
+
+    private void WalkLocalFunction(
+        WalkState state,
+        InvocationExpressionSyntax invocation,
+        IMethodSymbol symbol,
+        LocalFunctionStatementSyntax localSyntax) {
+        var key = symbol.OriginalDefinition;
+        if (state.ActiveLocalFunctions.Add(key) == false) {
+            _walkDiagnostics.ReportCycle(invocation, MethodIds.Of(key) + " -> " + MethodIds.Of(key));
             return;
         }
 
-        state.Result.AddCall(id, state.TakeOrdinal(), typeArgs);
-        state.SetLastCall(state.Result.Calls.Count - 1);
+        _walk.MarkInlinedLocal(key);
+
+        var savedLocals = new Dictionary<string, WalkLocal?>(StringComparer.Ordinal);
+        var addedTainted = new List<string>();
+        var savedSubstitution = new Dictionary<ITypeParameterSymbol, ITypeSymbol?>(SymbolEqualityComparer.Default);
+
+        try {
+            var definition = symbol.OriginalDefinition;
+            for (var i = 0; i < definition.TypeParameters.Length && i < symbol.TypeArguments.Length; i++) {
+                var tp = definition.TypeParameters[i];
+                savedSubstitution[tp] = state.Substitution.TryGetValue(tp, out var prev) ? prev : null;
+                state.Substitution[tp] = symbol.TypeArguments[i];
+            }
+
+            foreach (var parameter in symbol.Parameters) {
+                savedLocals[parameter.Name] = state.Locals.TryGetValue(parameter.Name, out var prev) ? prev : null;
+                var local = new WalkLocal {
+                    Name = parameter.Name,
+                    Type = parameter.Type,
+                    IsBuilder = _installerClassifier.IsBuilderLike(parameter.Type),
+                };
+                var arg = WalkSyntax.FindArgument(invocation, parameter, symbol);
+                if (arg != null) {
+                    var expr = WalkSyntax.Unwrap(arg.Expression);
+                    if (expr is IdentifierNameSyntax id && state.Locals.TryGetValue(id.Identifier.Text, out var argLocal)) {
+                        if (argLocal.Registration != null)
+                            local.SetRegistration(argLocal.Registration);
+                        if (argLocal.ReturnedCallIndex >= 0)
+                            local.SetReturnedCall(argLocal.ReturnedCallIndex);
+                        if (argLocal.IsBuilder)
+                            local.MarkBuilder();
+                    }
+                    else {
+                        _walk.WalkExpression(state, arg.Expression, allowUnknown: true);
+                    }
+                }
+
+                state.Locals[parameter.Name] = local;
+                if (local.IsBuilder && state.TaintedBuilder.Add(parameter.Name))
+                    addedTainted.Add(parameter.Name);
+            }
+
+            if (localSyntax.Body != null)
+                _walk.WalkStatement(state, localSyntax.Body);
+            else if (localSyntax.ExpressionBody != null)
+                _walk.WalkExpression(state, localSyntax.ExpressionBody.Expression);
+
+            if (_installerClassifier.IsRegistrationLike(symbol.ReturnType) == false)
+                state.SetLastRegistration(null);
+        }
+        finally {
+            state.ActiveLocalFunctions.Remove(key);
+            foreach (var pair in savedLocals) {
+                if (pair.Value == null)
+                    state.Locals.Remove(pair.Key);
+                else
+                    state.Locals[pair.Key] = pair.Value;
+            }
+
+            for (var i = 0; i < addedTainted.Count; i++)
+                state.TaintedBuilder.Remove(addedTainted[i]);
+
+            foreach (var pair in savedSubstitution) {
+                if (pair.Value == null)
+                    state.Substitution.Remove(pair.Key);
+                else
+                    state.Substitution[pair.Key] = pair.Value;
+            }
+        }
     }
 
     private bool HasSyntax(IMethodSymbol method) {

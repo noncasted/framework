@@ -109,7 +109,7 @@ internal static class MethodIds {
     // What can be an installer: a method that takes a builder or a registration.
     private static bool IsGraphMethod(IMethodSymbol method) {
         foreach (var parameter in method.Parameters) {
-            if (IsBuilder(parameter.Type) || Is(parameter.Type, "IServiceRegistration"))
+            if (IsBuilder(parameter.Type) || Is(parameter.Type, "Internal.IServiceRegistration", "IServiceRegistration"))
                 return true;
         }
 
@@ -117,14 +117,18 @@ internal static class MethodIds {
     }
 
     private static bool IsBuilder(ITypeSymbol type) {
-        return Is(type, "IBuilder") || Is(type, "IScopeBuilder") || Is(type, "IEntityBuilder") || Is(type, "IContainerBuilder");
+        return Is(type, "Internal.IBuilder", "IBuilder")
+            || Is(type, "Internal.IScopeBuilder", "IScopeBuilder")
+            || Is(type, "Internal.IEntityBuilder", "IEntityBuilder");
     }
 
-    private static bool Is(ITypeSymbol type, string name) {
-        if (type.Name == name)
+    private static bool Is(ITypeSymbol type, string fullName, string simpleName) {
+        if (type.TypeKind == TypeKind.Error)
+            return type.Name == simpleName;
+        if (type.ToDisplayString() == fullName)
             return true;
         foreach (var implemented in type.AllInterfaces) {
-            if (implemented.Name == name)
+            if (implemented.ToDisplayString() == fullName)
                 return true;
         }
 

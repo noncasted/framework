@@ -8,9 +8,11 @@ namespace ContainerGenerator;
 // each other (a lambda holds statements, a call walks the called method) through IGraphWalk, which it implements.
 internal sealed class GraphWalker : IGraphWalk {
     private readonly Compilation _compilation;
+    private readonly ReferenceSymbols _references;
     private readonly GraphDocument _document;
     private readonly Dictionary<string, GraphMethod> _methods;
     private readonly Dictionary<string, IMethodSymbol> _symbols = new Dictionary<string, IMethodSymbol>(StringComparer.Ordinal);
+    private readonly HashSet<IMethodSymbol> _inlinedLocals = new HashSet<IMethodSymbol>(SymbolEqualityComparer.Default);
     private readonly InstallerClassifier _installerClassifier;
     private readonly WalkDiagnostics _walkDiagnostics;
     private readonly SourceMethods _sourceMethods;
@@ -20,6 +22,7 @@ internal sealed class GraphWalker : IGraphWalk {
 
     public GraphWalker(Compilation compilation, ReferenceSymbols references) {
         _compilation = compilation;
+        _references = references;
         _document = new GraphDocument { AssemblyName = compilation.AssemblyName ?? "Assembly" };
         _methods = new Dictionary<string, GraphMethod>(StringComparer.Ordinal);
         _installerClassifier = new InstallerClassifier(references);
@@ -27,14 +30,18 @@ internal sealed class GraphWalker : IGraphWalk {
         _sourceMethods = new SourceMethods(compilation);
         var relevance = new GraphRelevance(_installerClassifier);
         var assignments = new LocalAssignments(_installerClassifier);
-        var lifetimes = new LifetimeReader(_walkDiagnostics);
+        var lifetimes = new LifetimeReader(references, _walkDiagnostics);
         var switches = new SwitchRegistrations(lifetimes, _walkDiagnostics);
         var unenumerable = new UnenumerableConditions(compilation, _walkDiagnostics);
-        var handlers = new RegistrationHandlers(lifetimes, this);
+        var handlers = new RegistrationHandlers(lifetimes, this, _walkDiagnostics);
         var invocations = new InvocationWalker(relevance, _installerClassifier, handlers, _sourceMethods, this, _walkDiagnostics);
         _expressionWalker = new ExpressionWalker(relevance, invocations, assignments, switches, this, _walkDiagnostics);
         _statementWalker = new StatementWalker(assignments, switches, unenumerable, this, _walkDiagnostics);
-        _entityVariants = new EntityVariants(compilation, unenumerable, this, _walkDiagnostics);
+        _entityVariants = new EntityVariants(compilation, references, unenumerable, this, _walkDiagnostics);
+    }
+
+    public void MarkInlinedLocal(IMethodSymbol method) {
+        _inlinedLocals.Add(method.OriginalDefinition);
     }
 
     public void WalkStatement(WalkState state, StatementSyntax statement) {
@@ -58,7 +65,7 @@ internal sealed class GraphWalker : IGraphWalk {
             var root = tree.GetRoot();
             foreach (var node in root.DescendantNodes()) {
                 if (node is AnonymousFunctionExpressionSyntax anonymous)
-                    LambdaRoots.Check(model, anonymous, _walkDiagnostics);
+                    LambdaRoots.Check(model, anonymous, _references, _walkDiagnostics);
 
                 IMethodSymbol? method = null;
                 if (node is MethodDeclarationSyntax methodSyntax)
@@ -77,7 +84,8 @@ internal sealed class GraphWalker : IGraphWalk {
                     isRoot = false;
                 }
 
-                if (isRoot == false && _installerClassifier.ShouldWalkAsInstaller(method) == false)
+                if (isRoot == false &&
+                    (_inlinedLocals.Contains(method.OriginalDefinition) || _installerClassifier.ShouldWalkAsInstaller(method) == false))
                     continue;
 
                 WalkMethod(method, isRoot);

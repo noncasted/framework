@@ -63,6 +63,7 @@ internal static partial class Program {
         RunLambdaRootCases();
         RunHarvestCases();
         RunExtensionBlockCases();
+        RunAuditFixesCases();
         if (_failed == 0)
             Console.WriteLine("ALL PASSED");
         else
@@ -913,7 +914,7 @@ internal static partial class Program {
     private static GraphDocument WalkBound(Compilation compilation) {
         var document = WalkDocument(compilation, harvest: false);
         var assets = EntityAssetIndex.Read(compilation);
-        EntityAssets.Bind(document, assets);
+        EntityAssets.Bind(document, assets, compilation);
         return document;
     }
 
@@ -1441,6 +1442,7 @@ namespace Internal {
     }
     public interface IGeneratedScope {
         static abstract IContainer Create(in ScopeBuild request);
+        void OnDisposed(System.Action callback);
     }
     public readonly ref struct InjectionTargets<T> {
         public System.ReadOnlySpan<T>.Enumerator GetEnumerator() => default;
@@ -1456,8 +1458,8 @@ namespace Internal {
         public InjectionTargets<T> GetInjections<T>() => default;
     }
     public static class GeneratedScopes {
-        public static void Register<T>(string rootId, System.Type[] constructed, System.Type[] instances) where T : IGeneratedScope {}
-        public static void RegisterVariant<T>(string rootId, System.Type viewType, System.Type[] constructed, System.Type[] instances) where T : IGeneratedScope {}
+        public static void Register<T>(string rootId, System.Type[] constructed, System.Type[] instances, System.Type[] injections = null) where T : IGeneratedScope {}
+        public static void RegisterVariant<T>(string rootId, System.Type viewType, System.Type[] constructed, System.Type[] instances, System.Type[] injections = null) where T : IGeneratedScope {}
         public static bool IsRegistered(string rootId) { return false; }
         public static void ThrowDisposeErrors(System.Collections.Generic.List<System.Exception> errors) {}
         public static T RequireAlternative<T>(T value, string type) where T : class { return value; }

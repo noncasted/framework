@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 
 namespace ContainerGenerator; 
@@ -24,7 +25,8 @@ internal static class RegisterWriter {
         }
 
         writer.AppendLine(body + "    " + EmitLiterals.TypeArray(ShapeConstructed(graph)) + ",");
-        writer.AppendLine(body + "    " + EmitLiterals.TypeArray(ShapeInstances(graph)) + ");");
+        writer.AppendLine(body + "    " + EmitLiterals.TypeArray(ShapeInstances(graph)) + ",");
+        writer.AppendLine(body + "    " + EmitLiterals.TypeArray(ShapeInjections(graph)) + ");");
         writer.AppendLine(indent + "}");
         writer.AppendLine();
 
@@ -63,20 +65,27 @@ internal static class RegisterWriter {
             : value;
     }
 
-    // What the installer registers at runtime, for the check of the builder against the class: the implementation of
-    // every Register (each member of an alternative, each arm of a switch) and the declared type of every instance.
+    // What the installer registers at runtime, for the check of the builder against the class: one entry per
+    // Register slot (and one per distinct arm implementation per switch), one per instance slot, and one per
+    // distinct Inject target type.
     private static List<string> ShapeConstructed(ScopeGraph graph) {
         var types = new List<string>();
         for (var i = 0; i < graph.Registrations.Count; i++) {
             var registration = graph.Registrations[i];
             if (registration.Origin == "SwitchFactory") {
-                for (var a = 0; a < registration.Arms.Count; a++)
-                    AddType(types, registration.Arms[a].ImplementationType);
+                var armTypes = new HashSet<string>(StringComparer.Ordinal);
+                for (var a = 0; a < registration.Arms.Count; a++) {
+                    var armType = registration.Arms[a].ImplementationType;
+                    if (string.IsNullOrEmpty(armType) == false && armTypes.Add(armType))
+                        types.Add(armType);
+                }
+
                 continue;
             }
 
-            if (RegistrationOccurrences.IsRuntimeRegister(registration))
-                AddType(types, registration.ImplementationType);
+            if (RegistrationOccurrences.IsRuntimeRegister(registration)
+                && string.IsNullOrEmpty(registration.ImplementationType) == false)
+                types.Add(registration.ImplementationType);
         }
 
         return types;
@@ -88,6 +97,17 @@ internal static class RegisterWriter {
             var registration = graph.Registrations[i];
             if (RegistrationOccurrences.IsInstanceKind(registration.Kind) && string.IsNullOrEmpty(registration.ImplementationType) == false)
                 types.Add(registration.ImplementationType);
+        }
+
+        return types;
+    }
+
+    private static List<string> ShapeInjections(ScopeGraph graph) {
+        var types = new List<string>();
+        for (var i = 0; i < graph.Registrations.Count; i++) {
+            var registration = graph.Registrations[i];
+            if (registration.Kind == "Inject")
+                AddType(types, registration.ImplementationType);
         }
 
         return types;

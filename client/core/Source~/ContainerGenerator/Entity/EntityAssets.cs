@@ -1,19 +1,33 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using Microsoft.CodeAnalysis;
 
 namespace ContainerGenerator; 
 internal static class EntityAssets {
-    public static void Bind(GraphDocument document, EntityAssetIndex index) {
+    public static void Bind(GraphDocument document, EntityAssetIndex index, Compilation compilation) {
         if (document == null || index == null)
             return;
 
-        BindViews(document, index);
-        BindScenes(document, index);
+        var methodIds = new HashSet<string>(StringComparer.Ordinal);
+        for (var i = 0; i < document.Methods.Count; i++)
+            methodIds.Add(document.Methods[i].Id);
+
+        var typeIndex = new TypeIndex(compilation);
+        var registerMember = FindInterfaceMethod(compilation.GetTypeByMetadataName("Internal.IEntityComponent"), "Register");
+        var createMember = FindInterfaceMethod(compilation.GetTypeByMetadataName("Internal.ISceneService"), "Create");
+
+        BindViews(document, index, typeIndex, registerMember, methodIds);
+        BindScenes(document, index, typeIndex, createMember, methodIds);
     }
 
     // Entity anchor: the components of the view asset are merged in as calls of their IEntityComponent.Register.
-    private static void BindViews(GraphDocument document, EntityAssetIndex index) {
+    private static void BindViews(
+        GraphDocument document,
+        EntityAssetIndex index,
+        TypeIndex typeIndex,
+        IMethodSymbol? registerMember,
+        HashSet<string> methodIds) {
         var registers = MembersOf(document, ".Register");
 
         for (var i = 0; i < document.Methods.Count; i++) {
@@ -30,8 +44,22 @@ internal static class EntityAssets {
                 var component = EntityAssetIndex.Normalize(asset.ComponentTypes[c]);
                 if (string.IsNullOrEmpty(component))
                     continue;
-                if (registers.TryGetValue(component, out var callId) == false)
+                var callId = ResolveComponentMethod(component, registerMember, registers, typeIndex, methodIds);
+                if (callId == null) {
+                    if (method.IsRoot && IsLocalMethod(method, document)) {
+                        document.Diagnostics.Add(new DiagnosticInfo(
+                            GraphDescriptors.UncoveredSyntax,
+                            null,
+                            "entity component '" + component + "' of view '" + method.ViewType +
+                            "' has no walked IEntityComponent.Register method",
+                            method.Id,
+                            method.File ?? "",
+                            method.Line.ToString(CultureInfo.InvariantCulture)));
+                    }
+
                     continue;
+                }
+
                 if (method.Calls.Contains(callId))
                     continue;
 
@@ -42,7 +70,12 @@ internal static class EntityAssets {
 
     // Scene anchor: FindOrLoadSceneWithServices(Scenes.X) (a ContentScene) merges in ISceneService.Create of every
     // service of the SceneServicesFactory of that scene, at the call site and in the order of the factory.
-    private static void BindScenes(GraphDocument document, EntityAssetIndex index) {
+    private static void BindScenes(
+        GraphDocument document,
+        EntityAssetIndex index,
+        TypeIndex typeIndex,
+        IMethodSymbol? createMember,
+        HashSet<string> methodIds) {
         var creates = MembersOf(document, ".Create");
 
         for (var i = 0; i < document.Methods.Count; i++) {
@@ -66,8 +99,24 @@ internal static class EntityAssets {
 
                 for (var c = 0; c < scene.ComponentTypes.Count; c++) {
                     var component = EntityAssetIndex.Normalize(scene.ComponentTypes[c]);
-                    if (creates.TryGetValue(component, out var callId) == false)
+                    if (string.IsNullOrEmpty(component))
                         continue;
+                    var callId = ResolveComponentMethod(component, createMember, creates, typeIndex, methodIds);
+                    if (callId == null) {
+                        if (IsLocalMethod(method, document)) {
+                            document.Diagnostics.Add(new DiagnosticInfo(
+                                GraphDescriptors.UncoveredSyntax,
+                                registration.Location,
+                                "scene service '" + component + "' of scene '" + registration.Hole +
+                                "' has no walked ISceneService.Create method",
+                                method.Id,
+                                registration.File ?? "",
+                                registration.Line.ToString(CultureInfo.InvariantCulture)));
+                        }
+
+                        continue;
+                    }
+
                     if (method.Calls.Contains(callId))
                         continue;
 
@@ -75,6 +124,42 @@ internal static class EntityAssets {
                 }
             }
         }
+    }
+
+    private static string? ResolveComponentMethod(
+        string component,
+        IMethodSymbol? interfaceMember,
+        Dictionary<string, string> fallbackMembers,
+        TypeIndex typeIndex,
+        HashSet<string> methodIds) {
+        var type = typeIndex.Find(component);
+        if (type != null && interfaceMember != null &&
+            type.FindImplementationForInterfaceMember(interfaceMember) is IMethodSymbol impl) {
+            var implId = MethodIds.Of(impl);
+            if (methodIds.Contains(implId))
+                return implId;
+        }
+
+        if (fallbackMembers.TryGetValue(component, out var fallbackId))
+            return fallbackId;
+
+        return null;
+    }
+
+    private static IMethodSymbol? FindInterfaceMethod(INamedTypeSymbol? iface, string name) {
+        if (iface == null)
+            return null;
+        foreach (var member in iface.GetMembers(name)) {
+            if (member is IMethodSymbol method)
+                return method;
+        }
+
+        return null;
+    }
+
+    private static bool IsLocalMethod(GraphMethod method, GraphDocument document) {
+        return string.IsNullOrEmpty(method.AssemblyName) ||
+               string.Equals(method.AssemblyName, document.AssemblyName, StringComparison.Ordinal);
     }
 
     // Without a single scene the map itself is out of sight: it lives in the content assembly of the project, and an
@@ -125,7 +210,7 @@ internal static class EntityAssets {
         return hole.Substring(start, end - start);
     }
 
-    // Assets/Scenes/Main_Menu.unity -> MainMenu (the scene catalogue generator writes the names this way)
+    // Assets/Scenes/Main-Menu.unity -> MainMenu (matching SceneGenerator.SanitizeSceneName case-insensitively)
     private static string SceneName(string assetPath) {
         if (string.IsNullOrEmpty(assetPath))
             return "";
@@ -134,7 +219,14 @@ internal static class EntityAssets {
         var dot = name.LastIndexOf('.');
         if (dot > 0)
             name = name.Substring(0, dot);
-        return name.Replace("_", "");
+        var buffer = new char[name.Length];
+        var length = 0;
+        for (var i = 0; i < name.Length; i++) {
+            if (char.IsLetterOrDigit(name[i]))
+                buffer[length++] = name[i];
+        }
+
+        return new string(buffer, 0, length);
     }
 
     private static Dictionary<string, string> MembersOf(GraphDocument document, string suffix) {

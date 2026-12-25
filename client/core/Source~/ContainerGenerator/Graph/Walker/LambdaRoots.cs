@@ -6,8 +6,12 @@ namespace ContainerGenerator;
 // Func<IEntityBuilder, UniTask> (ScopeLoadOptions, LoadRoot, the entity loader). The runtime finds the generated class
 // by the name of the root method (GeneratedScopes.RootId) and a lambda has none: it compiles and fails every load.
 internal static class LambdaRoots {
-    public static void Check(SemanticModel model, AnonymousFunctionExpressionSyntax lambda, WalkDiagnostics diagnostics) {
-        if (model.GetTypeInfo(lambda).ConvertedType is not INamedTypeSymbol type || IsRootDelegate(type) == false)
+    public static void Check(
+        SemanticModel model,
+        AnonymousFunctionExpressionSyntax lambda,
+        ReferenceSymbols references,
+        WalkDiagnostics diagnostics) {
+        if (model.GetTypeInfo(lambda).ConvertedType is not INamedTypeSymbol type || IsRootDelegate(type, references) == false)
             return;
 
         diagnostics.ReportLambdaRoot(lambda, Target(lambda) ?? type.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat));
@@ -28,12 +32,15 @@ internal static class LambdaRoots {
         return null;
     }
 
-    private static bool IsRootDelegate(INamedTypeSymbol type) {
+    private static bool IsRootDelegate(INamedTypeSymbol type, ReferenceSymbols references) {
         var invoke = type.DelegateInvokeMethod;
-        if (invoke == null || invoke.Parameters.Length != 1 || invoke.ReturnType.Name != "UniTask")
+        if (invoke == null || invoke.Parameters.Length != 1)
+            return false;
+        if (ReferenceSymbols.Matches(invoke.ReturnType, references.UniTask, "UniTask") == false)
             return false;
 
-        var builder = invoke.Parameters[0].Type.Name;
-        return builder == "IScopeBuilder" || builder == "IEntityBuilder";
+        var builder = invoke.Parameters[0].Type;
+        return ReferenceSymbols.Matches(builder, references.ScopeBuilder, "IScopeBuilder") ||
+               ReferenceSymbols.Matches(builder, references.EntityBuilder, "IEntityBuilder");
     }
 }

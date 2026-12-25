@@ -12,6 +12,7 @@ internal sealed class WalkState {
     public HashSet<string> TaintedBuilder { get; } = new HashSet<string>(StringComparer.Ordinal);
     public Dictionary<ITypeParameterSymbol, ITypeSymbol> Substitution { get; } = new Dictionary<ITypeParameterSymbol, ITypeSymbol>(SymbolEqualityComparer.Default);
     public Dictionary<string, bool> Bools { get; } = new Dictionary<string, bool>(StringComparer.Ordinal);
+    public HashSet<IMethodSymbol> ActiveLocalFunctions { get; } = new HashSet<IMethodSymbol>(SymbolEqualityComparer.Default);
     public GraphRegistration? LastRegistration { get; private set; }
     public InvocationExpressionSyntax? LastInstantiate { get; private set; }
     public int LastCallIndex { get; private set; } = -1;
@@ -68,6 +69,10 @@ internal sealed class WalkState {
                 LastCallIndex = local.ReturnedCallIndex;
                 return null;
             }
+
+            LastRegistration = null;
+            LastCallIndex = -1;
+            return null;
         }
 
         return LastRegistration;

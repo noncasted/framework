@@ -68,13 +68,14 @@ public static class ContainerRegistryDebug
     public static void RecordLoadedAsset(IReadOnlyLifetime lifetime, string label, string groupName)
     {
 #if UNITY_EDITOR || DEBUG
-        if (lifetime == null)
+        if (lifetime == null || lifetime.IsTerminated == true)
             return;
 
         if (_pendingAssets.TryGetValue(lifetime, out var list) == false)
         {
             list = new List<LoadedAssetInfo>();
             _pendingAssets.Add(lifetime, list);
+            lifetime.Listen(() => _pendingAssets.Remove(lifetime));
         }
 
         list.Add(new LoadedAssetInfo(label, groupName));
@@ -118,6 +119,7 @@ public static class ContainerRegistryDebug
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
     private static void Reset()
     {
+        IsEnabled = true;
         _roots.Clear();
         _pendingAssets.Clear();
         _classAllocations.Clear();

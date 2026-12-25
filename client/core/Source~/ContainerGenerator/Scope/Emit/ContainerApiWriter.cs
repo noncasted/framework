@@ -81,7 +81,23 @@ internal static class ContainerApiWriter {
                 : "((global::System.IDisposable)" + slot.FieldName + ").Dispose();");
         }
 
+        writer.AppendLine(body + "_disposeCompleted = true;");
+        writer.AppendLine(body + "var onDisposed = _onDisposed;");
+        writer.AppendLine(body + "_onDisposed = null;");
+        writer.AppendLine(body + "if (onDisposed != null) {");
+        WriteDisposeStep(writer, body + "    ", "onDisposed.Invoke();");
+        writer.AppendLine(body + "}");
         writer.AppendLine(body + "global::Internal.GeneratedScopes.ThrowDisposeErrors(errors);");
+        writer.AppendLine(indent + "}");
+        writer.AppendLine();
+        writer.AppendLine(indent + "void global::Internal.IGeneratedScope.OnDisposed(global::System.Action callback) {");
+        writer.AppendLine(body + "if (callback == null)");
+        writer.AppendLine(body + "    throw new global::System.ArgumentNullException(nameof(callback));");
+        writer.AppendLine(body + "if (_disposeCompleted == true) {");
+        writer.AppendLine(body + "    callback.Invoke();");
+        writer.AppendLine(body + "    return;");
+        writer.AppendLine(body + "}");
+        writer.AppendLine(body + "_onDisposed += callback;");
         writer.AppendLine(indent + "}");
         writer.AppendLine();
     }
@@ -202,7 +218,7 @@ internal static class ContainerApiWriter {
             if (args == null)
                 continue;
 
-            var local = ScopeNames.Unique(ScopeNames.Camel(ScopeNames.Short(slot.ImplementationType)), used);
+            var local = ScopeNames.Unique(ScopeNames.Escape(ScopeNames.Camel(ScopeNames.Short(slot.ImplementationType))), used);
             writer.AppendLine(indent + "if (target is " + slot.ImplementationType + " " + local + ") {");
             writer.AppendLine(indent + "    " + ArgumentExpressions.ConstructCall(slot.Registration, local, args) + ";");
             writer.AppendLine(indent + "    return;");

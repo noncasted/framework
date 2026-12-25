@@ -15,8 +15,12 @@ internal static class PlanHoles {
             IsParent = true,
         });
 
-        // The parameters of switch arms are taken from the request when the chosen arm is built.
-        plan.SetNeedsRequest(HasArmParameters(graph) || plan.AlternativeGroups.Count > 0 || HasTransientAlternative(plan));
+        // The parameters of switch arms and conditional switches/alternatives are taken from the request.
+        plan.SetNeedsRequest(
+            HasArmParameters(graph) ||
+            plan.AlternativeGroups.Count > 0 ||
+            HasTransientAlternative(plan) ||
+            HasConditionalSwitch(plan));
         if (plan.NeedsRequest) {
             used.Add("request");
             plan.CtorParams.Add(new ScopePlan.CtorParam {
@@ -136,6 +140,15 @@ internal static class PlanHoles {
     private static bool HasTransientAlternative(ScopePlan plan) {
         for (var i = 0; i < plan.Slots.Count; i++) {
             if (plan.Slots[i].IsAlternative && plan.Slots[i].IsTransient)
+                return true;
+        }
+
+        return false;
+    }
+
+    private static bool HasConditionalSwitch(ScopePlan plan) {
+        for (var i = 0; i < plan.Slots.Count; i++) {
+            if (plan.Slots[i].IsSwitch && plan.Slots[i].IsAlternative)
                 return true;
         }
 

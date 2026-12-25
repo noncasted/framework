@@ -80,8 +80,14 @@ internal struct ScopeRegistrations
             CollectionsMarshal.AsSpan(_injections));
     }
 
-    public readonly void VerifyCovered(string rootId, Type[] constructed, Type[] instances)
+    public readonly void VerifyCovered(string rootId, Type[] constructed, Type[] instances, Type[] injections)
     {
-        ContainerCoverage.Verify(rootId, CollectionsMarshal.AsSpan(_entries), constructed, instances);
+        ContainerCoverage.Verify(
+            rootId,
+            CollectionsMarshal.AsSpan(_entries),
+            CollectionsMarshal.AsSpan(_injections),
+            constructed,
+            instances,
+            injections);
     }
 }

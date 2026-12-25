@@ -8,6 +8,7 @@ internal static class TypeAnalyzer {
     public static InjectorModel? Analyze(
         INamedTypeSymbol type,
         ReferenceSymbols references,
+        Compilation compilation,
         LocationInfo? location,
         bool requireConstructOrExplicitCtor = true) {
         if (type.TypeKind != TypeKind.Class)
@@ -26,15 +27,18 @@ internal static class TypeAnalyzer {
         if (multipleConstruct == false && constructMethods.Count == 1)
             construct = constructMethods[0];
 
-        IMethodSymbol? constructor = SelectConstructor(type);
+        IMethodSymbol? constructor = SelectConstructor(type, compilation);
         var hasConstruct = construct != null;
         var hasExplicitCtor = constructor != null && constructor.IsImplicitlyDeclared == false;
 
         if (hasConstruct == false && hasExplicitCtor == false && requireConstructOrExplicitCtor)
             return null;
 
+        var constructorAccessible = constructor != null && compilation.IsSymbolAccessibleWithin(constructor, compilation.Assembly);
+        var constructAccessible = construct != null && compilation.IsSymbolAccessibleWithin(construct, compilation.Assembly);
+
         var constructorParameters = EquatableArray<ParameterModel>.Empty;
-        if (constructor != null && constructor.CanCallFromSameAssembly())
+        if (constructor != null && constructorAccessible)
             constructorParameters = ToParameters(constructor);
 
         var constructParameters = EquatableArray<ParameterModel>.Empty;
@@ -52,11 +56,11 @@ internal static class TypeAnalyzer {
             type.IsGenericType,
             references.UnityObject != null && type.InheritsFrom(references.UnityObject),
             hasConstruct,
-            construct != null && construct.CanCallFromSameAssembly(),
+            constructAccessible,
             construct != null && construct.Arity > 0,
             multipleConstruct,
             constructor != null,
-            constructor != null && constructor.CanCallFromSameAssembly(),
+            constructorAccessible,
             constructorParameters,
             constructParameters,
             construct != null ? construct.Name : "",
@@ -118,7 +122,7 @@ internal static class TypeAnalyzer {
     }
 
     // Why the generated scope cannot construct the type: an empty list when it can.
-    public static List<string> ConstructProblems(INamedTypeSymbol type, Compilation compilation) {
+    public static List<string> ConstructProblems(INamedTypeSymbol type, ReferenceSymbols references, Compilation compilation) {
         var problems = new List<string>();
         if (type.TypeKind == TypeKind.Struct) {
             problems.Add("it is a struct, the scope constructs classes only (register an instance instead)");
@@ -128,6 +132,11 @@ internal static class TypeAnalyzer {
         if (type.TypeKind != TypeKind.Class) {
             problems.Add("it is " + (type.TypeKind == TypeKind.Interface ? "an interface" : "a " + type.TypeKind.ToString().ToLowerInvariant()) +
                          ", register its implementation");
+            return problems;
+        }
+
+        if (references.UnityObject != null && type.InheritsFrom(references.UnityObject)) {
+            problems.Add("it derives from UnityEngine.Object and cannot be constructed with new (use RegisterComponent or RegisterInstance)");
             return problems;
         }
 
@@ -188,12 +197,12 @@ internal static class TypeAnalyzer {
         return false;
     }
 
-    private static IMethodSymbol? SelectConstructor(INamedTypeSymbol type) {
+    private static IMethodSymbol? SelectConstructor(INamedTypeSymbol type, Compilation compilation) {
         IMethodSymbol? best = null;
         foreach (var ctor in type.InstanceConstructors) {
             if (ctor.IsStatic)
                 continue;
-            if (ctor.CanCallFromSameAssembly() == false)
+            if (compilation.IsSymbolAccessibleWithin(ctor, compilation.Assembly) == false)
                 continue;
 
             if (best == null || ctor.Parameters.Length > best.Parameters.Length)

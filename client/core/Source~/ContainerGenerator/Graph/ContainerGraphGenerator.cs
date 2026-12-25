@@ -37,7 +37,7 @@ public sealed class ContainerGraphGenerator : IIncrementalGenerator {
                 var assets = EntityAssetIndex.Read(walkCompilation);
                 for (var i = 0; i < assets.Diagnostics.Count; i++)
                     production.ReportDiagnostic(assets.Diagnostics[i].ToDiagnostic());
-                EntityAssets.Bind(document, assets);
+                EntityAssets.Bind(document, assets, walkCompilation);
             }
             catch (System.Exception exception) {
                 production.ReportDiagnostic(Diagnostic.Create(

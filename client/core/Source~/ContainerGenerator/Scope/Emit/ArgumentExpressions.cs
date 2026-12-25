@@ -35,8 +35,15 @@ internal static class ArgumentExpressions {
         }
 
         // An [Inject] without parameters gives no edges, but is called.
-        if (found == false)
-            return source == "Construct" && (arm >= 0 || string.IsNullOrEmpty(registration.InjectMethod)) ? null : args;
+        if (found == false) {
+            if (source != "Construct")
+                return args;
+            var hasInject = arm >= 0 && arm < registration.Arms.Count
+                ? string.IsNullOrEmpty(registration.Arms[arm].InjectMethod) == false
+                : string.IsNullOrEmpty(registration.InjectMethod) == false;
+            return hasInject ? args : null;
+        }
+
         return args;
     }
 
@@ -54,6 +61,8 @@ internal static class ArgumentExpressions {
                 return edge.Method;
         }
 
+        if (arm >= 0 && arm < registration.Arms.Count && string.IsNullOrEmpty(registration.Arms[arm].InjectMethod) == false)
+            return registration.Arms[arm].InjectMethod;
         if (arm < 0 && string.IsNullOrEmpty(registration.InjectMethod) == false)
             return registration.InjectMethod;
         return "Construct";
@@ -84,8 +93,17 @@ internal static class ArgumentExpressions {
                 return AlternativeExpressions.Required(plan, edge.ParameterType, EmitLiterals.Literal(ScopeNames.StripGlobal(edge.ParameterType)));
             if (target.IsTransient && string.IsNullOrEmpty(target.CreateMethod) == false)
                 return target.CreateMethod + "()";
-            if (string.IsNullOrEmpty(target.FieldName) == false)
+            if (string.IsNullOrEmpty(target.FieldName) == false) {
+                if (target.IsSwitch && target.FieldType != edge.ParameterType) {
+                    if (target.Registration.ServiceTypes.Contains(edge.ParameterType))
+                        return "(" + edge.ParameterType + ")" + target.FieldName;
+                    return "global::Internal.GeneratedScopes.RequireAlternative(" +
+                           target.FieldName + " as " + edge.ParameterType + ", " +
+                           EmitLiterals.Literal(ScopeNames.StripGlobal(edge.ParameterType)) + ")";
+                }
+
                 return target.FieldName;
+            }
         }
 
         throw new InvalidOperationException(
@@ -126,7 +144,7 @@ internal static class ArgumentExpressions {
             }
             else if (string.IsNullOrEmpty(slot.FieldName) == false && (slot.IsAlternative == false || seen.Add(slot.FieldName))) {
                 items.Add(AlternativeExpressions.Item(slot, element));
-                hasAlternative |= slot.IsAlternative;
+                hasAlternative |= slot.IsAlternative || AlternativeExpressions.IsPartialSwitch(slot, element);
             }
         }
 

@@ -35,7 +35,7 @@ internal static class MarkerWriter {
             if (seen.Add(slot.FieldName) == false)
                 continue;
             items.Add(AlternativeExpressions.Item(slot, marker.ElementType));
-            hasAlternative |= slot.IsAlternative;
+            hasAlternative |= slot.IsAlternative || AlternativeExpressions.IsPartialSwitch(slot, marker.ElementType);
         }
 
         return AlternativeExpressions.WithoutAbsent("new " + marker.ElementType + "[] { " + string.Join(", ", items) + " }", hasAlternative);

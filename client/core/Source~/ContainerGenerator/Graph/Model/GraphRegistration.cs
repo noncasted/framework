@@ -9,6 +9,7 @@ internal sealed class GraphRegistration {
     private string _hole = "";
     private string _typeMap = "";
     private string _branchPath = "";
+    private string _discriminantType = "";
 
     public string Kind { get; init; } = "Register";
     public string ImplementationType { get => _implementationType; init => _implementationType = value; }
@@ -30,6 +31,7 @@ internal sealed class GraphRegistration {
     // Where the registration stands among the if / switch statements of its method: "statement.arm" per level.
     // Two registrations exclude each other when they took different arms of one statement (BranchGroups).
     public string BranchPath { get => _branchPath; init => _branchPath = value; }
+    public string DiscriminantType { get => _discriminantType; init => _discriminantType = value; }
     // The types given by WithParameter: a constructor / [Inject] parameter of such a type takes that value first.
     public List<string> ParameterTypes { get; } = new List<string>();
 
@@ -51,6 +53,7 @@ internal sealed class GraphRegistration {
             TypeMap = TypeMap,
             Location = location,
             BranchPath = BranchPath,
+            DiscriminantType = DiscriminantType,
         };
         copy.ParameterTypes.AddRange(ParameterTypes);
         copy.ServiceTypes.AddRange(ServiceTypes);
@@ -113,21 +116,34 @@ internal sealed class GraphRegistration {
         return "";
     }
 
+    public void SetDiscriminantType(string discriminantType) {
+        _discriminantType = discriminantType;
+    }
+
     public string InferDiscriminantType() {
+        if (string.IsNullOrEmpty(DiscriminantType) == false)
+            return DiscriminantType;
+
         if (Arms.Count == 0)
             return "object";
 
-        var pattern = Arms[0].Discriminant ?? "";
-        var dot = pattern.LastIndexOf('.');
-        if (dot <= 0)
-            return "object";
+        for (var i = 0; i < Arms.Count; i++) {
+            var pattern = (Arms[i].Discriminant ?? "").Trim();
+            if (pattern == "true" || pattern == "false")
+                return "bool";
 
-        var type = pattern.Substring(0, dot).Trim();
-        if (type.StartsWith("global::", StringComparison.Ordinal) == false && type.IndexOf('.') >= 0)
-            type = "global::" + type;
-        if (string.IsNullOrEmpty(type))
-            return "object";
-        return type;
+            var dot = pattern.LastIndexOf('.');
+            if (dot <= 0)
+                continue;
+
+            var type = pattern.Substring(0, dot).Trim();
+            if (type.StartsWith("global::", StringComparison.Ordinal) == false && type.IndexOf('.') >= 0)
+                type = "global::" + type;
+            if (string.IsNullOrEmpty(type) == false)
+                return type;
+        }
+
+        return "object";
     }
 
     private static string CombineHole(string existing, string next) {

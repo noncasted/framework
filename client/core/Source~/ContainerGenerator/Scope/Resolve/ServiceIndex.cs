@@ -19,8 +19,15 @@ internal static class ServiceIndex {
             added = true;
         }
 
-        if (added == false && string.IsNullOrEmpty(registration.ImplementationType) == false)
-            AddService(registration.ImplementationType, index, lastByType, allByType);
+        if (added == false) {
+            if (string.IsNullOrEmpty(registration.ImplementationType) == false) {
+                AddService(registration.ImplementationType, index, lastByType, allByType);
+            }
+            else if (registration.Origin == "SwitchFactory") {
+                for (var a = 0; a < registration.Arms.Count; a++)
+                    AddService(registration.Arms[a].ImplementationType, index, lastByType, allByType);
+            }
+        }
     }
 
     private static void AddService(

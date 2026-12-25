@@ -3,17 +3,6 @@ using Microsoft.CodeAnalysis;
 
 namespace ContainerGenerator; 
 internal static class SymbolExtensions {
-    public static bool CanCallFromSameAssembly(this IMethodSymbol method) {
-        switch (method.DeclaredAccessibility) {
-            case Accessibility.Public:
-            case Accessibility.Internal:
-            case Accessibility.ProtectedOrInternal:
-                return true;
-            default:
-                return false;
-        }
-    }
-
     public static bool InheritsFrom(this INamedTypeSymbol type, INamedTypeSymbol? baseType) {
         if (baseType == null)
             return false;

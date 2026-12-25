@@ -3,15 +3,15 @@ using Microsoft.CodeAnalysis;
 
 namespace ContainerGenerator; 
 internal sealed class DiagnosticInfo : IEquatable<DiagnosticInfo> {
-    public DiagnosticDescriptor Descriptor { get; }
-    public LocationInfo? Location { get; }
-    public EquatableArray<string> MessageArgs { get; }
-
     public DiagnosticInfo(DiagnosticDescriptor descriptor, LocationInfo? location, params string[] messageArgs) {
         Descriptor = descriptor;
         Location = location;
         MessageArgs = new EquatableArray<string>(messageArgs ?? Array.Empty<string>());
     }
+
+    public DiagnosticDescriptor Descriptor { get; }
+    public LocationInfo? Location { get; }
+    public EquatableArray<string> MessageArgs { get; }
 
     public Diagnostic ToDiagnostic() {
         var location = Location != null ? Location.ToLocation() : Microsoft.CodeAnalysis.Location.None;

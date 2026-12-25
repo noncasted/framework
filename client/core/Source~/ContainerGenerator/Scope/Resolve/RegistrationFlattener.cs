@@ -6,26 +6,38 @@ internal static class RegistrationFlattener {
     public static void Flatten(
         GraphDocument document,
         GraphMethod root,
-        List<GraphRegistration> output) {
+        List<GraphRegistration> output,
+        List<DiagnosticInfo>? diagnostics = null) {
         var methods = new Dictionary<string, GraphMethod>(StringComparer.Ordinal);
         for (var i = 0; i < document.Methods.Count; i++)
             methods[document.Methods[i].Id] = document.Methods[i];
 
-        var visited = new HashSet<string>(StringComparer.Ordinal);
         var stack = new HashSet<string>(StringComparer.Ordinal);
+        var path = new List<string>();
+        var reportedCycles = new HashSet<string>(StringComparer.Ordinal);
         var walks = 0;
         Walk(root, new List<string>(), "", "");
 
         void Walk(GraphMethod method, List<string> typeArgs, string asServices, string hole, string parameters = "") {
             var walk = walks++;
             var substitution = typeArgs ?? new List<string>();
-            var generic = substitution.Count > 0;
-            if (stack.Contains(method.Id))
+            if (stack.Contains(method.Id)) {
+                if (diagnostics != null) {
+                    var start = path.IndexOf(method.Id);
+                    var chain = new List<string>();
+                    for (var c = start >= 0 ? start : 0; c < path.Count; c++)
+                        chain.Add(path[c]);
+                    chain.Add(method.Id);
+                    var text = string.Join(" -> ", chain);
+                    if (reportedCycles.Add(text))
+                        diagnostics.Add(new DiagnosticInfo(GraphDescriptors.CircularDependency, null, text));
+                }
+
                 return;
-            if (generic == false && visited.Add(method.Id) == false)
-                return;
+            }
 
             stack.Add(method.Id);
+            path.Add(method.Id);
             GraphRegistration? returned = null;
             var steps = OrderedSteps(method);
             for (var i = 0; i < steps.Count; i++) {
@@ -63,6 +75,7 @@ internal static class RegistrationFlattener {
                     returned.AddHole(hole);
             }
 
+            path.RemoveAt(path.Count - 1);
             stack.Remove(method.Id);
         }
     }

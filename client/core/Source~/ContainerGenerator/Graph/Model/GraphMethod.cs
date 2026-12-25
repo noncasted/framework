@@ -154,8 +154,12 @@ internal sealed class GraphMethod {
             return;
         }
 
-        if (CallAsServices[index].IndexOf(service, System.StringComparison.Ordinal) >= 0)
-            return;
+        var parts = CallAsServices[index].Split(';');
+        for (var i = 0; i < parts.Length; i++) {
+            if (string.Equals(parts[i], service, System.StringComparison.Ordinal))
+                return;
+        }
+
         CallAsServices[index] = CallAsServices[index] + ";" + service;
     }
 

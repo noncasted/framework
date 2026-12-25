@@ -4,15 +4,15 @@ using Microsoft.CodeAnalysis.Text;
 
 namespace ContainerGenerator; 
 internal sealed class LocationInfo : IEquatable<LocationInfo> {
-    public string FilePath { get; }
-    public TextSpan TextSpan { get; }
-    public LinePositionSpan LineSpan { get; }
-
     private LocationInfo(string filePath, TextSpan textSpan, LinePositionSpan lineSpan) {
         FilePath = filePath;
         TextSpan = textSpan;
         LineSpan = lineSpan;
     }
+
+    public string FilePath { get; }
+    public TextSpan TextSpan { get; }
+    public LinePositionSpan LineSpan { get; }
 
     public Location ToLocation() {
         return Location.Create(FilePath, TextSpan, LineSpan);

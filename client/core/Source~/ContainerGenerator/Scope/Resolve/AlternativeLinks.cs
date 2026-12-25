@@ -10,17 +10,22 @@ internal static class AlternativeLinks {
             var dependencies = graph.Registrations[i].Dependencies;
             for (var e = 0; e < dependencies.Count; e++) {
                 var edge = dependencies[e];
-                if (edge.Kind != "Registration" || graph.Registrations[edge.TargetIndex].Origin != "Alternative" ||
+                if (edge.Kind != "Registration" || IsConditional(graph.Registrations[edge.TargetIndex]) == false ||
                     allByType.TryGetValue(edge.ParameterType, out var providers) == false)
                     continue;
 
                 for (var p = providers.Count - 1; p >= 0; p--) {
                     AddWithGroup(edge, providers[p], groups);
-                    if (graph.Registrations[providers[p]].Origin != "Alternative")
+                    if (IsConditional(graph.Registrations[providers[p]]) == false)
                         break;
                 }
             }
         }
+    }
+
+    private static bool IsConditional(GraphRegistration registration) {
+        return registration.Origin == "Alternative" ||
+               (registration.Origin == "SwitchFactory" && string.IsNullOrEmpty(registration.BranchPath) == false);
     }
 
     private static void AddWithGroup(GraphEdge edge, int index, List<List<int>> groups) {

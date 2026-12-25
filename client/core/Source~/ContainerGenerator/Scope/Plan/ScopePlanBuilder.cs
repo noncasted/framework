@@ -33,18 +33,20 @@ internal static class ScopePlanBuilder {
             throw new InvalidOperationException(
                 "Scope root '" + graph.RootId + "' has no source in this assembly: the assembly that declares it has to build the scope.");
 
-        ScopeNames.ParseRoot(method, graph.RootId, out var ns, out var typeName, out var methodName, out var className);
-        // Named by the outer method while it has one root. Variants and several roots that are local
-        // functions of one method are named by the local function, otherwise the class and the hint would collide.
-        if (string.IsNullOrEmpty(graph.Variant) == false || HasSiblingRoots(document, graph.RootId)) {
-            var constructName = ConstructMethodName(graph.RootId, methodName);
-            className = typeName + constructName + graph.Variant + "Container";
-        }
-
         var originRootId = graph.RootId;
         if (string.IsNullOrEmpty(graph.Variant) == false &&
             graph.RootId.EndsWith("+" + graph.Variant, StringComparison.Ordinal))
             originRootId = graph.RootId.Substring(0, graph.RootId.Length - graph.Variant.Length - 1);
+
+        ScopeNames.ParseRoot(method, originRootId, out var ns, out var typeName, out var methodName, out var className);
+        // Named by the outer method while it has one root. Variants and several roots that are local
+        // functions of one method are named by the local function, otherwise the class and the hint would collide.
+        if (string.IsNullOrEmpty(graph.Variant) == false || HasSiblingRoots(document, originRootId)) {
+            var constructName = ConstructMethodName(originRootId, methodName);
+            if (originRootId.IndexOf('+') >= 0 && HasCollidingLocalName(document, originRootId, constructName, graph.Variant))
+                constructName = methodName + constructName;
+            className = typeName + constructName + graph.Variant + "Container";
+        }
         var hasDiagnosticsType = compilation.GetTypeByMetadataName("Internal.IContainerDiagnostics") != null;
         var hasRegistrationInfo = compilation.GetTypeByMetadataName("Internal.RegistrationInfo") != null;
         var hasServiceLifetime = compilation.GetTypeByMetadataName("Internal.ServiceLifetime") != null;
@@ -82,6 +84,8 @@ internal static class ScopePlanBuilder {
         used.Add("_buildOrder");
         used.Add("_disposed");
         used.Add("_isDisposing");
+        used.Add("_disposeCompleted");
+        used.Add("_onDisposed");
         used.Add("errors");
         used.Add("alternative");
         used.Add("created");
@@ -112,17 +116,56 @@ internal static class ScopePlanBuilder {
         return string.IsNullOrEmpty(local) ? fallback : local;
     }
 
-    private static bool HasSiblingRoots(GraphDocument document, string rootId) {
-        var plus = rootId.IndexOf('+');
+    private static bool HasSiblingRoots(GraphDocument document, string originRootId) {
+        var plus = originRootId.IndexOf('+');
         if (plus < 0)
             return false;
 
-        var outer = rootId.Substring(0, plus + 1);
+        var outer = originRootId.Substring(0, plus + 1);
         for (var i = 0; i < document.Methods.Count; i++) {
             var other = document.Methods[i];
-            if (other.IsRoot == false || other.Id == rootId || ManifestHarvest.IsHarvest(other.Id))
+            if (other.IsRoot == false || ManifestHarvest.IsHarvest(other.Id))
                 continue;
-            if (other.Id.StartsWith(outer, StringComparison.Ordinal))
+            var otherOrigin = string.IsNullOrEmpty(other.OriginId) ? other.Id : other.OriginId;
+            if (otherOrigin == originRootId)
+                continue;
+            if (otherOrigin.StartsWith(outer, StringComparison.Ordinal))
+                return true;
+        }
+
+        return false;
+    }
+
+    private static bool HasCollidingLocalName(
+        GraphDocument document,
+        string originRootId,
+        string constructName,
+        string variant) {
+        var plus = originRootId.IndexOf('+');
+        if (plus < 0)
+            return false;
+        var head = originRootId.Substring(0, plus);
+        var dot = head.LastIndexOf('.');
+        var typePrefix = dot >= 0 ? head.Substring(0, dot + 1) : "";
+
+        for (var i = 0; i < document.Methods.Count; i++) {
+            var other = document.Methods[i];
+            if (other.IsRoot == false || ManifestHarvest.IsHarvest(other.Id))
+                continue;
+            if (string.Equals(other.Variant, variant, StringComparison.Ordinal) == false)
+                continue;
+            var otherOrigin = string.IsNullOrEmpty(other.OriginId) ? other.Id : other.OriginId;
+            if (otherOrigin == originRootId)
+                continue;
+            var otherPlus = otherOrigin.IndexOf('+');
+            var otherHead = otherPlus >= 0 ? otherOrigin.Substring(0, otherPlus) : otherOrigin;
+            var otherDot = otherHead.LastIndexOf('.');
+            var otherTypePrefix = otherDot >= 0 ? otherHead.Substring(0, otherDot + 1) : "";
+            if (string.Equals(typePrefix, otherTypePrefix, StringComparison.Ordinal) == false)
+                continue;
+            var otherFallback = otherHead.Substring(otherDot + 1);
+            var otherConstruct = ConstructMethodName(otherOrigin, otherFallback);
+            if (string.Equals(otherConstruct, constructName, StringComparison.Ordinal))
                 return true;
         }
 

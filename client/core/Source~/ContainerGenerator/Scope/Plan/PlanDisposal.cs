@@ -16,7 +16,7 @@ internal static class PlanDisposal {
                 continue;
             if (slot.IsTransient || slot.SkipEmit)
                 continue;
-            if (slot.IsAlternative && slot.IsGroupPrimary == false)
+            if (slot.IsAlternative && slot.IsSwitch == false && slot.IsGroupPrimary == false)
                 continue;
 
             if (slot.IsSwitch) {

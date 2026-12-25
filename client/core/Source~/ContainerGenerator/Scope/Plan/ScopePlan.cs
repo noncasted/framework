@@ -122,10 +122,6 @@ internal sealed class ScopePlan {
             IsUnity = isUnity;
         }
 
-        public void MarkHole() {
-            _isHole = true;
-        }
-
         public void SetCreateMethod(string name) {
             CreateMethod = name;
         }

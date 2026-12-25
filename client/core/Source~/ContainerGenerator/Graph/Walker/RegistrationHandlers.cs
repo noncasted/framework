@@ -6,10 +6,12 @@ namespace ContainerGenerator;
 internal sealed class RegistrationHandlers {
     private readonly LifetimeReader _lifetimeReader;
     private readonly IGraphWalk _walk;
+    private readonly WalkDiagnostics _walkDiagnostics;
 
-    public RegistrationHandlers(LifetimeReader lifetimeReader, IGraphWalk walk) {
+    public RegistrationHandlers(LifetimeReader lifetimeReader, IGraphWalk walk, WalkDiagnostics walkDiagnostics) {
         _lifetimeReader = lifetimeReader;
         _walk = walk;
+        _walkDiagnostics = walkDiagnostics;
     }
 
     public void HandleRegister(WalkState state, InvocationExpressionSyntax invocation, IMethodSymbol? symbol) {
@@ -43,6 +45,8 @@ internal sealed class RegistrationHandlers {
 
     public void HandleRegisterInstance(WalkState state, InvocationExpressionSyntax invocation, IMethodSymbol? symbol) {
         _walk.WalkReceiver(state, invocation);
+        foreach (var arg in invocation.ArgumentList.Arguments)
+            _walk.WalkExpression(state, arg.Expression, allowUnknown: true);
         var argument = invocation.ArgumentList.Arguments.Count > 0 ? invocation.ArgumentList.Arguments[0].Expression : null;
         var implementation = symbol != null && symbol.TypeArguments.Length > 0
             ? state.Format(symbol.TypeArguments[0])
@@ -56,6 +60,8 @@ internal sealed class RegistrationHandlers {
 
     public void HandleRegisterComponent(WalkState state, InvocationExpressionSyntax invocation, IMethodSymbol? symbol) {
         _walk.WalkReceiver(state, invocation);
+        foreach (var arg in invocation.ArgumentList.Arguments)
+            _walk.WalkExpression(state, arg.Expression, allowUnknown: true);
         var argument = invocation.ArgumentList.Arguments.Count > 0 ? invocation.ArgumentList.Arguments[0].Expression : null;
         var implementation = symbol != null && symbol.TypeArguments.Length > 0
             ? state.Format(symbol.TypeArguments[0])
@@ -65,8 +71,11 @@ internal sealed class RegistrationHandlers {
             origin = "InjectExisting";
         if (origin == "InstanceHole" && argument != null && RegistrationFactory.LooksLikePrefabAsset(argument))
             origin = "PrefabAsset";
+        var lifetime = _lifetimeReader.ReadLifetime(state, invocation, symbol);
+        if (lifetime != "Singleton")
+            _walkDiagnostics.Error(state, invocation, "RegisterComponent with lifetime '" + lifetime + "', a component is an existing instance and must be Singleton");
         var registration = RegistrationFactory.NewRegistration(state, invocation, "RegisterComponent", implementation, origin);
-        registration.SetLifetime(_lifetimeReader.ReadLifetime(state, invocation, symbol));
+        registration.SetLifetime(lifetime);
         registration.SetHole(argument != null ? argument.ToString() : "");
         if (string.IsNullOrEmpty(implementation) == false)
             registration.AddService(implementation);
@@ -106,12 +115,22 @@ internal sealed class RegistrationHandlers {
 
     public void HandleWithParameter(WalkState state, InvocationExpressionSyntax invocation, IMethodSymbol? symbol) {
         _walk.WalkReceiver(state, invocation);
+        var target = state.CurrentRegistration(invocation);
+        var lastCallIndex = state.LastCallIndex;
+        foreach (var arg in invocation.ArgumentList.Arguments)
+            _walk.WalkExpression(state, arg.Expression, allowUnknown: true);
+        if (target != null)
+            state.RememberRegistration(target);
+        else if (lastCallIndex >= 0) {
+            state.SetLastRegistration(null);
+            state.SetLastCall(lastCallIndex);
+        }
+
         var argument = invocation.ArgumentList.Arguments.Count > 0 ? invocation.ArgumentList.Arguments[0].Expression : null;
         var hole = argument != null ? argument.ToString() : "";
         var type = symbol != null && symbol.TypeArguments.Length > 0
             ? state.Format(symbol.TypeArguments[0])
             : argument != null ? state.Format(state.Model.GetTypeInfo(argument).Type) : "";
-        var target = state.CurrentRegistration(invocation);
         if (target != null) {
             target.AddHole(hole);
             if (string.IsNullOrEmpty(type) == false && target.ParameterTypes.Contains(type) == false)
@@ -119,14 +138,16 @@ internal sealed class RegistrationHandlers {
             return;
         }
 
-        if (state.LastCallIndex >= 0) {
-            state.Result.AddHoleToCall(state.LastCallIndex, hole);
-            state.Result.AddParameterToCall(state.LastCallIndex, type);
+        if (lastCallIndex >= 0) {
+            state.Result.AddHoleToCall(lastCallIndex, hole);
+            state.Result.AddParameterToCall(lastCallIndex, type);
         }
     }
 
     public void HandleInject(WalkState state, InvocationExpressionSyntax invocation) {
         _walk.WalkReceiver(state, invocation);
+        foreach (var arg in invocation.ArgumentList.Arguments)
+            _walk.WalkExpression(state, arg.Expression, allowUnknown: true);
         var argument = invocation.ArgumentList.Arguments.Count > 0 ? invocation.ArgumentList.Arguments[0].Expression : null;
         var implementation = argument != null ? state.Format(state.Model.GetTypeInfo(argument).Type) : "";
         var registration = RegistrationFactory.NewRegistration(state, invocation, "Inject", implementation, "InjectExisting");

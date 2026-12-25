@@ -6,10 +6,15 @@ internal sealed class GraphSwitchArm {
     public string ImplementationType { get => _implementationType; init => _implementationType = value; }
     public string ParameterExpression { get; private set; } = "";
     public string ParameterType { get; private set; } = "";
+    public string InjectMethod { get; private set; } = "";
 
     public void SetParameter(string expression, string type) {
         ParameterExpression = expression;
         ParameterType = type;
+    }
+
+    public void BindInjectMethod(string method) {
+        InjectMethod = method;
     }
 
     public void Close(string implementationType, string parameterType) {

@@ -41,17 +41,33 @@ internal static class ConstructorWriter {
                 writer.AppendLine(body + slot.RegisteredField + " = request.IsRegistered(typeof(" + slot.ImplementationType + "));");
         }
 
-        var constructed = new HashSet<int>();
-        for (var o = 0; o < graph.ConstructionOrder.Count; o++) {
-            var index = graph.ConstructionOrder[o];
-            if (index < 0 || index >= plan.Slots.Count)
-                continue;
-            WriteSlotConstruction(writer, plan, graph, index, body, constructed);
+        var ownedDisposables = new List<ScopePlan.Slot>();
+        for (var i = 0; i < plan.DisposeOrder.Count; i++) {
+            var slot = plan.Slots[plan.DisposeOrder[i]];
+            if (slot.IsHole == false && string.IsNullOrEmpty(slot.FieldName) == false)
+                ownedDisposables.Add(slot);
         }
 
-        for (var i = 0; i < plan.Slots.Count; i++) {
-            if (constructed.Contains(i) == false)
-                WriteSlotConstruction(writer, plan, graph, i, body, constructed);
+        if (ownedDisposables.Count > 0) {
+            writer.AppendLine(body + "try {");
+            var inner = body + "    ";
+            WriteAllSlotConstructions(writer, plan, graph, inner);
+            writer.AppendLine(body + "}");
+            writer.AppendLine(body + "catch {");
+            for (var i = 0; i < ownedDisposables.Count; i++) {
+                var slot = ownedDisposables[i];
+                writer.AppendLine(inner + "try {");
+                writer.AppendLine(inner + "    (" + slot.FieldName + " as global::System.IDisposable)?.Dispose();");
+                writer.AppendLine(inner + "}");
+                writer.AppendLine(inner + "catch {");
+                writer.AppendLine(inner + "}");
+            }
+
+            writer.AppendLine(inner + "throw;");
+            writer.AppendLine(body + "}");
+        }
+        else {
+            WriteAllSlotConstructions(writer, plan, graph, body);
         }
 
         MarkerWriter.WriteMarkers(writer, plan, body);
@@ -69,6 +85,25 @@ internal static class ConstructorWriter {
         }
 
         writer.AppendLine(indent + "}");
+    }
+
+    private static void WriteAllSlotConstructions(
+        CodeWriter writer,
+        ScopePlan plan,
+        ScopeGraph graph,
+        string indent) {
+        var constructed = new HashSet<int>();
+        for (var o = 0; o < graph.ConstructionOrder.Count; o++) {
+            var index = graph.ConstructionOrder[o];
+            if (index < 0 || index >= plan.Slots.Count)
+                continue;
+            WriteSlotConstruction(writer, plan, graph, index, indent, constructed);
+        }
+
+        for (var i = 0; i < plan.Slots.Count; i++) {
+            if (constructed.Contains(i) == false)
+                WriteSlotConstruction(writer, plan, graph, i, indent, constructed);
+        }
     }
 
     private static void WriteSlotConstruction(
@@ -137,9 +172,27 @@ internal static class ConstructorWriter {
         if (discriminant == null || string.IsNullOrEmpty(slot.FieldName))
             throw new InvalidOperationException("Generator switch '" + slot.CreateMethod + "' has no discriminant.");
 
-        writer.AppendLine(indent + slot.FieldName + " = " + slot.CreateMethod + "(" +
-                          ArgumentExpressions.Argument(plan, graph, discriminant) +
-                          (plan.NeedsRequest ? ", request" : "") + ");");
+        var assignment = slot.FieldName + " = " + slot.CreateMethod + "(" +
+                         ArgumentExpressions.Argument(plan, graph, discriminant) +
+                         (plan.NeedsRequest ? ", request" : "") + ");";
+        if (slot.IsAlternative) {
+            var checks = new List<string>();
+            var seen = new HashSet<string>(StringComparer.Ordinal);
+            for (var a = 0; a < slot.Registration.Arms.Count; a++) {
+                var impl = slot.Registration.Arms[a].ImplementationType;
+                if (string.IsNullOrEmpty(impl) == false && seen.Add(impl))
+                    checks.Add("request.IsRegistered(typeof(" + impl + "))");
+            }
+
+            if (checks.Count > 0) {
+                writer.AppendLine(indent + "if (" + string.Join(" || ", checks) + ") {");
+                writer.AppendLine(indent + "    " + assignment);
+                writer.AppendLine(indent + "}");
+                return;
+            }
+        }
+
+        writer.AppendLine(indent + assignment);
     }
 
     private static void WriteAlternative(

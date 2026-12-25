@@ -17,7 +17,7 @@ internal static class AlternativeExpressions {
             // The members of a group are one field.
             if (slot.IsTransient || slot.IsAlternative == false || fields.Add(slot.FieldName))
                 chain.Add(providers[i]);
-            if (slot.IsAlternative == false)
+            if (slot.IsAlternative == false && IsPartialSwitch(slot, type) == false)
                 break;
         }
 
@@ -50,7 +50,19 @@ internal static class AlternativeExpressions {
         return hasAlternative ? "global::Internal.GeneratedScopes.WithoutAbsent(" + array + ")" : array;
     }
 
+    public static bool IsPartialSwitch(ScopePlan.Slot slot, string type) {
+        return slot.IsSwitch &&
+               slot.FieldType != type &&
+               slot.Registration.ServiceTypes.Contains(type) == false;
+    }
+
     public static string Field(ScopePlan.Slot slot, string type) {
+        if (slot.IsSwitch && slot.FieldType != type) {
+            if (slot.IsAlternative == false && slot.Registration.ServiceTypes.Contains(type))
+                return "(" + type + ")" + slot.FieldName;
+            return "(" + slot.FieldName + " as " + type + ")";
+        }
+
         if (slot.IsAlternative == false || slot.GroupMembers.Count <= 1 || slot.FieldType == type)
             return slot.FieldName;
 
@@ -65,7 +77,13 @@ internal static class AlternativeExpressions {
         for (var i = chain.Count - 1; i >= 0; i--) {
             var slot = plan.Slots[chain[i]];
             if (slot.IsAlternative == false) {
-                rest = slot.IsTransient ? slot.CreateMethod + "()" : slot.FieldName;
+                if (IsPartialSwitch(slot, type)) {
+                    var cast = "(" + slot.FieldName + " as " + type + ")";
+                    rest = rest == null ? cast : "(" + result + ")" + cast + " ?? " + rest;
+                    continue;
+                }
+
+                rest = slot.IsTransient ? slot.CreateMethod + "()" : Field(slot, type);
                 mayBeNull = false;
                 continue;
             }

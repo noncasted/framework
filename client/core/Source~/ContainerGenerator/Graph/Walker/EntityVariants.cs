@@ -6,12 +6,19 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 namespace ContainerGenerator; 
 internal sealed class EntityVariants {
     private readonly Compilation _compilation;
+    private readonly ReferenceSymbols _references;
     private readonly UnenumerableConditions _unenumerableConditions;
     private readonly IGraphWalk _walk;
     private readonly WalkDiagnostics _walkDiagnostics;
 
-    public EntityVariants(Compilation compilation, UnenumerableConditions unenumerableConditions, IGraphWalk walk, WalkDiagnostics walkDiagnostics) {
+    public EntityVariants(
+        Compilation compilation,
+        ReferenceSymbols references,
+        UnenumerableConditions unenumerableConditions,
+        IGraphWalk walk,
+        WalkDiagnostics walkDiagnostics) {
         _compilation = compilation;
+        _references = references;
         _unenumerableConditions = unenumerableConditions;
         _walk = walk;
         _walkDiagnostics = walkDiagnostics;
@@ -28,28 +35,30 @@ internal sealed class EntityVariants {
                 if (symbol == null || IsEntityLoad(symbol) == false)
                     continue;
 
-                var viewIndex = ParameterIndex(symbol, "view");
-                var constructIndex = ParameterIndex(symbol, "construct");
-                if (viewIndex < 0 || constructIndex < 0)
-                    continue;
-                if (invocation.ArgumentList.Arguments.Count <= viewIndex ||
-                    invocation.ArgumentList.Arguments.Count <= constructIndex)
+                var viewParam = FindParameter(symbol, "view");
+                var constructParam = FindParameter(symbol, "construct");
+                if (viewParam == null || constructParam == null)
                     continue;
 
-                var construct = ResolveConstruct(
-                    model,
-                    invocation.ArgumentList.Arguments[constructIndex].Expression);
-                if (construct == null)
+                var viewArg = WalkSyntax.FindArgument(invocation, viewParam, symbol);
+                var constructArg = WalkSyntax.FindArgument(invocation, constructParam, symbol);
+                if (viewArg == null || constructArg == null)
                     continue;
 
-                // No class can be found by a lambda: the scope of this entity is not built at all.
-                if (construct.MethodKind == MethodKind.AnonymousFunction) {
-                    _walkDiagnostics.ReportLambdaRoot(
-                        WalkSyntax.Unwrap(invocation.ArgumentList.Arguments[constructIndex].Expression), symbol.Name);
+                var constructExpr = WalkSyntax.Unwrap(constructArg.Expression);
+                var construct = ResolveConstruct(model, constructExpr);
+                if (construct == null) {
+                    _walkDiagnostics.ReportLambdaRoot(constructExpr, symbol.Name);
                     continue;
                 }
 
-                var viewExpression = invocation.ArgumentList.Arguments[viewIndex].Expression;
+                // No class can be found by a lambda: the scope of this entity is not built at all.
+                if (construct.MethodKind == MethodKind.AnonymousFunction) {
+                    _walkDiagnostics.ReportLambdaRoot(constructExpr, symbol.Name);
+                    continue;
+                }
+
+                var viewExpression = viewArg.Expression;
                 var viewType = model.GetTypeInfo(viewExpression).Type;
                 var site = new EntityLoadSite {
                     Construct = construct,
@@ -148,38 +157,42 @@ internal sealed class EntityVariants {
         return string.IsNullOrEmpty(shortName) ? "Variant" : shortName;
     }
 
-    private static bool IsEntityLoad(IMethodSymbol symbol) {
+    private bool IsEntityLoad(IMethodSymbol symbol) {
         if (symbol.Name != "Load")
             return false;
         var type = symbol.ContainingType;
         if (type == null)
             return false;
-        if (type.Name == "IEntityScopeLoader" || type.Name == "EntityScopeLoader")
-            return true;
-        foreach (var implemented in type.AllInterfaces) {
-            if (implemented.Name == "IEntityScopeLoader")
-                return true;
-        }
-
-        return false;
+        return ReferenceSymbols.Matches(type, _references.EntityScopeLoader, "IEntityScopeLoader") ||
+               ReferenceSymbols.Matches(type, _references.EntityScopeLoaderClass, "EntityScopeLoader");
     }
 
-    private static int ParameterIndex(IMethodSymbol symbol, string name) {
+    private static IParameterSymbol? FindParameter(IMethodSymbol symbol, string name) {
         for (var i = 0; i < symbol.Parameters.Length; i++) {
             if (symbol.Parameters[i].Name == name)
-                return i;
+                return symbol.Parameters[i];
         }
 
-        return -1;
+        return null;
     }
 
     private IMethodSymbol? ResolveConstruct(SemanticModel model, ExpressionSyntax expression) {
         expression = WalkSyntax.Unwrap(expression);
-        var symbol = model.GetSymbolInfo(expression).Symbol as IMethodSymbol;
-        if (symbol != null)
-            return symbol;
-        if (expression is IdentifierNameSyntax identifier)
-            return model.GetSymbolInfo(identifier).Symbol as IMethodSymbol;
+        if (expression is CastExpressionSyntax cast)
+            expression = WalkSyntax.Unwrap(cast.Expression);
+        var info = model.GetSymbolInfo(expression).Symbol;
+        if (info is IMethodSymbol method)
+            return method;
+        if (info is ILocalSymbol or IFieldSymbol) {
+            foreach (var reference in info.DeclaringSyntaxReferences) {
+                if (reference.GetSyntax() is VariableDeclaratorSyntax { Initializer.Value: var initializer }) {
+                    var initModel = _compilation.GetSemanticModel(initializer.SyntaxTree);
+                    var resolved = initModel.GetSymbolInfo(WalkSyntax.Unwrap(initializer)).Symbol as IMethodSymbol;
+                    if (resolved != null)
+                        return resolved;
+                }
+            }
+        }
         return null;
     }
 

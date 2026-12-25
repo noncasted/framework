@@ -26,10 +26,16 @@ internal sealed class GeneratedScopeProbe : IContainer
         ContainerBuilder builder,
         Func<GeneratedScopeRequest, IContainer> factory,
         Type[] constructed = null,
-        Type[] instances = null)
+        Type[] instances = null,
+        Type[] injections = null)
     {
         var rootId = "Probe." + Guid.NewGuid();
-        GeneratedScopes.Register(rootId, factory, constructed ?? Array.Empty<Type>(), instances ?? Array.Empty<Type>());
+        GeneratedScopes.Register(
+            rootId,
+            factory,
+            constructed ?? Array.Empty<Type>(),
+            instances ?? Array.Empty<Type>(),
+            injections ?? Array.Empty<Type>());
 
         try
         {
@@ -46,7 +52,8 @@ internal sealed class GeneratedScopeProbe : IContainer
         ContainerBuilder builder,
         Action<GeneratedScopeRequest> check,
         Type[] constructed = null,
-        Type[] instances = null)
+        Type[] instances = null,
+        Type[] injections = null)
     {
         var taken = default(GeneratedScopeRequest);
 
@@ -55,7 +62,7 @@ internal sealed class GeneratedScopeProbe : IContainer
             taken = request;
             check(request);
             return new GeneratedScopeProbe(request.Lifetime);
-        }, constructed, instances);
+        }, constructed, instances, injections);
 
         return taken;
     }

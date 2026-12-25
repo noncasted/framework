@@ -9,8 +9,19 @@ internal static class PlanFactories {
             var returnType = slot.Registration.FirstService();
             if (string.IsNullOrEmpty(returnType))
                 returnType = slot.ImplementationType;
-            if (string.IsNullOrEmpty(returnType) && slot.Registration.Arms.Count > 0)
-                returnType = slot.Registration.Arms[0].ImplementationType;
+            if (string.IsNullOrEmpty(returnType) && slot.Registration.Arms.Count > 0) {
+                var armType = slot.Registration.Arms[0].ImplementationType;
+                var allSame = string.IsNullOrEmpty(armType) == false;
+                for (var a = 1; a < slot.Registration.Arms.Count; a++) {
+                    if (slot.Registration.Arms[a].ImplementationType != armType) {
+                        allSame = false;
+                        break;
+                    }
+                }
+
+                returnType = allSame ? armType : "object";
+            }
+
             if (string.IsNullOrEmpty(returnType))
                 returnType = "object";
 

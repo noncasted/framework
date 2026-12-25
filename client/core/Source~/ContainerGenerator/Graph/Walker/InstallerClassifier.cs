@@ -144,30 +144,22 @@ internal sealed class InstallerClassifier {
             return false;
         if (IsScopeBuilder(type) || IsEntityBuilder(type))
             return true;
-        if (type.Name == "IBuilder" || type.Name == "IContainerBuilder")
-            return true;
-        return type.Implements(_references.Builder) || type.Implements(_references.ScopeBuilder) || type.Implements(_references.EntityBuilder);
+        return ReferenceSymbols.Matches(type, _references.Builder, "IBuilder");
     }
 
     public bool IsRegistrationLike(ITypeSymbol? type) {
-        if (type == null)
-            return false;
-        if (type.Name == "IServiceRegistration")
-            return true;
-        return type.Implements(_references.ServiceRegistration);
+        return ReferenceSymbols.Matches(type, _references.ServiceRegistration, "IServiceRegistration");
     }
 
     private bool IsContainerRegistry(ITypeSymbol? type) {
-        if (type == null)
-            return false;
-        return type.Name == "IContainerRegistry" || type.Implements(_references.ContainerRegistry);
+        return ReferenceSymbols.Matches(type, _references.ContainerRegistry, "IContainerRegistry");
     }
 
     private bool IsScopeBuilder(ITypeSymbol type) {
-        return type.Name == "IScopeBuilder" || type.Implements(_references.ScopeBuilder);
+        return ReferenceSymbols.Matches(type, _references.ScopeBuilder, "IScopeBuilder");
     }
 
     private bool IsEntityBuilder(ITypeSymbol type) {
-        return type.Name == "IEntityBuilder" || type.Implements(_references.EntityBuilder);
+        return ReferenceSymbols.Matches(type, _references.EntityBuilder, "IEntityBuilder");
     }
 }

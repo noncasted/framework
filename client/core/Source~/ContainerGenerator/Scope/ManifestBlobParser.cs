@@ -29,37 +29,35 @@ internal static class ManifestBlobParser {
             var raw = lines[index].Substring("calls:".Length);
             if (string.IsNullOrEmpty(raw) == false) {
                 var parts = raw.Split(',');
-                for (var i = 0; i < parts.Length; i++) {
-                    if (int.TryParse(parts[i], NumberStyles.Integer, CultureInfo.InvariantCulture, out var ordinal))
-                        method.CallOrdinals.Add(ordinal);
-                }
+                for (var i = 0; i < parts.Length; i++)
+                    method.CallOrdinals.Add(ParseInt(parts[i], "calls", method, assemblyName));
             }
 
             index++;
         }
 
         if (index < lines.Length && lines[index].StartsWith("return:", StringComparison.Ordinal)) {
-            method.SetReturnedOrdinal(ParseInt(lines[index].Substring("return:".Length)));
+            method.SetReturnedOrdinal(ParseInt(lines[index].Substring("return:".Length), "return", method, assemblyName));
             index++;
         }
 
         if (index < lines.Length && lines[index].StartsWith("calltypes:", StringComparison.Ordinal)) {
-            SplitCallField(method.CallTypeArguments, lines[index].Substring("calltypes:".Length));
+            SplitCallField(method.CallTypeArguments, lines[index].Substring("calltypes:".Length), "calltypes", method, assemblyName);
             index++;
         }
 
         if (index < lines.Length && lines[index].StartsWith("callas:", StringComparison.Ordinal)) {
-            SplitCallField(method.CallAsServices, lines[index].Substring("callas:".Length));
+            SplitCallField(method.CallAsServices, lines[index].Substring("callas:".Length), "callas", method, assemblyName);
             index++;
         }
 
         if (index < lines.Length && lines[index].StartsWith("callholes:", StringComparison.Ordinal)) {
-            SplitCallField(method.CallHoles, lines[index].Substring("callholes:".Length));
+            SplitCallField(method.CallHoles, lines[index].Substring("callholes:".Length), "callholes", method, assemblyName);
             index++;
         }
 
         if (index < lines.Length && lines[index].StartsWith("callparams:", StringComparison.Ordinal)) {
-            SplitCallField(method.CallParameters, lines[index].Substring("callparams:".Length));
+            SplitCallField(method.CallParameters, lines[index].Substring("callparams:".Length), "callparams", method, assemblyName);
             index++;
         }
 
@@ -76,8 +74,11 @@ internal static class ManifestBlobParser {
                 throw new InvalidOperationException(
                     "The manifest of '" + method.Id + "' in assembly '" + assemblyName + "' has a broken registration: " + line);
 
-            var serviceCount = ParseInt(fields[4]);
-            var armCount = ParseInt(fields[5]);
+            var serviceCount = ParseInt(fields[4], "serviceCount", method, assemblyName);
+            var armCount = ParseInt(fields[5], "armCount", method, assemblyName);
+            if (serviceCount < 0 || armCount < 0)
+                throw new InvalidOperationException(
+                    "The manifest of '" + method.Id + "' in assembly '" + assemblyName + "' has negative counts: " + line);
             var implementation = ManifestBlobFormat.Unescape(fields[10]);
             if (string.IsNullOrEmpty(implementation) && implementationCursor < implementations.Count)
                 implementation = implementations[implementationCursor];
@@ -90,11 +91,11 @@ internal static class ManifestBlobParser {
                 Kind = ManifestBlobFormat.Unescape(fields[0]),
                 Lifetime = ManifestBlobFormat.Unescape(fields[1]),
                 Origin = ManifestBlobFormat.Unescape(fields[2]),
-                Ordinal = ParseInt(fields[3]),
+                Ordinal = ParseInt(fields[3], "ordinal", method, assemblyName),
                 Hole = ManifestBlobFormat.Unescape(fields[6]),
                 Source = ManifestBlobFormat.Unescape(fields[7]),
                 File = ManifestBlobFormat.Unescape(fields[8]),
-                Line = ParseInt(fields[9]),
+                Line = ParseInt(fields[9], "line", method, assemblyName),
                 ImplementationType = implementation,
                 TypeMap = ManifestBlobFormat.Unescape(fields[11]),
                 BranchPath = ManifestBlobFormat.Unescape(fields[13]),
@@ -108,10 +109,13 @@ internal static class ManifestBlobParser {
             if (string.IsNullOrEmpty(parameterTypes) == false)
                 registration.ParameterTypes.AddRange(parameterTypes.Split(';'));
 
+            if (serviceCursor + serviceCount > services.Count)
+                throw new InvalidOperationException(
+                    "The manifest of '" + method.Id + "' in assembly '" + assemblyName + "' expects " + serviceCount +
+                    " service(s) at cursor " + serviceCursor + ", but only " + services.Count + " exist.");
+
             for (var s = 0; s < serviceCount; s++) {
-                var service = "";
-                if (serviceCursor < services.Count)
-                    service = services[serviceCursor];
+                var service = services[serviceCursor];
                 serviceCursor++;
                 if (service == ManifestBlobFormat.VoidSentinel)
                     service = "";
@@ -119,16 +123,26 @@ internal static class ManifestBlobParser {
                     registration.ServiceTypes.Add(service);
             }
 
-            for (var a = 0; a < armCount && index < lines.Length; a++) {
-                var armFields = ManifestBlobFormat.SplitFields(lines[index]);
+            for (var a = 0; a < armCount; a++) {
+                if (index >= lines.Length)
+                    throw new InvalidOperationException(
+                        "The manifest of '" + method.Id + "' in assembly '" + assemblyName + "' is truncated: expected " +
+                        armCount + " switch arm(s), got " + a + ".");
+
+                var armLine = lines[index];
                 index++;
+                var armFields = ManifestBlobFormat.SplitFields(armLine);
+                if (armFields.Length != 4)
+                    throw new InvalidOperationException(
+                        "The manifest of '" + method.Id + "' in assembly '" + assemblyName + "' has a broken switch arm: " + armLine);
+
                 var arm = new GraphSwitchArm {
-                    Discriminant = armFields.Length > 0 ? ManifestBlobFormat.Unescape(armFields[0]) : "",
-                    ImplementationType = armFields.Length > 1 ? ManifestBlobFormat.Unescape(armFields[1]) : "",
+                    Discriminant = ManifestBlobFormat.Unescape(armFields[0]),
+                    ImplementationType = ManifestBlobFormat.Unescape(armFields[1]),
                 };
                 arm.SetParameter(
-                    armFields.Length > 2 ? ManifestBlobFormat.Unescape(armFields[2]) : "",
-                    armFields.Length > 3 ? ManifestBlobFormat.Unescape(armFields[3]) : "");
+                    ManifestBlobFormat.Unescape(armFields[2]),
+                    ManifestBlobFormat.Unescape(armFields[3]));
                 registration.Arms.Add(arm);
             }
 
@@ -136,16 +150,28 @@ internal static class ManifestBlobParser {
         }
     }
 
-    private static int ParseInt(string value) {
-        if (int.TryParse(ManifestBlobFormat.Unescape(value), NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsed))
+    private static int ParseInt(string value, string field, GraphMethod method, string assemblyName) {
+        var unescaped = ManifestBlobFormat.Unescape(value);
+        if (int.TryParse(unescaped, NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsed))
             return parsed;
-        return 0;
+        throw new InvalidOperationException(
+            "The manifest of '" + method.Id + "' in assembly '" + assemblyName + "' has an invalid integer '" +
+            unescaped + "' in " + field + ".");
     }
 
-    private static void SplitCallField(List<string> target, string raw) {
+    private static void SplitCallField(
+        List<string> target,
+        string raw,
+        string field,
+        GraphMethod method,
+        string assemblyName) {
         if (string.IsNullOrEmpty(raw))
             return;
-        var parts = raw.Split('|');
+        var parts = ManifestBlobFormat.SplitFields(raw);
+        if (method.Calls.Count > 0 && parts.Length != method.Calls.Count)
+            throw new InvalidOperationException(
+                "The manifest of '" + method.Id + "' in assembly '" + assemblyName + "' has " + parts.Length +
+                " " + field + " entry(s), expected " + method.Calls.Count + ".");
         for (var i = 0; i < parts.Length; i++)
             target.Add(ManifestBlobFormat.Unescape(parts[i]));
     }

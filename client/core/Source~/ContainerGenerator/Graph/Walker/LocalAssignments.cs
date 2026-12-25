@@ -19,7 +19,12 @@ internal sealed class LocalAssignments {
                 return;
             }
 
-            if (Primitives.IsRegistration(primitive) || primitive == PrimitiveKind.As || primitive == PrimitiveKind.WithParameter)
+            if (Primitives.IsRegistration(primitive) ||
+                primitive == PrimitiveKind.As ||
+                primitive == PrimitiveKind.AsSelf ||
+                primitive == PrimitiveKind.AsSelfResolvable ||
+                primitive == PrimitiveKind.WithParameter ||
+                primitive == PrimitiveKind.WithScopeLifetime)
                 local.SetRegistration(state.LastRegistration);
             if (state.LastCallIndex >= 0)
                 local.SetReturnedCall(state.LastCallIndex);

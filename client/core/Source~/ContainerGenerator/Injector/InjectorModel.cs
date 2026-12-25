@@ -2,25 +2,6 @@ using System;
 
 namespace ContainerGenerator; 
 internal sealed class InjectorModel : IEquatable<InjectorModel> {
-    public string TypeName { get; }
-    public string FullTypeName { get; }
-    public string Namespace { get; }
-    public string SymbolName { get; }
-    public bool IsNested { get; }
-    public bool IsAbstract { get; }
-    public bool IsGeneric { get; }
-    public bool IsUnityObject { get; }
-    public bool HasConstruct { get; }
-    public bool ConstructAccessible { get; }
-    public bool ConstructIsGeneric { get; }
-    public bool MultipleConstruct { get; }
-    public bool ConstructorFound { get; }
-    public bool ConstructorAccessible { get; }
-    public EquatableArray<ParameterModel> ConstructorParameters { get; }
-    public EquatableArray<ParameterModel> ConstructParameters { get; }
-    public string ConstructName { get; }
-    public LocationInfo? Location { get; }
-
     public InjectorModel(
         string typeName,
         string fullTypeName,
@@ -59,6 +40,25 @@ internal sealed class InjectorModel : IEquatable<InjectorModel> {
         ConstructName = constructName;
         Location = location;
     }
+
+    public string TypeName { get; }
+    public string FullTypeName { get; }
+    public string Namespace { get; }
+    public string SymbolName { get; }
+    public bool IsNested { get; }
+    public bool IsAbstract { get; }
+    public bool IsGeneric { get; }
+    public bool IsUnityObject { get; }
+    public bool HasConstruct { get; }
+    public bool ConstructAccessible { get; }
+    public bool ConstructIsGeneric { get; }
+    public bool MultipleConstruct { get; }
+    public bool ConstructorFound { get; }
+    public bool ConstructorAccessible { get; }
+    public EquatableArray<ParameterModel> ConstructorParameters { get; }
+    public EquatableArray<ParameterModel> ConstructParameters { get; }
+    public string ConstructName { get; }
+    public LocationInfo? Location { get; }
 
     public bool Equals(InjectorModel? other) {
         if (other == null)

@@ -77,6 +77,9 @@ public sealed class ContainerBuilder : IContainerRegistry
         if (component == null)
             throw new ArgumentNullException(nameof(component));
 
+        if (lifetime == ServiceLifetime.Transient)
+            throw new ArgumentException($"Component '{serviceType.FullName}' cannot use Transient lifetime.", nameof(lifetime));
+
         return AddEntry(new ContainerEntry(component.GetType(), serviceType, component));
     }
 
@@ -161,10 +164,10 @@ public sealed class ContainerBuilder : IContainerRegistry
         return _registrations.Read(request);
     }
 
-    internal void VerifyCovered(string rootId, Type[] constructed, Type[] instances)
+    internal void VerifyCovered(string rootId, Type[] constructed, Type[] instances, Type[] injections)
     {
         ThrowIfNotWritable();
-        _registrations.VerifyCovered(rootId, constructed, instances);
+        _registrations.VerifyCovered(rootId, constructed, instances, injections);
     }
 
     internal void ThrowIfNotWritable()

@@ -147,7 +147,7 @@ public class ContainerBuilderTests
             var boxed = request.GetParameter<object>(typeof(Service), 0);
             Assert.AreSame(boxed, request.GetParameter<IComparable>(typeof(Service), 0));
             Assert.AreEqual(3, boxed);
-        }, constructed: new[] { typeof(Service) });
+        }, constructed: new[] { typeof(Service), typeof(Service) });
     }
 
     [Test]
@@ -200,7 +200,7 @@ public class ContainerBuilderTests
         {
             Assert.AreSame(first, request.GetParameter<Dep>(typeof(Service), 0));
             Assert.AreSame(second, request.GetParameter<Dep>(typeof(Service), 1));
-        }, constructed: new[] { typeof(Service), typeof(OtherService) });
+        }, constructed: new[] { typeof(Service), typeof(OtherService), typeof(Service) });
     }
 
     [Test]
@@ -364,7 +364,7 @@ public class ContainerBuilderTests
         {
             Assert.AreSame(registered, request.Get<Dep>());
             Assert.AreSame(injected, request.Get<Service>());
-        }, instances: new[] { typeof(Dep) });
+        }, instances: new[] { typeof(Dep) }, injections: new[] { typeof(Dep), typeof(Service) });
     }
 
     [Test]
@@ -409,7 +409,7 @@ public class ContainerBuilderTests
         {
             CollectionAssert.AreEqual(new[] { first, second }, request.GetInjections<Dep>());
             Assert.Throws<InvalidOperationException>(() => request.GetInjections<OtherService>());
-        });
+        }, injections: new[] { typeof(Dep), typeof(Service) });
     }
 
     // The check runs before the factory: nothing is built, the builder stays open.
@@ -441,6 +441,36 @@ public class ContainerBuilderTests
 
         StringAssert.Contains("2 time(s)", exception.Message);
         StringAssert.Contains("1 slot(s)", exception.Message);
+        Assert.IsFalse(built);
+    }
+
+    [Test]
+    public void Build_MoreConstructedThanSlots_Throws()
+    {
+        var builder = new ContainerBuilder();
+        builder.Add(typeof(Service), ServiceLifetime.Singleton);
+        builder.Add(typeof(Service), ServiceLifetime.Singleton);
+        var built = false;
+
+        var exception = Assert.Throws<InvalidOperationException>(() => GeneratedScopeProbe.Inspect(builder,
+            _ => built = true, constructed: new[] { typeof(Service) }));
+
+        StringAssert.Contains("2 time(s)", exception.Message);
+        StringAssert.Contains("1 slot(s)", exception.Message);
+        Assert.IsFalse(built);
+    }
+
+    [Test]
+    public void Build_InjectionWithoutSlot_Throws()
+    {
+        var builder = new ContainerBuilder();
+        builder.AddInjection(new Dep());
+        var built = false;
+
+        var exception = Assert.Throws<InvalidOperationException>(() => GeneratedScopeProbe.Inspect(builder,
+            _ => built = true, injections: new[] { typeof(Service) }));
+
+        StringAssert.Contains(typeof(Dep).FullName, exception.Message);
         Assert.IsFalse(built);
     }
 
@@ -483,7 +513,7 @@ public class ContainerBuilderTests
     {
         var builder = new ContainerBuilder();
         builder.AddInjection(new Dep());
-        var request = GeneratedScopeProbe.Inspect(builder, _ => { });
+        var request = GeneratedScopeProbe.Inspect(builder, _ => { }, injections: new[] { typeof(Dep) });
 
         AssertClosed(() => request.Get<Dep>());
         AssertClosed(() => request.GetInstance<Dep>(0));

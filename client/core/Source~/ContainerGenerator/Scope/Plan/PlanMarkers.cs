@@ -17,8 +17,15 @@ internal static class PlanMarkers {
                 added = true;
             }
 
-            if (added == false && string.IsNullOrEmpty(registration.ImplementationType) == false)
-                AddMarker(byType, registration.ImplementationType, i);
+            if (added == false) {
+                if (string.IsNullOrEmpty(registration.ImplementationType) == false) {
+                    AddMarker(byType, registration.ImplementationType, i);
+                }
+                else if (registration.Origin == "SwitchFactory") {
+                    for (var a = 0; a < registration.Arms.Count; a++)
+                        AddMarker(byType, registration.Arms[a].ImplementationType, i);
+                }
+            }
         }
 
         var wanted = new HashSet<string>(StringComparer.Ordinal);
