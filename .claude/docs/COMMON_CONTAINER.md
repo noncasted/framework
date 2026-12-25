@@ -6,8 +6,8 @@ There is no reflection fallback. A scope root without a generated class throws `
 
 Code:
 - Runtime: `client/core/Runtime/Tools/Container/` (Abstract, Generated attributes, Runtime) and `client/core/Runtime/Scopes/` (builders, loaders, lifecycle interfaces, entity scopes)
-- Generator: `tools/framework/client/core/Source~/ContainerGenerator/` (pipeline, emitted code and diagnostics are described in its `README.md`), built dll in `tools/framework/client/core/Analyzers/`
-- Editor tools: `tools/framework/client/core/Editor/Tools/Container/` (Container Debugger), `.../ContainerGraph/` (Container Graph), `.../ContainerCodegen/` (asset map writer)
+- Generator: `tools/framework/client/core/Source~/ContainerGenerator/` (pipeline, emitted code and diagnostics are described in its `README.md`; supports classic `this` extensions and C# 14 `extension(...)` blocks for `IBuilder`, `IScopeBuilder`, `IEntityBuilder`), built dll in `tools/framework/client/core/Analyzers/`
+- Editor & CLI tools: `tools/framework/client/core/Editor/Tools/Container/` (Container Debugger), `.../ContainerGraph/` (Container Graph), `.../ContainerCodegen/` (asset map writer), and `tools/framework/tools/scripts/fw-inspect` (`scopes`, `entities`, `states`, `network`, `deps`, `symbols` without starting Unity)
 - Tests: `tools/framework/client/core/Tests/Editor/Container/` (codegen emit/diagnostic tests, benchmarks)
 
 ## Scopes
