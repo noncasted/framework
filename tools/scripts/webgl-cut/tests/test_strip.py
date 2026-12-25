@@ -291,6 +291,86 @@ class TrapTests(unittest.TestCase):
             self.assertEqual(verify_bare_exports(diag_wasm), ["__cold_id"])
             self.assertEqual(verify_bare_exports(bare_wasm), [])
 
+    def test_batch_build_retains_exports_and_verifies_boundaries(self):
+        with tempfile.TemporaryDirectory() as work:
+            folder = Path(work)
+            src, wasm = folder / "test.wat", folder / "test.wasm"
+            src.write_text("""(module
+              (import "test" "fn" (func))
+              (memory (export "memory") 1)
+              (global (mut i32) (i32.const 0))
+              (func (export "hit"))
+              (func (export "cold_export") (result i32) (i32.const 7))
+              (func $cold_internal (result i32) (i32.const 9)))""")
+            subprocess.run([BIN / "wasm-as", src, "--all-features", "-o", wasm], check=True)
+            inst = folder / "inst.wasm"
+            subprocess.run([BIN / "wasm-split", "--instrument", "--all-features", wasm, "-o", inst], check=True)
+            coverage = subprocess.check_output(
+                [
+                    "node",
+                    "-e",
+                    """
+                    const mod = new WebAssembly.Module(require('fs').readFileSync(0));
+                    const e = new WebAssembly.Instance(mod, { test: { fn() {} } }).exports;
+                    e.hit();
+                    const size = e.__write_profile(0, 0);
+                    e.__write_profile(0, size);
+                    process.stdout.write(Buffer.from(new Uint8Array(e.memory.buffer, 0, size)));
+                    """,
+                ],
+                input=inst.read_bytes(),
+            )
+            data = wasm.read_bytes()
+
+            src_build = folder / "src"
+            (src_build / "Build").mkdir(parents=True)
+            wasm_name = "0" * 32 + ".wasm.br"
+            (src_build / "index.html").write_text(wasm_name)
+            (src_build / "Build" / wasm_name).write_bytes(
+                subprocess.check_output(["brotli", "-c"], input=data)
+            )
+            profile = folder / "training"
+            profile.write_bytes(coverage)
+            (folder / "training.json").write_text(
+                json.dumps({"original": sha(data), "profile": sha(coverage)})
+            )
+
+            # Batch naming an exported cold function (2) must be rejected.
+            bad_batch = folder / "bad.batch.json"
+            bad_batch.write_text(json.dumps({"original": sha(data), "remove": [2]}))
+            with self.assertRaisesRegex(ValueError, "Unknown, observed or retained indices"):
+                build(src_build, folder / "out-bad", profile, 0, batch=bad_batch, strip_scope="legacy")
+
+            # Batch naming a non-exported cold function (3) succeeds when boundaries are clean.
+            ok_batch = folder / "ok.batch.json"
+            ok_batch.write_text(json.dumps({"original": sha(data), "remove": [3]}))
+            build(src_build, folder / "out-ok", profile, 0, batch=ok_batch, strip_scope="legacy")
+            manifest = json.loads((folder / "out-ok.json").read_text())
+            self.assertEqual(manifest["removed"], [3])
+            self.assertIn(2, manifest["retained"])
+
+            # Batch violating verify_boundaries (stripping a SendMessage target in legacy scope) must fail.
+            (src_build / "Build" / ("0" * 32 + ".framework.js")).write_text(
+                'SendMessage("Obj", "HostCallback");'
+            )
+            Path(str(src_build) + ".symbols.json").write_text(
+                json.dumps({
+                    "version": 1,
+                    "original": sha(data),
+                    "imports": 1,
+                    "count": 3,
+                    "namedCount": 3,
+                    "functions": {
+                        "1": {"name": "hit", "category": "game", "assembly": "Game", "signature": "System.Void Game::Hit()", "key": "managed:Game::Hit", "size": 4},
+                        "2": {"name": "cold_export", "category": "emscripten", "assembly": None, "signature": None, "key": "native:cold_export", "size": 4},
+                        "3": {"name": "cb", "category": "game", "assembly": "Game", "signature": "System.Void Game::HostCallback()", "key": "managed:Game::HostCallback", "size": 4},
+                    },
+                    "edges": {},
+                })
+            )
+            with self.assertRaisesRegex(ValueError, "Boundary verification failed"):
+                build(src_build, folder / "out-boundary", profile, 0, batch=ok_batch, strip_scope="legacy")
+
 
 if __name__ == "__main__":
     unittest.main()

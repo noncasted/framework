@@ -185,14 +185,16 @@ def load_policy(path=POLICY_PATH):
 
 
 def load_method_map(path):
-    result = {}
     if not path or not Path(path).is_file():
-        return result
+        raise WasmCutError(f'Missing IL2CPP MethodMap.tsv: {path}')
+    result = {}
     with Path(path).open(encoding='utf-8', errors='replace') as handle:
         for line in handle:
             parts = line.rstrip('\n').split('\t')
             if len(parts) >= 3:
                 result[parts[0]] = (parts[2], parts[1])
+    if not result:
+        raise WasmCutError(f'Empty or invalid IL2CPP MethodMap.tsv: {path}')
     return result
 
 
@@ -360,6 +362,10 @@ def extract_symbol_map(named_raw, stripped_raw, method_map_path=None, policy=Non
         info = classify_function(names.get(index), method_map, policy)
         info['size'] = end - start
         functions[str(index)] = info
+    if not any(f['assembly'] is not None for f in functions.values()):
+        raise WasmCutError(
+            f'MethodMap.tsv ({method_map_path}) matched 0 of {len(names)} named WASM functions'
+        )
     edges = {str(k): v for k, v in extract_call_graph(stripped_raw).items()}
     return {
         'version': 1,
@@ -620,28 +626,55 @@ def cut_build(editor, project, output, cut_config, *, overwrite_output=True):
     cut_dir = Path(project) / 'Cut'
     cut_dir.mkdir(parents=True, exist_ok=True)
 
-    # Preserve pre-cut named wasm so standalone comparisons can reuse it without rebuilding Unity.
+    # Preserve pre-cut named wasm so standalone comparisons can reuse it without rebuilding Unity,
+    # while invalidating the cache whenever Build-WebGL/Build/*.wasm.br changes from a rebuild.
     pre_cut_named_path = cut_dir / 'pre_cut.named.wasm'
     pre_cut_stripped_path = cut_dir / 'pre_cut.stripped.wasm'
-    if overwrite_output or not pre_cut_named_path.is_file():
+    pre_cut_shipped_hash_path = cut_dir / 'pre_cut.shipped.sha256'
+    post_cut_shipped_hash_path = cut_dir / 'post_cut.shipped.sha256'
+
+    shipped_hash = sha256(Path(shipped_path).read_bytes())
+    cached_hashes = {
+        p.read_text().strip()
+        for p in (pre_cut_shipped_hash_path, post_cut_shipped_hash_path)
+        if p.is_file()
+    }
+    cache_valid = (
+        not overwrite_output
+        and pre_cut_named_path.is_file()
+        and pre_cut_stripped_path.is_file()
+        and shipped_hash in cached_hashes
+    )
+    if cache_valid:
+        named_raw = pre_cut_named_path.read_bytes()
+        stripped_raw = pre_cut_stripped_path.read_bytes()
+    else:
         named_raw = subprocess.run(['brotli', '-d', '-c', shipped_path], stdout=subprocess.PIPE, check=True).stdout
         pre_cut_named_path.write_bytes(named_raw)
         stripped_raw = strip_debug_names(named_raw, binaryen)
         pre_cut_stripped_path.write_bytes(stripped_raw)
-    else:
-        named_raw = pre_cut_named_path.read_bytes()
-        stripped_raw = pre_cut_stripped_path.read_bytes()
+        pre_cut_shipped_hash_path.write_text(shipped_hash + '\n')
+        if post_cut_shipped_hash_path.exists():
+            post_cut_shipped_hash_path.unlink()
 
     pre_cut_brotli = len(subprocess.run(['brotli', '-c', '-q', '11'], input=stripped_raw, stdout=subprocess.PIPE, check=True).stdout)
 
     method_map_path = find_method_map(project)
+    if method_map_path is None:
+        raise WasmCutError(f'Missing IL2CPP MethodMap.tsv under {project}/Library/Bee/artifacts')
     symbol_map = extract_symbol_map(named_raw, stripped_raw, method_map_path=method_map_path, policy=policy)
     (cut_dir / 'symbols.json').write_text(json.dumps(symbol_map, indent=2) + '\n')
 
-    # Train profile on pre-cut stripped wasm (reuse if same hash and overwrite_output=False).
+    # Train profile on pre-cut stripped wasm (reuse if same hash and cache is still valid).
     profile_path = cut_dir / 'observed.profile'
     profile_hash_path = cut_dir / 'observed.sha256'
-    if overwrite_output or not profile_path.is_file() or not profile_hash_path.is_file() or profile_hash_path.read_text().strip() != symbol_map['original']:
+    if (
+        overwrite_output
+        or not cache_valid
+        or not profile_path.is_file()
+        or not profile_hash_path.is_file()
+        or profile_hash_path.read_text().strip() != symbol_map['original']
+    ):
         with tempfile.TemporaryDirectory() as work:
             src = Path(work) / 'base.wasm'
             inst = Path(work) / 'inst.wasm'
@@ -736,6 +769,7 @@ def cut_build(editor, project, output, cut_config, *, overwrite_output=True):
 
     if overwrite_output:
         Path(shipped_path).write_bytes(final_brotli_bytes)
+        post_cut_shipped_hash_path.write_text(sha256(final_brotli_bytes) + '\n')
     else:
         # Verify non-destructive comparison build with smoke too.
         cmp_dir = cut_dir / f'Compare-{scope}-WebGL'

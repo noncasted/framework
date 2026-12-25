@@ -3,7 +3,9 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import { runScheduled, verifyGenericCase } from '../runner.mjs';
+import { createHash } from 'node:crypto';
+import { brotliCompressSync } from 'node:zlib';
+import { parseCli, runScheduled, runSuite, verifyGenericCase } from '../runner.mjs';
 
 test('generic runner detects cleared-counter unreachable trap in console', () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'runner-test-'));
@@ -130,6 +132,126 @@ test('generic runner enforces optional maxWasmMB/maxWasmUsedMB budgets and rejec
         );
         assert.equal(rejRes.ok, false);
         assert(rejRes.reasons.some((r) => r.includes('UNHANDLEDREJECTION')));
+    } finally {
+        fs.rmSync(dir, { recursive: true, force: true });
+    }
+});
+
+test('runSuite rejects negative builds by default and accepts them with --allow-negative', async () => {
+    const cli = parseCli(['--adapter', 'a.mjs', '--build', 'b', '--out', 'o', '--mode', 'validate', '--allow-negative']);
+    assert.equal(cli.allowNegative, true);
+
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'runner-neg-'));
+    try {
+        const buildDir = path.join(dir, 'neg-build');
+        fs.mkdirSync(path.join(buildDir, 'Build'), { recursive: true });
+        const wasmRaw = Buffer.from('\0asm\x01\0\0\0', 'binary');
+        const fwRaw = Buffer.from('// glue\n', 'utf8');
+        const wasmHash = createHash('sha256').update(wasmRaw).digest('hex');
+        const fwHash = createHash('sha256').update(fwRaw).digest('hex');
+        fs.writeFileSync(path.join(buildDir, 'Build', 'a.wasm.br'), brotliCompressSync(wasmRaw));
+        fs.writeFileSync(path.join(buildDir, 'Build', 'a.framework.js.br'), brotliCompressSync(fwRaw));
+        fs.writeFileSync(path.join(buildDir, 'index.html'), '<title>neg</title>');
+        fs.writeFileSync(
+            buildDir + '.json',
+            JSON.stringify({
+                kind: 'trap',
+                negative: 7,
+                original: 'orig-sha',
+                wasm: wasmHash,
+                framework: fwHash,
+            })
+        );
+
+        const caseScript = path.join(dir, 'fake-case.mjs');
+        fs.writeFileSync(
+            caseScript,
+            `import fs from 'node:fs';
+import path from 'node:path';
+const out = process.argv[2];
+fs.mkdirSync(out, { recursive: true });
+fs.writeFileSync(path.join(out, 'page0.trap.json'), JSON.stringify({
+    original: 'orig-sha',
+    wasm: ${JSON.stringify(wasmHash)},
+    framework: ${JSON.stringify(fwHash)},
+    functionIndex: 7,
+    event: 'STRIPPED_FUNCTION_CALLED',
+}));
+process.exit(1);
+`
+        );
+
+        const adapterPath = path.join(dir, 'adapter.mjs');
+        fs.writeFileSync(
+            adapterPath,
+            `export const ALL_GROUPS = ['boot'];
+export function detectPlatform() { return 'website'; }
+export function buildPlan() {
+    return [{
+        id: 'boot-neg',
+        group: 'boot',
+        command: process.execPath,
+        args: ({ caseDir }) => [${JSON.stringify(caseScript)}, caseDir],
+        visual: false,
+        requireBootSpans: false,
+    }];
+}
+`
+        );
+
+        await assert.rejects(
+            () =>
+                runSuite({
+                    adapterPath,
+                    build: buildDir,
+                    out: path.join(dir, 'out-rejected'),
+                    mode: 'validate',
+                    groups: ['boot'],
+                    concurrency: 1,
+                    bootSpans: false,
+                }),
+            /validate mode rejects negative test builds/
+        );
+
+        const report = await runSuite({
+            adapterPath,
+            build: buildDir,
+            out: path.join(dir, 'out-allowed'),
+            mode: 'validate',
+            groups: ['boot'],
+            concurrency: 1,
+            bootSpans: false,
+            allowNegative: true,
+        });
+        assert.equal(report.summary.failed, 1);
+        assert.equal(report.summary.traps, 1);
+        assert.equal(report.traps[0].functionIndex, 7);
+
+        // allowNegative must reject non-negative builds so it cannot mask a normal validate run.
+        fs.writeFileSync(
+            buildDir + '.json',
+            JSON.stringify({
+                kind: 'trap',
+                negative: null,
+                original: 'orig-sha',
+                wasm: wasmHash,
+                framework: fwHash,
+            })
+        );
+        await assert.rejects(
+            () =>
+                runSuite({
+                    adapterPath,
+                    build: buildDir,
+                    out: path.join(dir, 'out-nonneg'),
+                    mode: 'validate',
+                    groups: ['boot'],
+                    concurrency: 1,
+                    bootSpans: false,
+                    allowNegative: true,
+                }),
+            /--allow-negative requires a trap build with positive negative index/
+        );
     } finally {
         fs.rmSync(dir, { recursive: true, force: true });
     }

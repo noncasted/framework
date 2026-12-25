@@ -22,6 +22,7 @@ from symbols import (
     evaluate_policy,
     extract_symbol_map,
     load_policy,
+    load_symbol_map,
     load_symbol_registry,
     parse_wasm_frames,
     save_symbol_registry,
@@ -154,10 +155,18 @@ class SymbolsPolicyTests(unittest.TestCase):
             added, total = save_symbol_registry(reg_path, {bcl_key: {"reason": "test", "category": "bcl"}})
             self.assertEqual((added, total), (1, 1))
             res2 = evaluate_policy(
-                smap, {1}, scope="engine-bcl", registry=load_symbol_registry(reg_path)
+                smap, {1}, scope="engine-bcl", registry=load_symbol_registry(reg_path), extra_retained={6}
             )
             self.assertIn(4, res2["keep"])
-            self.assertNotIn(6, res2["keep"])
+            self.assertIn(6, res2["keep"])
+            self.assertEqual(res2["registryCount"], 1)
+            self.assertEqual(res2["extraRetainedCount"], 1)
+
+            res_no_reg = evaluate_policy(
+                smap, {1}, scope="engine-bcl", registry={"version": 1, "symbols": {}}, extra_retained={4, 6}
+            )
+            self.assertEqual(res_no_reg["registryCount"], 0)
+            self.assertEqual(res_no_reg["extraRetainedCount"], 2)
 
             # In 'all' scope, uncalled game_cold becomes strippable (unless observed/retained)
             res_all = evaluate_policy(smap, {1}, scope="all", registry={"version": 1, "symbols": {}})
@@ -291,6 +300,58 @@ class SymbolsPolicyTests(unittest.TestCase):
             self.assertTrue(decoded[1]["stubTrap"])
             self.assertEqual(decoded[1]["originalIndex"], 4)
             self.assertFalse(decoded[2].get("stubTrap", False))
+
+    def test_load_symbol_map_rejects_named_sidecar_without_managed_symbols(self):
+        with tempfile.TemporaryDirectory() as work:
+            w = Path(work)
+            named, stripped = assemble_wat(SYNTHETIC_WAT, w)
+            packed = w / "packed"
+            write_fake_build(packed, stripped)
+            bad_smap = {
+                "version": 1,
+                "original": sha(stripped),
+                "imports": 1,
+                "count": 1,
+                "namedCount": 1,
+                "functions": {
+                    "1": {"name": "game_hot", "category": "native", "assembly": None, "signature": None, "key": "native:game_hot", "size": 10}
+                },
+                "edges": {},
+            }
+            sidecar_path(packed).write_text(json.dumps(bad_smap))
+            with self.assertRaisesRegex(ValueError, "zero managed symbols"):
+                load_symbol_map(packed, expected_original=sha(stripped))
+
+    def test_summarize_profile_protects_exports_and_export_callees(self):
+        wat = """
+        (module
+          (import "env" "imp" (func $imp (param i32)))
+          (func $exported_bcl (export "host_entry")
+            (call $callee_unity))
+          (func $callee_unity
+            (call $imp (i32.const 1)))
+          (func $dead_bcl
+            (call $imp (i32.const 2)))
+        )
+        """
+        with tempfile.TemporaryDirectory() as work:
+            w = Path(work)
+            named, stripped = assemble_wat(wat, w)
+            mmap = w / "MethodMap.tsv"
+            mmap.write_text(
+                "exported_bcl\tSystem.Void System.Xml.Entry::Go()\tSystem.Xml\n"
+                "callee_unity\tSystem.Void UnityEngine.Physics::Step()\tUnityEngine.PhysicsModule\n"
+                "dead_bcl\tSystem.Void System.Xml.Unused::Drop()\tSystem.Xml\n"
+            )
+            smap = extract_symbol_map(named, stripped, mmap)
+            packed = w / "packed"
+            write_fake_build(packed, stripped)
+            sidecar_path(packed).write_text(json.dumps(smap))
+            summary = summarize_profile(packed, scope="all")
+            self.assertEqual(summary["protected"], 2)
+            self.assertEqual(summary["strippable"], 1)
+            self.assertEqual(summary["breakdown"]["bcl"]["strippable"], 1)
+            self.assertEqual(summary["breakdown"]["unity"]["strippable"], 0)
 
 
 if __name__ == "__main__":

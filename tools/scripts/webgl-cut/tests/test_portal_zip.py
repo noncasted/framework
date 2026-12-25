@@ -9,7 +9,7 @@ from zipfile import ZipFile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from pipeline import dir_hashes
+from pipeline import dir_hashes, format_dir_hashes
 from player import sha
 from portal_zip import package
 
@@ -32,7 +32,7 @@ class PortalZipTests(unittest.TestCase):
             (ship / "Build" / name).write_bytes(data)
             names.append(name)
         (ship / "index.html").write_text(" ".join(names))
-        (root / "ship.sha256").write_text("".join(f"{h}  {n}\n" for n, h in dir_hashes(ship).items()))
+        (root / "ship.sha256").write_text(format_dir_hashes(dir_hashes(ship)))
         summary = dict(passed=1, total=1, failed=0, traps=0, audioFailed=False)
         self.report = dict(status="PASS", releaseBare=True, reproducible=True, negativeCheck={"ok": True},
                            bareDiagnosticExports=[], validationSummary=summary, bareValidationSummary=summary)
@@ -61,3 +61,16 @@ class PortalZipTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 package(root, output)
             self.assertFalse(output.exists())
+
+    def test_sibling_file_and_directory_hash_ordering_matches_pipeline(self):
+        root = self.run_dir
+        ship = root / "ship"
+        (ship / "StreamingAssets/a").mkdir(parents=True)
+        (ship / "StreamingAssets/a.txt").write_bytes(b"file-a")
+        (ship / "StreamingAssets/a/b.txt").write_bytes(b"file-ab")
+        hashes = dir_hashes(ship)
+        keys = list(hashes.keys())
+        self.assertEqual(keys, sorted(keys))
+        (root / "ship.sha256").write_text(format_dir_hashes(hashes))
+        out_zip = root / "ordered.zip"
+        self.assertEqual(package(root, out_zip), 7)

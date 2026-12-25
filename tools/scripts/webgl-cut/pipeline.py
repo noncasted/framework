@@ -87,12 +87,18 @@ def measure_build(build_dir):
 
 def dir_hashes(build_dir):
     build_dir = Path(build_dir)
-    result = {}
-    for p in sorted(build_dir.rglob("*")):
-        if p.is_file():
-            rel = p.relative_to(build_dir).as_posix()
-            result[rel] = hashlib.sha256(p.read_bytes()).hexdigest()
-    return result
+    files = sorted(
+        (p for p in build_dir.rglob("*") if p.is_file()),
+        key=lambda p: p.relative_to(build_dir).as_posix(),
+    )
+    return {
+        p.relative_to(build_dir).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest()
+        for p in files
+    }
+
+
+def format_dir_hashes(hashes):
+    return "".join(f"{digest}  {rel}\n" for rel, digest in sorted(hashes.items()))
 
 
 def warn_stale_chromium():
@@ -168,6 +174,8 @@ def run_suite_cmd(
     concurrency,
     boot_spans,
     base_port,
+    *,
+    allow_negative=False,
 ):
     cmd = [
         "node",
@@ -191,6 +199,8 @@ def run_suite_cmd(
         "--base-port",
         str(base_port),
     ]
+    if allow_negative:
+        cmd.append("--allow-negative")
     proc = subprocess.run(cmd, cwd=project_root)
     report_path = Path(out_dir) / "suite-report.json"
     if not report_path.is_file():
@@ -270,6 +280,7 @@ def run_negative_self_test(
     base_port,
     negative_probe_cmd=None,
     extra_retained=(),
+    events=(),
 ):
     raw = read(packed_dir, ".wasm.br")
     from wasm_binary import Module
@@ -292,6 +303,7 @@ def run_negative_self_test(
         profile_path,
         0,
         force=forced_id,
+        events=events,
         window=window,
         gufa=gufa,
         strip_scope=strip_scope,
@@ -312,7 +324,11 @@ def run_negative_self_test(
         trap = json.loads(trap_path.read_text())
         if trap.get("event") != "STRIPPED_FUNCTION_CALLED":
             raise RuntimeError(f"Negative self-test expected STRIPPED_FUNCTION_CALLED, got {trap}")
-        trapped_id = trap["functionIndex"]
+        trapped_id = trap.get("functionIndex")
+        if type(trapped_id) is not int or trapped_id != forced_id:
+            raise RuntimeError(
+                f"Negative self-test trapped function {trapped_id}, expected forced {forced_id}"
+            )
     else:
         code, rep = run_suite_cmd(
             project_root,
@@ -324,10 +340,17 @@ def run_negative_self_test(
             1,
             False,
             base_port + 500,
+            allow_negative=True,
         )
-        if code == 0 or not rep.get("traps"):
+        traps = rep.get("traps") or []
+        if code == 0 or not traps:
             raise RuntimeError(f"Negative self-test failed to trap forced function {forced_id}")
-        trapped_id = rep["traps"][0].get("functionIndex")
+        trap_indices = [t.get("functionIndex") for t in traps]
+        if any(type(idx) is not int or idx != forced_id for idx in trap_indices):
+            raise RuntimeError(
+                f"Negative self-test trapped functions {trap_indices}, expected only forced {forced_id}"
+            )
+        trapped_id = trap_indices[0]
     print(f"[pipeline] Negative self-test PASS: forced {forced_id}, trapped {trapped_id}")
     return {"forced": forced_id, "trapped": trapped_id, "ok": True}
 
@@ -473,7 +496,9 @@ def run_pipeline(args):
     extra_retained = set()
     if cfg.get("protectAllShapes"):
         if not shapes_registry or not shapes_registry.is_file():
-            raise FileNotFoundError("protectAllShapes needs a populated shapesRegistry")
+            raise FileNotFoundError(
+                f"protectAllShapes requires an existing shapesRegistry file (may be empty on first run): {shapes_registry}"
+            )
         extra_retained = portable(raw_packed, shapes_registry)
     dd_project = find_dead_data_project(packed)
     use_post_dd = args.post_dead_data if args.post_dead_data is not None else (dd_project is not None)
@@ -680,9 +705,7 @@ def run_pipeline(args):
         shutil.copytree(final_source, ship_dir)
         shutil.copy2(Path(str(final_source) + ".json"), Path(str(ship_dir) + ".json"))
         winner_manifest = final_manifest
-        (out / "ship.sha256").write_text(
-            "\n".join(f"{digest}  {rel}" for rel, digest in sorted(h_win.items())) + "\n"
-        )
+        (out / "ship.sha256").write_text(format_dir_hashes(h_win))
         if negative_check:
             negative_res = run_negative_self_test(
                 project_root,
@@ -698,6 +721,7 @@ def run_pipeline(args):
                 args.base_port,
                 negative_probe_cmd=negative_probe_cmd,
                 extra_retained=extra_retained,
+                events=discovered_events,
             )
         if persist_registry:
             if all_new_symbols and symbol_registry:

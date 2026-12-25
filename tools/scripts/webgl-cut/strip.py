@@ -260,11 +260,8 @@ def build(
     # Always retain all exported WASM functions (SetFullscreen, SendPasteEvent, GetMetricsInfo, etc.)
     # so host/portal JS wrappers and browser DOM event listeners can never trap on a stripped export.
     retained = protected(original) | set(extra_retained)
-    if selected is None:
-        exp_ids = exported_functions(Module(raw))
-        retained |= exp_ids
-    else:
-        exp_ids = set()
+    exp_ids = exported_functions(Module(raw))
+    retained |= exp_ids
     for path in events:
         event = json.loads(path.read_text())
         index = event["functionIndex"]
@@ -312,6 +309,7 @@ def build(
             "scope": effective_scope,
             "policyProtected": policy_result["policyCount"],
             "registryProtected": policy_result["registryCount"],
+            "extraRetained": policy_result["extraRetainedCount"],
             "closureProtected": policy_result["closureCount"],
             "breakdown": policy_result["breakdown"],
         }
@@ -326,7 +324,7 @@ def build(
         raw, profile_bytes, minimum, force, retained,
         indexed=indexed, batch=selected,
     )
-    if selected is None and force is None:
+    if force is None:
         violations = verify_boundaries(
             raw,
             removed,

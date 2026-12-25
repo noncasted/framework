@@ -61,8 +61,8 @@ def fingerprints(groups, keep):
 
 
 def read_registry(path):
-    keys = Path(path).read_text().splitlines()
-    if not keys or any(not re.fullmatch("[0-9a-f]{32}", key) for key in keys):
+    keys = [line.strip() for line in Path(path).read_text().splitlines() if line.strip()]
+    if any(not re.fullmatch("[0-9a-f]{32}", key) for key in keys):
         raise ValueError(f"Invalid retention registry: {path}")
     return set(keys)
 
@@ -75,7 +75,10 @@ def portable(raw, shapes_path=None):
     path = Path(shapes_path) if shapes_path else REGISTRY
     if not path.is_file():
         return set()
-    return matched(shapes(raw), read_registry(path))
+    registry = read_registry(path)
+    if not registry:
+        return set()
+    return matched(shapes(raw), registry)
 
 
 def remember(source, profiles, target, registry_path=None):

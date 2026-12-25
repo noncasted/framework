@@ -89,6 +89,13 @@ def load_symbol_map(build_dir, expected_original=None):
     data = json.loads(path.read_text())
     if expected_original is not None and data.get("original") != expected_original:
         raise ValueError(f"Symbol map SHA mismatch: {path}")
+    if data.get("namedCount", 0) > 0 and not any(
+        isinstance(fn, dict) and (fn.get("key") or "").startswith("managed:")
+        for fn in data.get("functions", {}).values()
+    ):
+        raise ValueError(
+            f"Symbol map has {data['namedCount']} named functions but zero managed symbols (missing MethodMap.tsv?): {path}"
+        )
     return data
 
 
@@ -102,27 +109,32 @@ def evaluate_policy(
     extra_retained=(),
 ):
     """Evaluate stripping policy, mapping portable symbol registry keys to function indices."""
-    retained_indices = set()
-    retained_keys = set()
+    extra_indices = set()
+    extra_keys = set()
     for item in extra_retained or ():
         if isinstance(item, int):
-            retained_indices.add(item)
+            extra_indices.add(item)
         else:
-            retained_keys.add(str(item))
-    if registry:
-        retained_keys.update(registry.get("symbols", {}).keys())
-    if retained_keys:
+            extra_keys.add(str(item))
+    registry_keys = set(registry.get("symbols", {}).keys()) if registry else set()
+    registry_indices = set()
+    if registry_keys or extra_keys:
         for k, info in symbol_map["functions"].items():
-            if info.get("key") in retained_keys or info.get("name") in retained_keys:
-                retained_indices.add(int(k))
+            fn_key = info.get("key")
+            fn_name = info.get("name")
+            if registry_keys and (fn_key in registry_keys or fn_name in registry_keys):
+                registry_indices.add(int(k))
+            if extra_keys and (fn_key in extra_keys or fn_name in extra_keys):
+                extra_indices.add(int(k))
     res = wasm_cut.evaluate_policy(
         symbol_map,
         observed,
         scope=scope,
         policy=policy,
-        extra_retained=retained_indices,
+        extra_retained=extra_indices | registry_indices,
     )
-    res["registryCount"] = len(retained_indices)
+    res["registryCount"] = len(registry_indices)
+    res["extraRetainedCount"] = len(extra_indices)
     return res
 
 
@@ -137,13 +149,20 @@ def summarize_profile(build_dir, profile_path=None, scope="engine-bcl-1hop", pol
     smap = load_symbol_map(build_dir, expected_original=sha(raw))
     if smap is None:
         raise FileNotFoundError(f"Missing symbol map: {sidecar_path(build_dir)}")
+    module = Module(raw)
     observed = set()
     if profile_path is not None:
         flags = struct.iter_unpack("<I", Path(profile_path).read_bytes()[8:])
-        observed = {i for (i, _, _), (hit,) in zip(Module(raw).bodies(), flags, strict=True) if hit}
+        observed = {i for (i, _, _), (hit,) in zip(module.bodies(), flags, strict=True) if hit}
+    exp_ids = wasm_cut.exported_functions(module)
+    retained = set(extra_retained or ()) | exp_ids
+    if exp_ids and smap.get("edges"):
+        edges_map = smap["edges"]
+        for exp_idx in exp_ids:
+            retained.update(edges_map.get(str(exp_idx), ()))
     policy = load_policy(policy_path)
     registry = load_symbol_registry(registry_path) if registry_path else {"version": 1, "symbols": {}}
-    res = evaluate_policy(smap, observed, scope=scope, policy=policy, registry=registry, extra_retained=extra_retained)
+    res = evaluate_policy(smap, observed, scope=scope, policy=policy, registry=registry, extra_retained=retained)
     return {
         "build": str(build_dir),
         "scope": res["scope"],

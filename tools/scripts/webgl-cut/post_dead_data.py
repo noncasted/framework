@@ -17,7 +17,7 @@ def zero_post_strip(project, stripped_wasm):
 
 
 def find_dead_data_project(packed_dir):
-    """Locate a cached relink or a legacy WebGL export."""
+    """Locate a sibling project with a cached Bee relink for post-strip dead-data zeroing."""
     packed_dir = Path(packed_dir).resolve()
     candidates = [
         packed_dir.parent / "src/client",
@@ -28,7 +28,5 @@ def find_dead_data_project(packed_dir):
         if (cand / "DeadData/tmp/emscripten_temp/emcc-01-base.wasm").is_file() and any(
             (cand / "Library/Bee").glob("Player*.dag.json")
         ):
-            return cand
-        if (cand / "DeadData/build.wasm").is_file() and (cand / "DeadData/build.wasm.map").is_file():
             return cand
     return None

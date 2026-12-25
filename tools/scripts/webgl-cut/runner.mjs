@@ -240,9 +240,11 @@ export async function runSuite(options) {
         bootSpans = true,
         basePort = 8910,
         strictAudio = true,
+        allowNegative = false,
         cwd = DEFAULT_CWD,
     } = options;
     assert(mode === 'train' || mode === 'validate', 'mode must be train or validate');
+    assert(!allowNegative || mode === 'validate', '--allow-negative is only valid in validate mode');
     const adapter = await import(pathToFileURL(path.resolve(adapterPath)).href);
     const allGroups = adapter.ALL_GROUPS || ['default'];
     const selectedGroups = new Set(groups && groups.length ? groups : allGroups);
@@ -255,7 +257,14 @@ export async function runSuite(options) {
             candidate.kind === 'trap' || candidate.kind === 'bare',
             `validate mode requires a trap or bare candidate build, got ${candidate.kind}`
         );
-        assert.equal(candidate.negative, null, 'validate mode rejects negative test builds');
+        if (allowNegative) {
+            assert(
+                candidate.kind === 'trap' && Number.isInteger(candidate.negative) && candidate.negative > 0,
+                `--allow-negative requires a trap build with positive negative index, got kind=${candidate.kind} negative=${candidate.negative}`
+            );
+        } else {
+            assert.equal(candidate.negative, null, 'validate mode rejects negative test builds');
+        }
         capture(build, '', 'suite-preflight');
     }
     fs.mkdirSync(out, { recursive: true });
@@ -366,7 +375,15 @@ export async function runSuite(options) {
 }
 
 export function parseCli(argv) {
-    const out = { groups: null, concurrency: 8, bootSpans: true, basePort: 8910, strictAudio: true, cwd: DEFAULT_CWD };
+    const out = {
+        groups: null,
+        concurrency: 8,
+        bootSpans: true,
+        basePort: 8910,
+        strictAudio: true,
+        allowNegative: false,
+        cwd: DEFAULT_CWD,
+    };
     for (let i = 0; i < argv.length; i++) {
         const arg = argv[i];
         if (arg === '--adapter') out.adapterPath = argv[++i];
@@ -381,6 +398,7 @@ export function parseCli(argv) {
         else if (arg === '--boot-spans') out.bootSpans = argv[++i] !== '0';
         else if (arg === '--base-port') out.basePort = Number(argv[++i]);
         else if (arg === '--strict-audio') out.strictAudio = argv[++i] !== '0';
+        else if (arg === '--allow-negative') out.allowNegative = true;
         else throw new Error(`Unknown flag: ${arg}`);
     }
     if (!out.adapterPath || !out.build || !out.out || !out.mode)

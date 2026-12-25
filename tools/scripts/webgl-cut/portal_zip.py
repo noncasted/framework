@@ -6,7 +6,7 @@ import json
 from pathlib import Path
 from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
-from pipeline import dir_hashes
+from pipeline import dir_hashes, format_dir_hashes
 from player import file, read, sha
 from strip import verify_bare_exports
 
@@ -27,7 +27,7 @@ def package(run, output):
     check_report(report)
     ship = run / "ship"
     hashes = dir_hashes(ship)
-    expected = "".join(f"{digest}  {name}\n" for name, digest in hashes.items())
+    expected = format_dir_hashes(hashes)
     if (run / "ship.sha256").read_text() != expected:
         raise ValueError("Player changed after verification")
     suite = json.loads((run / "validate-bare/suite-report.json").read_text())

@@ -1,7 +1,12 @@
 """Unit tests for tools/wasm_cut.py."""
 import os
+import struct
+import subprocess
 import sys
+import tempfile
 import unittest
+from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import dead_data  # noqa: E402
@@ -122,13 +127,12 @@ class WasmCutTests(unittest.TestCase):
         }
         named = _build_wasm(bodies, names=names)
         stripped = _build_wasm(bodies, names=None)
-        # Write temporary method map via classify directly:
-        smap = wasm_cut.extract_symbol_map(named, stripped, method_map_path=None, policy=policy)
-        # Reclassify with our synthetic method_map:
-        for idx, nm in names.items():
-            info = wasm_cut.classify_function(nm, method_map, policy)
-            info['size'] = smap['functions'][str(idx)]['size']
-            smap['functions'][str(idx)] = info
+        with tempfile.TemporaryDirectory() as work:
+            mmap_path = Path(work) / 'MethodMap.tsv'
+            mmap_path.write_text(
+                '\n'.join(f'{fn}\t{sig}\t{asm}' for fn, (asm, sig) in method_map.items()) + '\n'
+            )
+            smap = wasm_cut.extract_symbol_map(named, stripped, method_map_path=mmap_path, policy=policy)
 
         res_unbounded = wasm_cut.evaluate_policy(smap, observed=set(), scope='engine-bcl', policy=policy)
         self.assertEqual(res_unbounded['keep'], {1, 2, 3, 4, 5, 6, 7, 8})
@@ -228,6 +232,95 @@ class WasmCutTests(unittest.TestCase):
         final_bad = wb.Module(_build_wasm([b'\x00\x0b'], data_segments=[(0, b'AXCD')]))
         with self.assertRaises(dead_data.DeadDataError):
             wasm_cut.check_layout_allowing_zeroed(base, final_bad, 8)
+
+    def test_extract_symbol_map_rejects_missing_empty_or_unmatched_method_map(self):
+        policy = wasm_cut.load_policy()
+        bodies = [b'\x00\x0b']
+        named = _build_wasm(bodies, names={1: 'Meas_Run'})
+        stripped = _build_wasm(bodies, names=None)
+        with tempfile.TemporaryDirectory() as work:
+            w = Path(work)
+            with self.assertRaisesRegex(wasm_cut.WasmCutError, 'Missing IL2CPP MethodMap.tsv'):
+                wasm_cut.extract_symbol_map(named, stripped, method_map_path=None, policy=policy)
+            with self.assertRaisesRegex(wasm_cut.WasmCutError, 'Missing IL2CPP MethodMap.tsv'):
+                wasm_cut.extract_symbol_map(named, stripped, method_map_path=w / 'absent.tsv', policy=policy)
+
+            empty = w / 'empty.tsv'
+            empty.write_text('')
+            with self.assertRaisesRegex(wasm_cut.WasmCutError, 'Empty or invalid IL2CPP MethodMap.tsv'):
+                wasm_cut.extract_symbol_map(named, stripped, method_map_path=empty, policy=policy)
+
+            unmatched = w / 'unmatched.tsv'
+            unmatched.write_text('Other_Func\tSystem.Void Other::Run()\tOther.Asm\n')
+            with self.assertRaisesRegex(wasm_cut.WasmCutError, 'matched 0 of 1 named WASM functions'):
+                wasm_cut.extract_symbol_map(named, stripped, method_map_path=unmatched, policy=policy)
+
+    def test_cut_build_invalidates_stale_pre_cut_cache_and_reuses_valid_cache(self):
+        with tempfile.TemporaryDirectory() as work:
+            w = Path(work)
+            project = w / 'proj'
+            output = project / 'Build-WebGL'
+            (output / 'Build').mkdir(parents=True)
+            mmap = project / 'Library/Bee/artifacts/WebGL/il2cppOutput/wasm/cpp/Symbols/MethodMap.tsv'
+            mmap.parent.mkdir(parents=True)
+            mmap.write_text(
+                'Meas_Run\tSystem.Void Measurement.Run::Go()\tMeasurement.Runtime\n'
+                'Bcl_Unused\tSystem.Void System.Xml.Reader::Read()\tSystem.Xml\n'
+            )
+
+            def make_pair(extra_nop_count):
+                bodies = [b'\x00' + (b'\x01' * extra_nop_count) + b'\x0b', b'\x00\x01\x01\x0b']
+                names = {1: 'Meas_Run', 2: 'Bcl_Unused'}
+                return _build_wasm(bodies, names=names), _build_wasm(bodies, names=None)
+
+            named_v1, stripped_v1 = make_pair(0)
+            named_v2, stripped_v2 = make_pair(2)
+            shipped = output / 'Build' / 'app.wasm.br'
+            shipped.write_bytes(subprocess.run(['brotli', '-c', '-q', '1'], input=named_v1, stdout=subprocess.PIPE, check=True).stdout)
+
+            train_calls = []
+
+            def fake_strip_debug_names(raw, _binaryen):
+                return stripped_v1 if raw == named_v1 else stripped_v2
+
+            def fake_run_smoke(_build_dir, _screenshot, wasm_profile=None):
+                if wasm_profile is not None:
+                    train_calls.append(Path(wasm_profile))
+                    Path(wasm_profile).write_bytes(struct.pack('<QII', 0, 1, 0))
+                return {'status': 'ready', 'coldId': 0, 'errors': []}
+
+            real_subproc = subprocess.run
+
+            def fake_subproc(cmd, *args, **kwargs):
+                if isinstance(cmd, list) and cmd and str(cmd[0]).endswith('wasm-split'):
+                    out_idx = cmd.index('-o') + 1
+                    Path(cmd[out_idx]).write_bytes(Path(cmd[-3]).read_bytes())
+                    return subprocess.CompletedProcess(cmd, 0)
+                return real_subproc(cmd, *args, **kwargs)
+
+            cfg = {'scope': 'engine-bcl-1hop', 'gufa': False, 'postDeadData': False, 'bare': True}
+            with (
+                mock.patch.object(wasm_cut, 'strip_debug_names', side_effect=fake_strip_debug_names),
+                mock.patch.object(wasm_cut, 'optimize_cut', side_effect=lambda raw, _b, gufa=True: raw),
+                mock.patch.object(wasm_cut, 'run_smoke', side_effect=fake_run_smoke),
+                mock.patch.object(wasm_cut.subprocess, 'run', side_effect=fake_subproc),
+            ):
+                # 1. Measure run (overwrite_output=True) populates Cut/ cache and overwrites shipped wasm.
+                stats1 = wasm_cut.cut_build('/fake/Editor/Unity', str(project), str(output), cfg, overwrite_output=True)
+                self.assertEqual(stats1['preCutWasmRaw'], len(stripped_v1))
+                self.assertEqual(len(train_calls), 1)
+
+                # 2. Follow-up standalone run (overwrite_output=False) recognizes post-cut shipped wasm and reuses cache.
+                stats2 = wasm_cut.cut_build('/fake/Editor/Unity', str(project), str(output), cfg, overwrite_output=False)
+                self.assertEqual(stats2['preCutWasmRaw'], len(stripped_v1))
+                self.assertEqual(len(train_calls), 1)
+
+                # 3. Unity rebuild replaces Build-WebGL/Build/*.wasm.br -> overwrite_output=False must refresh cache & retrain!
+                shipped.write_bytes(subprocess.run(['brotli', '-c', '-q', '1'], input=named_v2, stdout=subprocess.PIPE, check=True).stdout)
+                stats3 = wasm_cut.cut_build('/fake/Editor/Unity', str(project), str(output), cfg, overwrite_output=False)
+                self.assertEqual(stats3['preCutWasmRaw'], len(stripped_v2))
+                self.assertEqual(len(train_calls), 2)
+                self.assertEqual((project / 'Cut' / 'pre_cut.named.wasm').read_bytes(), named_v2)
 
 
 if __name__ == '__main__':
