@@ -27,6 +27,9 @@ public class SteamInvites : IPlatformInvites, IScopeSetup
 
     private readonly ViewableProperty<string> _joinRequest = new(null);
 
+    // The current ShowInLobby; null when the user is in no lobby.
+    private object _shown;
+
     public InviteKind Invite => InviteKind.Dialog;
     public bool IsInstantMultiplayer => false;
     public IViewableProperty<string> JoinRequest => _joinRequest;
@@ -54,13 +57,33 @@ public class SteamInvites : IPlatformInvites, IScopeSetup
 
     public void ShowInLobby(IReadOnlyLifetime lifetime, string lobbyCode, IViewableProperty<bool> isJoinable)
     {
+        ThrowIfNoCode(lobbyCode);
+
 #if UNITY_STANDALONE
+        var show = new object();
+        _shown = show;
+
         isJoinable.ViewTrue(lifetime, joinableLifetime =>
         {
+            if (_shown != show)
+                return;
+
             if (SteamFriends.SetRichPresence("connect", $"{_connectKey} {lobbyCode}") == false)
                 throw new InvalidOperationException("[Steam] The rich presence is not set");
 
-            joinableLifetime.Listen(SteamFriends.ClearRichPresence);
+            joinableLifetime.Listen(() =>
+            {
+                if (_shown != show)
+                    return;
+
+                SteamFriends.ClearRichPresence();
+            });
+        });
+
+        lifetime.Listen(() =>
+        {
+            if (_shown == show)
+                _shown = null;
         });
 #else
         throw new PlatformNotSupportedException("[Steam] Steamworks is only in standalone builds");
@@ -69,8 +92,7 @@ public class SteamInvites : IPlatformInvites, IScopeSetup
 
     public void OpenInviteDialog(string lobbyCode)
     {
-        if (string.IsNullOrEmpty(lobbyCode) == true)
-            throw new InvalidOperationException($"[Steam] An invite into a lobby without a code: '{lobbyCode}'");
+        ThrowIfNoCode(lobbyCode);
 
 #if UNITY_STANDALONE
         SteamFriends.ActivateGameOverlayInviteDialogConnectString($"{_connectKey} {lobbyCode}");
@@ -95,6 +117,12 @@ public class SteamInvites : IPlatformInvites, IScopeSetup
         }
 
         return null;
+    }
+
+    private static void ThrowIfNoCode(string lobbyCode)
+    {
+        if (string.IsNullOrEmpty(lobbyCode) == true)
+            throw new InvalidOperationException($"[Steam] An invite into a lobby without a code: '{lobbyCode}'");
     }
 
 #if UNITY_STANDALONE

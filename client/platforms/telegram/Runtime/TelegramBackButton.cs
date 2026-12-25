@@ -33,11 +33,14 @@ public class TelegramBackButton : IPlatformBackButton, IUpdatable
     public void OnUpdate(float delta)
     {
         var presses = _api.GetBackButtonPresses();
+        var count = presses - _presses;
 
-        if (presses == _presses)
+        if (count <= 0)
             return;
 
         _presses = presses;
-        _back.Press(BackInputKind.Back);
+
+        for (var i = 0; i < count; i++)
+            _back.Press(BackInputKind.Back);
     }
 }

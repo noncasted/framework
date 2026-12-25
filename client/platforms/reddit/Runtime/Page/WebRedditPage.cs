@@ -41,7 +41,15 @@ public class WebRedditPage : IRedditPage
     }
 
     // The form of Reddit cannot be closed from the game: the end of the lifetime only drops the late answer.
-    public async UniTask<bool> Confirm(IReadOnlyLifetime lifetime, string text)
+    public UniTask<bool> Confirm(IReadOnlyLifetime lifetime, string text)
+    {
+        if (lifetime.IsTerminated == true)
+            return UniTask.FromCanceled<bool>();
+
+        return ConfirmCore(lifetime, text);
+    }
+
+    private async UniTask<bool> ConfirmCore(IReadOnlyLifetime lifetime, string text)
     {
         var id = ++_lastId;
         var completion = new UniTaskCompletionSource<bool>();

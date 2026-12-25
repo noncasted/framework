@@ -96,8 +96,12 @@ public class SteamPlatformInventory : IPlatformInventory, IScopeSetup
             throw new InvalidOperationException($"[Steam] The inventory is not read: {result}");
 
         uint count = 0;
+        var gotCount = SteamInventory.GetResultItems(handle, null, ref count);
 
-        if (SteamInventory.GetResultItems(handle, null, ref count) == false)
+        if (count == 0)
+            return Array.Empty<int>();
+
+        if (gotCount == false)
             throw new InvalidOperationException("[Steam] The count of the inventory items is not read");
 
         var details = new SteamItemDetails_t[count];
@@ -107,9 +111,9 @@ public class SteamPlatformInventory : IPlatformInventory, IScopeSetup
 
         var definitions = new List<int>();
 
-        foreach (var item in details)
+        for (var i = 0; i < count; i++)
         {
-            var definition = item.m_iDefinition.m_SteamItemDef;
+            var definition = details[i].m_iDefinition.m_SteamItemDef;
 
             if (definitions.Contains(definition) == false)
                 definitions.Add(definition);

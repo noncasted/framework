@@ -11,7 +11,7 @@ Reddit and talks only to the Devvit server of the app (TypeScript, Redis). Packa
   Devvit server (`IDevvitApi`: `WebDevvitApi` over `fetch` of the page in a WebGL player, `EditorDevvitApi` with the
   platform routes in memory and the user `editor` in the editor), the page (`IRedditPage`: share sheet, login prompt,
   toast, the confirm form of a comment, navigateTo), `RedditUser` read once while the scope is built (`GET
-  /api/platform/user`; no answer = logged out), the saves (`RedditSaves` on the server for a logged in user, one JSON of
+  /api/platform/user`; no answer or server refusal = logged out), the saves (`RedditSaves` on the server for a logged in user, one JSON of
   at most `RedditSaves.LimitBytes` = 256 KB, a bigger save throws; the saves of itch, PlayerPrefs of the page, for a
   logged out viewer), `RedditMoments` (`Loaded` -> Journeys App.Ready once; nothing else), `RedditLogin` (offered to a
   logged out viewer, the prompt reloads the page after a login, so `Prompt` returns false), `GuestPlatformAuth` (the

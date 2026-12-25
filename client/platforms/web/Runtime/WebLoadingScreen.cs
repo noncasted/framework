@@ -10,6 +10,34 @@ namespace Global.Web;
 // and is hidden only by a call from the game.
 public class WebLoadingScreen : ILoadingScreen
 {
+    // The page shows it in a fade of its own: a page that never reports it shown (a template without the
+    // loading screen script, a script error) failed the transition after the timeout instead of hanging it.
+    private static readonly TimeSpan ShowTimeout = TimeSpan.FromSeconds(10);
+
+    public async UniTask Show()
+    {
+        WebLoadingScreenShow();
+
+        await UniTask
+              .WaitUntil(() => WebLoadingScreenIsShown() == true)
+              .Timeout(ShowTimeout, DelayType.Realtime);
+    }
+
+    public void ShowInstantly()
+    {
+        WebLoadingScreenShowInstantly();
+    }
+
+    public void Hide()
+    {
+        WebLoadingScreenHide();
+    }
+
+    public UniTask WaitHidden(IReadOnlyLifetime lifetime)
+    {
+        return UniTask.WaitUntil(() => WebLoadingScreenIsHidden() == true, cancellationToken: lifetime.Token);
+    }
+
     // The functions of the .jslib exist only in a WebGL player: an IL2CPP standalone build fails to link them.
 #if UNITY_WEBGL && !UNITY_EDITOR
     [DllImport("__Internal")]
@@ -42,32 +70,4 @@ public class WebLoadingScreen : ILoadingScreen
     private static bool WebLoadingScreenIsHidden() =>
         throw Internal.JsLibStub.Missing();
 #endif
-
-    // The page shows it in a fade of its own: a page that never reports it shown (a template without the
-    // loading screen script, a script error) failed the transition after the timeout instead of hanging it.
-    private static readonly TimeSpan ShowTimeout = TimeSpan.FromSeconds(10);
-
-    public async UniTask Show()
-    {
-        WebLoadingScreenShow();
-
-        await UniTask
-              .WaitUntil(() => WebLoadingScreenIsShown() == true)
-              .Timeout(ShowTimeout, DelayType.Realtime);
-    }
-
-    public void ShowInstantly()
-    {
-        WebLoadingScreenShowInstantly();
-    }
-
-    public void Hide()
-    {
-        WebLoadingScreenHide();
-    }
-
-    public UniTask WaitHidden(IReadOnlyLifetime lifetime)
-    {
-        return UniTask.WaitUntil(() => WebLoadingScreenIsHidden() == true, cancellationToken: lifetime.Token);
-    }
 }

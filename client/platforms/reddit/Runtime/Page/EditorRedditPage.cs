@@ -36,6 +36,9 @@ public class EditorRedditPage : IRedditPage
 
     public UniTask<bool> Confirm(IReadOnlyLifetime lifetime, string text)
     {
+        if (lifetime.IsTerminated == true)
+            return UniTask.FromCanceled<bool>();
+
         _log.Info("Confirm: {Text}", text);
         return UniTask.FromResult(true);
     }

@@ -37,7 +37,15 @@ public class WebDevvitApi : IDevvitApi
     }
 
     // body null: a request without a body (GET).
-    private async UniTask<string> Send(IReadOnlyLifetime lifetime, string method, string path, string body)
+    private UniTask<string> Send(IReadOnlyLifetime lifetime, string method, string path, string body)
+    {
+        if (lifetime.IsTerminated == true)
+            return UniTask.FromCanceled<string>();
+
+        return SendCore(lifetime, method, path, body);
+    }
+
+    private async UniTask<string> SendCore(IReadOnlyLifetime lifetime, string method, string path, string body)
     {
         var id = ++_lastId;
         var request = new Request(path);

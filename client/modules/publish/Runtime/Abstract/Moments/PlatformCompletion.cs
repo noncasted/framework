@@ -22,6 +22,6 @@ public static class PlatformCompletion
         if (done < 0 || done > total)
             throw new ArgumentOutOfRangeException(nameof(done), done, $"[Publisher] Done is 0..{total}");
 
-        return done * Max / total;
+        return (int)((long)done * Max / total);
     }
 }

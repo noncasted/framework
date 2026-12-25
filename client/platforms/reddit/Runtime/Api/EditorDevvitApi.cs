@@ -45,11 +45,11 @@ public class EditorDevvitApi : IDevvitApi
 
     private UniTask<string> Send(IReadOnlyLifetime lifetime, string method, string path, string body)
     {
-        var key = KeyOf(method, path);
-        _calls.Add(key);
-
         if (lifetime.IsTerminated == true)
             return UniTask.FromCanceled<string>();
+
+        var key = KeyOf(method, path);
+        _calls.Add(key);
 
         if (_routes.TryGetValue(key, out var answer) == false)
             return UniTask.FromException<string>(Refusal(path, 404, $"no route {key} in the editor"));

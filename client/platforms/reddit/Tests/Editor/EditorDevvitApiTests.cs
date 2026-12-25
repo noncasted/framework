@@ -50,6 +50,7 @@ public class EditorDevvitApiTests
         lifetime.Terminate();
 
         Assert.Catch<OperationCanceledException>(() => api.Get(lifetime, "/api/x").GetAwaiter().GetResult());
+        Assert.IsEmpty(api.Calls);
     }
 
     [Test]

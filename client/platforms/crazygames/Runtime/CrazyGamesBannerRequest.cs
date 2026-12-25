@@ -26,8 +26,6 @@ public struct CrazyGamesBannerRequest
     [SerializeField] private Vector2 anchor;
     [SerializeField] private Vector2 pivot;
 
-    public string Id => id;
-
     // The array the SDK takes: JsonUtility writes no top-level array.
     public static string ToJson(CrazyGamesBannerRequest[] banners)
     {

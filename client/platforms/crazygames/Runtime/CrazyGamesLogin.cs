@@ -19,6 +19,7 @@ public class CrazyGamesLogin : IPlatformLogin
     private static readonly ILog _log = Logs.Of<CrazyGamesLogin>();
 
     private readonly ICrazyGamesSdk _sdk;
+    private bool _isPromptOpen;
 
     public async UniTask<bool> IsOffered(IReadOnlyLifetime lifetime)
     {
@@ -34,6 +35,10 @@ public class CrazyGamesLogin : IPlatformLogin
 
     public async UniTask<bool> Prompt(IReadOnlyLifetime lifetime)
     {
+        if (lifetime.IsTerminated == true || _isPromptOpen == true)
+            return false;
+
+        _isPromptOpen = true;
         var completion = new UniTaskCompletionSource<bool>();
         _sdk.ShowAuthPrompt(OnAnswer);
 
@@ -45,6 +50,8 @@ public class CrazyGamesLogin : IPlatformLogin
 
         void OnAnswer(SdkError error, PortalUser user)
         {
+            _isPromptOpen = false;
+
             if (error != null && error.code != CancelledError && error.code != AlreadySignedInError)
                 _log.Warning("The CrazyGames login failed: {Code} {Message}", error.code, error.message);
 

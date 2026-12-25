@@ -68,4 +68,39 @@ public class CrazyGamesLoginTests
         Assert.That(prompt.GetAwaiter().GetResult(), Is.False);
         Assert.That(sdk.AuthPrompts, Is.EqualTo(1));
     }
+
+    [Test]
+    public void Prompt_ConcurrentCall_IgnoredWithoutCallingSdkAgain()
+    {
+        var sdk = new FakeCrazyGamesSdk();
+        var login = new CrazyGamesLogin(sdk);
+
+        var first = login.Prompt(new Lifetime());
+        var second = login.Prompt(new Lifetime());
+
+        Assert.That(second.GetAwaiter().GetResult(), Is.False);
+        Assert.That(sdk.AuthPrompts, Is.EqualTo(1));
+
+        sdk.AnswerAuthPrompt("Neo");
+        Assert.That(first.GetAwaiter().GetResult(), Is.True);
+
+        var third = login.Prompt(new Lifetime());
+        Assert.That(sdk.AuthPrompts, Is.EqualTo(1));
+        sdk.AnswerAuthPrompt("Neo");
+        Assert.That(third.GetAwaiter().GetResult(), Is.True);
+        Assert.That(sdk.AuthPrompts, Is.Zero);
+    }
+
+    [Test]
+    public void Prompt_TerminatedLifetime_DoesNotCallSdk()
+    {
+        var sdk = new FakeCrazyGamesSdk();
+        var lifetime = new Lifetime();
+        lifetime.Terminate();
+
+        var result = new CrazyGamesLogin(sdk).Prompt(lifetime).GetAwaiter().GetResult();
+
+        Assert.That(result, Is.False);
+        Assert.That(sdk.AuthPrompts, Is.Zero);
+    }
 }

@@ -3,29 +3,28 @@ using System;
 using System.Runtime.InteropServices;
 #endif
 
-namespace Global.Publisher
+namespace Global.Publisher;
+
+public interface IPageReload
 {
-    public interface IPageReload
-    {
-        // Reloads the page of the game (the frame of a portal): the game starts again.
-        void Reload();
-    }
+    // Reloads the page of the game (the frame of a portal): the game starts again.
+    void Reload();
+}
 
-    // Reloads the current page or iframe in a WebGL player.
-    public class PageReload : IPageReload
+// Reloads the current page or iframe in a WebGL player.
+public class PageReload : IPageReload
+{
+    public void Reload()
     {
-        public void Reload()
-        {
 #if UNITY_WEBGL && !UNITY_EDITOR
-            PageReloadNow();
+        PageReloadNow();
 #else
-            throw new PlatformNotSupportedException("[PageReload] Page reload requires a WebGL player");
-#endif
-        }
-
-#if UNITY_WEBGL && !UNITY_EDITOR
-        [DllImport("__Internal")]
-        private static extern void PageReloadNow();
+        throw new PlatformNotSupportedException("[PageReload] Page reload requires a WebGL player");
 #endif
     }
+
+#if UNITY_WEBGL && !UNITY_EDITOR
+    [DllImport("__Internal")]
+    private static extern void PageReloadNow();
+#endif
 }

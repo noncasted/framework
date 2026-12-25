@@ -31,21 +31,6 @@ public class WebSafeArea : ISafeArea, IScopeSetup, IUpdatable
 
     public IViewableProperty<Rect> Area => _area;
 
-    // The functions of the .jslib exist only in a WebGL player: an IL2CPP standalone build fails to link them.
-#if UNITY_WEBGL && !UNITY_EDITOR
-    [DllImport("__Internal")]
-    private static extern int WebShellSafeAreaRevision();
-
-    [DllImport("__Internal")]
-    private static extern float WebShellSafeAreaInset(int side);
-#else
-    private static int WebShellSafeAreaRevision() =>
-        throw Internal.JsLibStub.Missing();
-
-    private static float WebShellSafeAreaInset(int side) =>
-        throw Internal.JsLibStub.Missing();
-#endif
-
     public void OnSetup(IReadOnlyLifetime lifetime)
     {
         _updater.Add(lifetime, this);
@@ -74,4 +59,19 @@ public class WebSafeArea : ISafeArea, IScopeSetup, IUpdatable
 
         _area.Set(new Rect(left, bottom, _width - left - right, _height - top - bottom));
     }
+
+    // The functions of the .jslib exist only in a WebGL player: an IL2CPP standalone build fails to link them.
+#if UNITY_WEBGL && !UNITY_EDITOR
+    [DllImport("__Internal")]
+    private static extern int WebShellSafeAreaRevision();
+
+    [DllImport("__Internal")]
+    private static extern float WebShellSafeAreaInset(int side);
+#else
+    private static int WebShellSafeAreaRevision() =>
+        throw Internal.JsLibStub.Missing();
+
+    private static float WebShellSafeAreaInset(int side) =>
+        throw Internal.JsLibStub.Missing();
+#endif
 }

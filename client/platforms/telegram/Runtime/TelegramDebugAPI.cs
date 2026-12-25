@@ -24,12 +24,11 @@ public class TelegramDebugAPI : ITelegramAPI
 
     private readonly TelegramEditorOptions _options;
     private readonly ILog _log;
+    private int _backButtonPresses;
 
     public const long UserId = 1001;
     public const string FirstName = "Editor";
     public const string LanguageCode = "ru";
-
-    private int _backButtonPresses;
 
     public bool IsBackButtonVisible { get; private set; }
 

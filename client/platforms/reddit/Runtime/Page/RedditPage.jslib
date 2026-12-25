@@ -16,8 +16,11 @@ var LibraryRedditPage = {
     // showShareSheet of the page (globalThis.devvitShare(title, text, data): Promise<void>, the kit, Devvit~/src/client/bridge.ts).
     RedditPageShare: function (title, text, data) {
         var share = globalThis.devvitShare;
+        var titleValue = UTF8ToString(title);
+        var textValue = UTF8ToString(text);
+        var dataValue = UTF8ToString(data);
         var shared = share
-            ? Promise.resolve().then(function () { return share(UTF8ToString(title), UTF8ToString(text), UTF8ToString(data)); })
+            ? Promise.resolve().then(function () { return share(titleValue, textValue, dataValue); })
             : Promise.reject(new Error('devvitShare is missing on the page'));
 
         shared.catch(function (error) {

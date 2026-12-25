@@ -4,6 +4,21 @@ namespace Global.Publisher.Telegram;
 
 public class TelegramExternAPI : ITelegramAPI
 {
+    public string GetInitData()
+    {
+        return TelegramInitData();
+    }
+
+    public void SetBackButtonVisible(bool isVisible)
+    {
+        TelegramSetBackButtonVisible(isVisible);
+    }
+
+    public int GetBackButtonPresses()
+    {
+        return TelegramBackButtonPresses();
+    }
+
     // The functions of the .jslib exist only in a WebGL player: an IL2CPP standalone build fails to link them.
 #if UNITY_WEBGL && !UNITY_EDITOR
     [DllImport("__Internal")]
@@ -24,19 +39,4 @@ public class TelegramExternAPI : ITelegramAPI
     private static int TelegramBackButtonPresses() =>
         throw Internal.JsLibStub.Missing();
 #endif
-
-    public string GetInitData()
-    {
-        return TelegramInitData();
-    }
-
-    public void SetBackButtonVisible(bool isVisible)
-    {
-        TelegramSetBackButtonVisible(isVisible);
-    }
-
-    public int GetBackButtonPresses()
-    {
-        return TelegramBackButtonPresses();
-    }
 }
