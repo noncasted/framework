@@ -25,7 +25,14 @@ public class SharedViewableProperty<T> : ISharedViewableProperty<T>
 
     private readonly ViewableProperty<T> _value;
 
-    public T Value => _value.Value;
+    public T Value
+    {
+        get
+        {
+            lock (_gate)
+                return _value.Value;
+        }
+    }
 
     public IReadOnlyLifetime ValueLifetime
     {

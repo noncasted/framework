@@ -42,7 +42,7 @@ public class ConnectionOneTimeHandle : IDisposable
         if (request.Context is not T context)
         {
             throw new InvalidOperationException(
-                $"Invalid request type: {request.Context.GetType().Name}, expected: {typeof(T).Name}");
+                $"Invalid request type: {request.Context?.GetType().Name ?? "null"}, expected: {typeof(T).Name}");
         }
 
         _requestId = request.RequestId;

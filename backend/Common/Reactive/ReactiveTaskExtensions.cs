@@ -55,13 +55,34 @@ public static class ReactiveTaskExtensions
             var waitLifetime = lifetime.Child();
             waitLifetime.Listen(() => completion.TrySetCanceled());
 
-            property.Advise(waitLifetime, (_, value) => {
+            if (property is ISharedViewableProperty<bool> shared)
+            {
+                shared.View(waitLifetime, value =>
+                {
+                    if (value != expected)
+                        return;
+
+                    completion.TrySetResult();
+                    waitLifetime.Terminate();
+                });
+
+                return completion.Task;
+            }
+
+            property.Advise(waitLifetime, (_, value) =>
+            {
                 if (value != expected)
                     return;
 
                 completion.TrySetResult();
                 waitLifetime.Terminate();
             });
+
+            if (property.Value == expected)
+            {
+                completion.TrySetResult();
+                waitLifetime.Terminate();
+            }
 
             return completion.Task;
         }

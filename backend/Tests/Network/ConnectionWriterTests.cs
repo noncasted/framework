@@ -14,26 +14,34 @@ namespace Framework.Tests.Network;
 // F2.4: backend ConnectionWriter - queue completion on close, slow client disconnect on overflow.
 public class ConnectionWriterTests
 {
-    private static readonly TimeSpan Wait = TimeSpan.FromSeconds(5);
+    private static readonly TimeSpan _wait = TimeSpan.FromSeconds(5);
 
     [Fact]
     public async Task Close_CompletesQueue_WritesDropped()
     {
-        var socket = new FakeWebSocket();
+        using var socket = new FakeWebSocket();
         var lifetime = new Lifetime();
-        var writer = new ConnectionWriter(socket, NullLogger.Instance);
-        var run = writer.Run(lifetime, lifetime);
 
-        writer.WriteOneWay(new SharedSessionLatency.Pong { Id = 0 });
-        await socket.ReadSent(Wait);
+        try
+        {
+            var writer = new ConnectionWriter(socket, NullLogger.Instance);
+            var run = writer.Run(lifetime, lifetime);
 
-        lifetime.Terminate();
-        await run.WaitAsync(Wait, TestContext.Current.CancellationToken);
+            writer.WriteOneWay(new SharedSessionLatency.Pong { Id = 0 });
+            await socket.ReadSent(_wait);
 
-        // Before the fix the loop left the queue open: producers on a full queue waited forever. A write to a closed
-        // connection is dropped without an error (the loss is handled by the owner).
-        writer.Invoking(w => w.WriteOneWay(new SharedSessionLatency.Pong { Id = 0 })).Should().NotThrow();
-        writer.Invoking(w => w.WriteResponse(new SharedSessionLatency.Pong { Id = 0 }, 1)).Should().NotThrow();
+            lifetime.Terminate();
+            await run.WaitAsync(_wait, TestContext.Current.CancellationToken);
+
+            // Before the fix the loop left the queue open: producers on a full queue waited forever. A write to a closed
+            // connection is dropped without an error (the loss is handled by the owner).
+            writer.Invoking(w => w.WriteOneWay(new SharedSessionLatency.Pong { Id = 0 })).Should().NotThrow();
+            writer.Invoking(w => w.WriteResponse(new SharedSessionLatency.Pong { Id = 0 }, 1)).Should().NotThrow();
+        }
+        finally
+        {
+            lifetime.Terminate();
+        }
     }
 
     [Fact]
@@ -41,34 +49,40 @@ public class ConnectionWriterTests
     {
         const int capacity = 8;
 
-        var socket = new FakeWebSocket { BlockSends = true };
+        using var socket = new FakeWebSocket { BlockSends = true };
         var lifetime = new Lifetime();
-        var writer = new ConnectionWriter(socket, NullLogger.Instance, new ConnectionWriterOptions
+
+        try
         {
-            QueueCapacity = capacity
-        });
-        var run = writer.Run(lifetime, lifetime);
+            var writer = new ConnectionWriter(socket, NullLogger.Instance, new ConnectionWriterOptions
+            {
+                QueueCapacity = capacity
+            });
+            var run = writer.Run(lifetime, lifetime);
 
-        // The first message is taken by the stuck send, the next `capacity` fill the queue; every write returns
-        // immediately instead of waiting for the socket.
-        writer.WriteOneWay(new SharedSessionLatency.Pong { Id = 0 });
-        await socket.WaitForBlockedSend(Wait);
+            // The first message is taken by the stuck send, the next `capacity` fill the queue; every write returns
+            // immediately instead of waiting for the socket.
+            writer.WriteOneWay(new SharedSessionLatency.Pong { Id = 0 });
+            await socket.WaitForBlockedSend(_wait);
 
-        for (var i = 1; i <= capacity; i++)
-            writer.WriteOneWay(new SharedSessionLatency.Pong { Id = i });
+            for (var i = 1; i <= capacity; i++)
+                writer.WriteOneWay(new SharedSessionLatency.Pong { Id = i });
 
-        socket.State.Should().Be(WebSocketState.Open);
+            socket.State.Should().Be(WebSocketState.Open);
 
-        // The overflow disconnects the client inside the writer: the caller (a session tick, a messaging callback)
-        // neither waits nor throws.
-        writer.Invoking(w => w.WriteOneWay(new SharedSessionLatency.Pong { Id = -1 })).Should().NotThrow();
+            // The overflow disconnects the client inside the writer: the caller (a session tick, a messaging callback)
+            // neither waits nor throws.
+            writer.Invoking(w => w.WriteOneWay(new SharedSessionLatency.Pong { Id = -1 })).Should().NotThrow();
 
-        socket.State.Should().Be(WebSocketState.Aborted);
-        await run.WaitAsync(Wait, TestContext.Current.CancellationToken);
+            socket.State.Should().Be(WebSocketState.Aborted);
+            await run.WaitAsync(_wait, TestContext.Current.CancellationToken);
 
-        writer.Invoking(w => w.WriteOneWay(new SharedSessionLatency.Pong { Id = 0 })).Should().NotThrow();
-
-        lifetime.Terminate();
+            writer.Invoking(w => w.WriteOneWay(new SharedSessionLatency.Pong { Id = 0 })).Should().NotThrow();
+        }
+        finally
+        {
+            lifetime.Terminate();
+        }
     }
 
 
@@ -81,7 +95,6 @@ public class ConnectionWriterTests
         private WebSocketState _state = WebSocketState.Open;
 
         public bool BlockSends { get; init; }
-        public Exception? SendFailure { get; init; }
 
         public override WebSocketCloseStatus? CloseStatus => null;
         public override string? CloseStatusDescription => null;
@@ -105,9 +118,6 @@ public class ConnectionWriterTests
             bool endOfMessage,
             CancellationToken cancellationToken)
         {
-            if (SendFailure != null)
-                throw SendFailure;
-
             if (BlockSends == true)
             {
                 _sendBlocked.TrySetResult();

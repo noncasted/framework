@@ -19,15 +19,11 @@ public class SessionTickets : ISessionTicketIssuer, ISessionTicketVerifier
         _time = time;
     }
 
-    // A reservation lives as long as the join timeout of its session (30 s): the ticket outlives it, so its expiry
-    // never refuses an entry the reservation would allow.
-    public static readonly TimeSpan Lifetime = TimeSpan.FromSeconds(60);
-
     private const string Version = "v1";
     private const int PayloadSize = 16 + 16 + 8 + 16;
     private const int MacSize = 32;
 
-    private static readonly byte[] VersionPrefix = Encoding.ASCII.GetBytes(Version + ".");
+    private static readonly byte[] _versionPrefix = Encoding.ASCII.GetBytes(Version + ".");
 
     private readonly SessionTicketKey _key;
     private readonly TimeProvider _time;
@@ -35,6 +31,10 @@ public class SessionTickets : ISessionTicketIssuer, ISessionTicketVerifier
     private readonly Lock _pruneLock = new();
 
     private DateTime _nextPrune = DateTime.MinValue;
+
+    // A reservation lives as long as the join timeout of its session (30 s): the ticket outlives it, so its expiry
+    // never refuses an entry the reservation would allow.
+    public static readonly TimeSpan Lifetime = TimeSpan.FromSeconds(60);
 
     public string Issue(Guid userId, Guid sessionId)
     {
@@ -125,9 +125,9 @@ public class SessionTickets : ISessionTicketIssuer, ISessionTicketVerifier
 
     private void ComputeMac(ReadOnlySpan<byte> payload, Span<byte> destination)
     {
-        Span<byte> data = stackalloc byte[VersionPrefix.Length + PayloadSize];
-        VersionPrefix.CopyTo(data);
-        payload.CopyTo(data[VersionPrefix.Length..]);
+        Span<byte> data = stackalloc byte[_versionPrefix.Length + PayloadSize];
+        _versionPrefix.CopyTo(data);
+        payload.CopyTo(data[_versionPrefix.Length..]);
 
         HMACSHA256.HashData(_key.Value, data, destination);
     }

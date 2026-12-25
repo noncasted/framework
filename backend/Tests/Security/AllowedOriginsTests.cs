@@ -279,27 +279,35 @@ public class AllowedOriginsTests
         return await TestWebHost.Start(app);
     }
 
-    private static Task<HttpResponseMessage> Send(TestWebHost host, HttpMethod method, string origin, bool preflight = false)
+    private static async Task<HttpResponseMessage> Send(TestWebHost host, HttpMethod method, string origin, bool preflight = false)
     {
-        var request = new HttpRequestMessage(method, "/ping");
+        using var request = new HttpRequestMessage(method, "/ping");
         request.Headers.Add("Origin", origin);
 
         if (preflight == true)
             request.Headers.Add("Access-Control-Request-Method", "GET");
 
-        return host.Http.SendAsync(request);
+        return await host.Http.SendAsync(request);
     }
 
     private static async Task<ClientWebSocket> Connect(TestWebHost host, string? origin)
     {
         var socket = new ClientWebSocket();
 
-        if (origin != null)
-            socket.Options.SetRequestHeader("Origin", origin);
+        try
+        {
+            if (origin != null)
+                socket.Options.SetRequestHeader("Origin", origin);
 
-        var uri = new UriBuilder(host.Address) { Scheme = "ws", Path = "/" }.Uri;
-        await socket.ConnectAsync(uri, CancellationToken.None);
+            var uri = new UriBuilder(host.Address) { Scheme = "ws", Path = "/" }.Uri;
+            await socket.ConnectAsync(uri, CancellationToken.None);
 
-        return socket;
+            return socket;
+        }
+        catch
+        {
+            socket.Dispose();
+            throw;
+        }
     }
 }

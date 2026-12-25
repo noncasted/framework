@@ -11,17 +11,14 @@ public static class JsonUtils
         SerializationBinder = new MovedTypesBinder(),
     };
 
-    private static readonly JsonSerializerSettings _options = Settings;
-
-
     public static string Serialize(object value)
     {
-        return JsonConvert.SerializeObject(value, _options);
+        return JsonConvert.SerializeObject(value, Settings);
     }
 
     public static T Deserialize<T>(string raw)
     {
-        return JsonConvert.DeserializeObject<T>(raw, _options) ??
+        return JsonConvert.DeserializeObject<T>(raw, Settings) ??
                throw new InvalidOperationException($"Failed to deserialize JSON into {typeof(T)}");
     }
 }
