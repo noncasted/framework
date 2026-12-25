@@ -119,12 +119,24 @@ function applyColumns() {
 $("cols-less").addEventListener("click", () => { columns--; applyColumns(); });
 $("cols-more").addEventListener("click", () => { columns++; applyColumns(); });
 $("grid").addEventListener("wheel", (e) => {
-  // Ctrl + wheel over the grid changes the size of the tiles instead of the zoom.
-  if (!e.ctrlKey) return;
-  e.preventDefault();
-  e.stopPropagation();
-  columns += e.deltaY > 0 ? 1 : -1;
-  applyColumns();
+  if (e.ctrlKey) {
+    // Ctrl + wheel over the grid changes the size of the tiles instead of the zoom.
+    e.preventDefault();
+    e.stopPropagation();
+    columns += e.deltaY > 0 ? 1 : -1;
+    applyColumns();
+    return;
+  }
+  if (e.shiftKey) {
+    // Shift + wheel scrolls the grid vertically instead of zooming the hovered tile.
+    // On Linux/WebKit, Shift + vertical wheel may arrive in deltaX instead of deltaY.
+    e.preventDefault();
+    e.stopPropagation();
+    const grid = $("grid");
+    const raw = Math.abs(e.deltaY) >= Math.abs(e.deltaX) ? e.deltaY : e.deltaX;
+    const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? grid.clientHeight : 1;
+    grid.scrollTop += raw * unit;
+  }
 }, { capture: true, passive: false });
 
 function eachZoomTarget(action) {
