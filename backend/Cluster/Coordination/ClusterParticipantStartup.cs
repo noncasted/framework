@@ -249,16 +249,17 @@ public class ClusterParticipantStartup : BackgroundService
 
         async Task WaitCoordinatorReady()
         {
-            var grain = _orleans.GetGrain<IDeployManagement>(_deployContext.DeployId);
             var pollCount = 0;
 
             while (lifetime.IsTerminated == false)
             {
                 try
                 {
+                    var deployId = _deployContext.DeployId;
+                    var grain = _orleans.GetGrain<IDeployManagement>(deployId);
                     var state = await grain.GetState();
 
-                    if (state.CoordinatorReady)
+                    if (state.CoordinatorReady && _deployContext.DeployId == deployId)
                         return;
 
                     pollCount++;
@@ -266,7 +267,7 @@ public class ClusterParticipantStartup : BackgroundService
                     if (pollCount % 25 == 1)
                         _logger.LogInformation(
                             "[Startup] {Service} still waiting on CoordinatorReady (poll {Count}, deploy {DeployId})",
-                            serviceName, pollCount, _deployContext.DeployId);
+                            serviceName, pollCount, deployId);
                 }
                 catch (Exception e)
                 {

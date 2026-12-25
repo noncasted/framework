@@ -11,7 +11,7 @@ namespace Cluster.Lobbies;
 // its version.
 public interface IOpenLobbiesWatcher
 {
-    IViewableProperty<OpenLobbies> Lobbies { get; }
+    ISharedViewableProperty<OpenLobbies> Lobbies { get; }
 }
 
 public class OpenLobbiesWatcher : IOpenLobbiesWatcher, IDeployAware
@@ -26,27 +26,18 @@ public class OpenLobbiesWatcher : IOpenLobbiesWatcher, IDeployAware
     private readonly IOrleans _orleans;
     private readonly IMessaging _messaging;
     private readonly ILogger<OpenLobbiesWatcher> _logger;
-    private readonly ViewableProperty<OpenLobbies> _lobbies = new(Empty());
-    private readonly Lock _lock = new();
+    private readonly OpenLobbiesProperty _lobbies = new();
 
-    // The deploy whose snapshots are applied, changed under _lock: a reload of the previous deploy still in flight
-    // after the switch is dropped (the registry of the new deploy counts its versions from 0 again).
-    private Guid _deployId;
-
-    public IViewableProperty<OpenLobbies> Lobbies => _lobbies;
+    public ISharedViewableProperty<OpenLobbies> Lobbies => _lobbies;
 
     public async Task OnDeployChanged(Guid newDeployId, IReadOnlyLifetime deployLifetime)
     {
-        lock (_lock)
-        {
-            _deployId = newDeployId;
-            _lobbies.Set(Empty());
-        }
+        _lobbies.Reset(newDeployId);
 
         // Listened before the read: a change made in between comes by the channel, the read never hides it. A gap of
         // the channel (missed pushes) reads the registry again; the version keeps the newer snapshot.
         await _messaging.ListenChannel<OpenLobbies>(deployLifetime, new OpenLobbiesChannelId(newDeployId),
-            lobbies => Apply(newDeployId, lobbies),
+            lobbies => _lobbies.Apply(newDeployId, lobbies),
             () => Reload(newDeployId).NoAwait());
 
         var current = await Reload(newDeployId);
@@ -57,19 +48,8 @@ public class OpenLobbiesWatcher : IOpenLobbiesWatcher, IDeployAware
     private async Task<OpenLobbies> Reload(Guid deployId)
     {
         var current = await _orleans.GetGrain<ILobbyRegistry>(deployId).GetOpenLobbies();
-        Apply(deployId, current);
+        _lobbies.Apply(deployId, current);
         return current;
-    }
-
-    private void Apply(Guid deployId, OpenLobbies lobbies)
-    {
-        lock (_lock)
-        {
-            if (deployId != _deployId || lobbies.Version <= _lobbies.Value.Version)
-                return;
-
-            _lobbies.Set(lobbies);
-        }
     }
 
     // Older than any snapshot of the registry (its versions start from 0).
@@ -79,5 +59,36 @@ public class OpenLobbiesWatcher : IOpenLobbiesWatcher, IDeployAware
         {
             Version = -1
         };
+    }
+
+    private sealed class OpenLobbiesProperty : SharedViewableProperty<OpenLobbies>
+    {
+        public OpenLobbiesProperty() : base(Empty())
+        {
+        }
+
+        // The deploy whose snapshots are applied, changed under _gate: a reload of the previous deploy still in flight
+        // after the switch is dropped (the registry of the new deploy counts its versions from 0 again).
+        private Guid _deployId;
+
+        public void Reset(Guid newDeployId)
+        {
+            lock (_gate)
+            {
+                _deployId = newDeployId;
+                Set(Empty());
+            }
+        }
+
+        public void Apply(Guid deployId, OpenLobbies lobbies)
+        {
+            lock (_gate)
+            {
+                if (deployId != _deployId || lobbies.Version <= Value.Version)
+                    return;
+
+                Set(lobbies);
+            }
+        }
     }
 }

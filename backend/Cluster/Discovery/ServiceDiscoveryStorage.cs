@@ -53,6 +53,26 @@ public class ServiceDiscoveryStorage : Grain, IServiceDiscoveryStorage
         return value.Members.ToDictionary();
     }
 
+    public async Task<Dictionary<Guid, IServiceOverview>> Get()
+    {
+        var value = await _state.ReadValue();
+        var staleCutoff = DateTime.UtcNow - StaleThreshold;
+
+        // Filter stale entries using this grain's clock so callers on other silos do not compare timestamps
+        // across skewed host clocks.
+        return value.Members.Values
+                    .Where(member => member.UpdateTime >= staleCutoff)
+                    .ToDictionary(member => member.Id);
+    }
+
+    public async Task Unregister(Guid serviceId)
+    {
+        await _state.Write(s => s.Remove(serviceId));
+
+        _logger.LogInformation("[ServiceDiscoveryStorage] Unregistered member {MemberId} from deploy {DeployId}",
+            serviceId, this.GetPrimaryKey());
+    }
+
     private static IServiceOverview Stamp(IServiceOverview overview, DateTime now)
     {
         return overview switch
@@ -72,19 +92,5 @@ public class ServiceDiscoveryStorage : Grain, IServiceDiscoveryStorage
             },
             _ => throw new InvalidOperationException($"Unknown service overview {overview.GetType().FullName}")
         };
-    }
-
-    public async Task<Dictionary<Guid, IServiceOverview>> Get()
-    {
-        var value = await _state.ReadValue();
-        return value.Members.ToDictionary();
-    }
-
-    public async Task Unregister(Guid serviceId)
-    {
-        await _state.Write(s => s.Remove(serviceId));
-
-        _logger.LogInformation("[ServiceDiscoveryStorage] Unregistered member {MemberId} from deploy {DeployId}",
-            serviceId, this.GetPrimaryKey());
     }
 }

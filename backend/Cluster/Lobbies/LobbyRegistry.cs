@@ -5,53 +5,6 @@ using Microsoft.Extensions.Logging;
 
 namespace Cluster.Lobbies;
 
-// Registry "lobby code -> game server + session" of one deploy (the key is the DeployId, like
-// IServiceDiscoveryStorage): game servers register their lobby sessions here, the meta resolves a code typed
-// by a user. One grain per deploy makes "the code is unique among the live lobbies" a single-threaded check;
-// the state is persistent, so an idle registry is not lost with the grain activation, and the records of
-// old deploys are removed by IDeployCleanup.
-public interface ILobbyRegistry : IGrainWithGuidKey
-{
-    // Returns a new code that no other registered lobby holds.
-    Task<string> Register(Guid serverId, Guid sessionId);
-
-    // Register for a lobby created by creatorId: the code of the presence of the creator (HoldPresence) when no other
-    // lobby holds it, so the room keeps the code its invites carry; a new code otherwise.
-    Task<string> RegisterFor(Guid serverId, Guid sessionId, Guid creatorId);
-
-    Task<LobbyRegistryEntry?> Find(string code);
-
-    // The code of the presence of the user (LobbyPresence): the one it holds already, taken over by holderId, or a new one.
-    Task<string> HoldPresence(Guid ownerId, Guid holderId);
-
-    // The holder is gone: the code is no longer the owner's. A lobby that holds it keeps it until its own release. The
-    // release of a holder the presence was taken over from changes nothing.
-    Task ReleasePresence(string code, Guid holderId);
-
-    // The presence of the code, null when no user holds it outside a lobby.
-    Task<LobbyPresence?> FindPresence(string code);
-
-    // The lobby has started its match: the code stays taken (it is never given to a new lobby) until it is
-    // released, the entry gets the match session.
-    Task MarkStarted(string code, Guid sessionId, Guid matchSessionId);
-
-    // The match of a lobby has returned its code to a new lobby of the same server (LobbyOptions.ReturnsAfterMatch): the
-    // entry gets that session and loses the match - a join by the code leads to the new lobby, which releases it.
-    Task MarkReturned(string code, Guid sessionId, Guid returnSessionId);
-
-    // The session is passed to keep a late release from removing a code that already belongs to another lobby.
-    // A started lobby releases its code with the same (lobby) session id when the match is closed.
-    Task Release(string code, Guid sessionId);
-
-    // What the lobby of the code (or its match) shows in the list of open lobbies. Reported by the game server
-    // of the lobby, in order with the calls above for the same code (ILobbyCodeLeases). The session is the lobby
-    // session that holds the code, for its match too.
-    Task UpdateListing(string code, Guid sessionId, LobbyListing listing);
-
-    // The current open lobbies; the changes are pushed on OpenLobbiesChannelId(deploy id).
-    Task<OpenLobbies> GetOpenLobbies();
-}
-
 public class LobbyRegistry : Grain, ILobbyRegistry
 {
     public LobbyRegistry(
@@ -67,6 +20,9 @@ public class LobbyRegistry : Grain, ILobbyRegistry
     private readonly State<LobbyRegistryState> _state;
     private readonly IMessaging _messaging;
     private readonly ILogger<LobbyRegistry> _logger;
+
+    // Non-zero when ListingVersion advanced and PublishOpenLobbies has not succeeded yet; retried by CheckListedServers.
+    private long _pendingPublishVersion;
 
     // How often the servers of the listed lobbies are checked in the discovery of the deploy.
     public static readonly TimeSpan ListedServersCheckInterval = TimeSpan.FromSeconds(5);
@@ -91,7 +47,8 @@ public class LobbyRegistry : Grain, ILobbyRegistry
     {
         var code = string.Empty;
 
-        await _state.Write(state => {
+        await _state.Write(state =>
+        {
             var presence = creatorId == Guid.Empty ? null : state.FindPresenceOf(creatorId);
 
             // A presence code already held by a lobby (a room of the code left by its owner, still played by the
@@ -128,7 +85,8 @@ public class LobbyRegistry : Grain, ILobbyRegistry
 
         var code = string.Empty;
 
-        await _state.Write(state => {
+        await _state.Write(state =>
+        {
             var held = state.FindPresenceOf(ownerId);
 
             if (held != null)
@@ -208,8 +166,10 @@ public class LobbyRegistry : Grain, ILobbyRegistry
 
         // The listing was of the match: the new lobby reports itself.
         var wasListed = entry.Listing.IsListed;
+        long publishedVersion = 0;
 
-        await _state.Write(value => {
+        await _state.Write(value =>
+        {
             value.Remove(code);
 
             value.Add(code, new LobbyRegistryEntry
@@ -219,7 +179,10 @@ public class LobbyRegistry : Grain, ILobbyRegistry
             });
 
             if (wasListed == true)
+            {
                 value.AdvanceListingVersion();
+                publishedVersion = value.ListingVersion;
+            }
         });
 
         _logger.LogInformation("[LobbyRegistry] Code {Code} of session {SessionId} is returned to session {ReturnSessionId}",
@@ -228,7 +191,7 @@ public class LobbyRegistry : Grain, ILobbyRegistry
             returnSessionId);
 
         if (wasListed == true)
-            await PublishOpenLobbies();
+            await MarkPendingAndPublish(publishedVersion);
     }
 
     public async Task Release(string code, Guid sessionId)
@@ -239,18 +202,23 @@ public class LobbyRegistry : Grain, ILobbyRegistry
             throw new InvalidOperationException($"Lobby code {code} is not held by session {sessionId}");
 
         var wasListed = entry.Listing.IsListed;
+        long publishedVersion = 0;
 
-        await _state.Write(value => {
+        await _state.Write(value =>
+        {
             value.Remove(code);
 
             if (wasListed == true)
+            {
                 value.AdvanceListingVersion();
+                publishedVersion = value.ListingVersion;
+            }
         });
 
         _logger.LogInformation("[LobbyRegistry] Code {Code} released by session {SessionId}", code, sessionId);
 
         if (wasListed == true)
-            await PublishOpenLobbies();
+            await MarkPendingAndPublish(publishedVersion);
     }
 
     public async Task UpdateListing(string code, Guid sessionId, LobbyListing listing)
@@ -262,16 +230,21 @@ public class LobbyRegistry : Grain, ILobbyRegistry
 
         // Only a change of the list itself is pushed: the players of a closed lobby come and go unseen.
         var isListChanged = entry.Listing.IsListed == true || listing.IsListed == true;
+        long publishedVersion = 0;
 
-        await _state.Write(value => {
+        await _state.Write(value =>
+        {
             value.Entries[code].UpdateListing(listing);
 
             if (isListChanged == true)
+            {
                 value.AdvanceListingVersion();
+                publishedVersion = value.ListingVersion;
+            }
         });
 
         if (isListChanged == true)
-            await PublishOpenLobbies();
+            await MarkPendingAndPublish(publishedVersion);
     }
 
     public Task<OpenLobbies> GetOpenLobbies()
@@ -290,30 +263,51 @@ public class LobbyRegistry : Grain, ILobbyRegistry
                                      .ToHashSet();
 
             if (listedServers.Count == 0 && state.HiddenServers.Count == 0)
+            {
+                if (_pendingPublishVersion > 0)
+                    await PublishOpenLobbies();
+
                 return;
+            }
 
             var members = await GrainFactory.GetGrain<IServiceDiscoveryStorage>(this.GetPrimaryKey()).Get();
-            var aliveSince = DateTime.UtcNow - ServiceDiscoveryStorage.StaleThreshold;
-            var goneServers = listedServers.Where(server => IsAlive(members, server, aliveSince) == false).ToHashSet();
+            var goneServers = listedServers.Where(server => members.ContainsKey(server) == false).ToHashSet();
 
             if (goneServers.SetEquals(state.HiddenServers))
-                return;
+            {
+                if (_pendingPublishVersion > 0)
+                    await PublishOpenLobbies();
 
-            await _state.Write(value => {
+                return;
+            }
+
+            long version = 0;
+
+            await _state.Write(value =>
+            {
                 value.HideServers(goneServers);
                 value.AdvanceListingVersion();
+                version = value.ListingVersion;
             });
 
             _logger.LogInformation("[LobbyRegistry] Servers gone from the list of open lobbies: {Servers}",
                 string.Join(", ", goneServers));
 
-            await PublishOpenLobbies();
+            await MarkPendingAndPublish(version);
         }
         catch (Exception e)
         {
-            // The next tick repeats the check.
+            // The next tick repeats the check (and retries any pending publish).
             _logger.LogWarning(e, "[LobbyRegistry] Check of the servers of the listed lobbies failed");
         }
+    }
+
+    private Task MarkPendingAndPublish(long version)
+    {
+        if (version > _pendingPublishVersion)
+            _pendingPublishVersion = version;
+
+        return PublishOpenLobbies();
     }
 
     private async Task PublishOpenLobbies()
@@ -321,6 +315,9 @@ public class LobbyRegistry : Grain, ILobbyRegistry
         var lobbies = await CreateOpenLobbies();
 
         await _messaging.PublishChannel(new OpenLobbiesChannelId(this.GetPrimaryKey()), lobbies);
+
+        if (lobbies.Version >= _pendingPublishVersion)
+            _pendingPublishVersion = 0;
     }
 
     private async Task<OpenLobbies> CreateOpenLobbies()
@@ -328,9 +325,9 @@ public class LobbyRegistry : Grain, ILobbyRegistry
         var state = await _state.ReadValue();
 
         // The entries of a game server that stopped without releasing them (a crash) stay until the end of the
-        // deploy: a lobby is listed only while its server is alive in the discovery of the deploy.
+        // deploy: a lobby is listed only while its server is alive in the discovery of the deploy (Get filters stale
+        // members on the storage grain's clock).
         var members = await GrainFactory.GetGrain<IServiceDiscoveryStorage>(this.GetPrimaryKey()).Get();
-        var aliveSince = DateTime.UtcNow - ServiceDiscoveryStorage.StaleThreshold;
 
         var lobbies = new OpenLobbies
         {
@@ -339,10 +336,7 @@ public class LobbyRegistry : Grain, ILobbyRegistry
 
         foreach (var (code, entry) in state.Entries)
         {
-            if (entry.Listing.IsListed == false)
-                continue;
-
-            if (IsAlive(members, entry.ServerId, aliveSince) == false)
+            if (entry.Listing.IsListed == false || members.ContainsKey(entry.ServerId) == false)
                 continue;
 
             lobbies.Entries.Add(new OpenLobby
@@ -354,10 +348,5 @@ public class LobbyRegistry : Grain, ILobbyRegistry
         }
 
         return lobbies;
-    }
-
-    private static bool IsAlive(Dictionary<Guid, IServiceOverview> members, Guid serverId, DateTime aliveSince)
-    {
-        return members.TryGetValue(serverId, out var server) && server.UpdateTime >= aliveSince;
     }
 }

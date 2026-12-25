@@ -44,6 +44,7 @@ public class ServiceDiscovery : IServiceDiscovery
     private readonly bool _publishGameServerUrl;
     private readonly ILogger<ServiceDiscovery> _logger;
     private readonly ConcurrentDictionary<Guid, IServiceOverview> _entries = new();
+    private readonly SemaphoreSlim _sync = new(1, 1);
 
     private volatile IServiceOverview _self;
 
@@ -63,33 +64,54 @@ public class ServiceDiscovery : IServiceDiscovery
     // A failed push throws: the callers react (the refresh loop retries, the startup and the health check log).
     public async Task Push()
     {
-        _self = CreateOverview();
+        await _sync.WaitAsync();
 
-        if (_deployContext.DeployId == Guid.Empty || _isUnregistered == true)
-            return;
+        try
+        {
+            _self = CreateOverview();
+            var deployId = _deployContext.DeployId;
 
-        var grain = _orleans.GetGrain<IServiceDiscoveryStorage>(_deployContext.DeployId);
-        var members = await grain.Update(_self);
+            if (deployId == Guid.Empty || _isUnregistered == true)
+                return;
 
-        ApplyMembers(members);
+            var grain = _orleans.GetGrain<IServiceDiscoveryStorage>(deployId);
+            var members = await grain.Update(_self);
+
+            if (_isUnregistered == true || _deployContext.DeployId != deployId)
+                return;
+
+            ApplyMembers(members);
+        }
+        finally
+        {
+            _sync.Release();
+        }
     }
 
     public async Task Unregister()
     {
         _isUnregistered = true;
 
+        await _sync.WaitAsync();
+
         try
         {
-            if (_deployContext.DeployId == Guid.Empty)
+            var deployId = _deployContext.DeployId;
+
+            if (deployId == Guid.Empty)
                 return;
 
-            var grain = _orleans.GetGrain<IServiceDiscoveryStorage>(_deployContext.DeployId);
+            var grain = _orleans.GetGrain<IServiceDiscoveryStorage>(deployId);
             await grain.Unregister(_environment.ServiceId);
             _logger.LogInformation("[ServiceDiscovery] Unregistered service {ServiceId}", _environment.ServiceId);
         }
         catch (Exception e)
         {
             _logger.LogError(e, "[ServiceDiscovery] Unregister failed");
+        }
+        finally
+        {
+            _sync.Release();
         }
     }
 

@@ -47,11 +47,19 @@ public class MonolithRunnerTests : IDisposable
         var previous = NoAwaitExceptions.Handler;
 
         var run = runner.Run(cancellation.Token);
+        string first;
+        string second;
 
-        var first = await GetWhenUp(ports.First);
-        var second = await GetWhenUp(ports.Second);
-        cancellation.Cancel();
-        await run;
+        try
+        {
+            first = await GetWhenUp(ports.First);
+            second = await GetWhenUp(ports.Second);
+        }
+        finally
+        {
+            cancellation.Cancel();
+            await run;
+        }
 
         // MonolithHostLifetime: the runner owns the signals, no host stops itself on SIGTERM.
         // The web root is the one of the executable for every host: the static web assets are published there.

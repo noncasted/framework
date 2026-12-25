@@ -33,13 +33,14 @@ public class DeployContext : IDeployContext
     // previous one go on and hand its deploy to the subscribers after the slow one.
     private readonly SemaphoreSlim _setLock = new(1, 1);
 
-    private ILifetime? _deployLifetime;
-    private Guid _deployId;
+    // Immutable reference holder read/written via Volatile so 16-byte Guid reads cannot tear and stay paired with
+    // their epoch lifetime.
+    private Epoch? _epoch;
 
-    public Guid DeployId => _deployId;
+    public Guid DeployId => Volatile.Read(ref _epoch)?.DeployId ?? Guid.Empty;
 
     public IReadOnlyLifetime DeployLifetime =>
-        _deployLifetime ?? throw new InvalidOperationException("Deploy not initialized");
+        Volatile.Read(ref _epoch)?.Lifetime ?? throw new InvalidOperationException("Deploy not initialized");
 
     public async Task Set(Guid deployId, IReadOnlyLifetime parentLifetime)
     {
@@ -58,29 +59,28 @@ public class DeployContext : IDeployContext
     // Not under the lock of Set: it only ends the current epoch, and a switch in progress stops at its next subscriber.
     public void Leave()
     {
-        if (_deployLifetime == null)
-            throw new InvalidOperationException("Deploy not initialized");
+        var epoch = Volatile.Read(ref _epoch) ?? throw new InvalidOperationException("Deploy not initialized");
 
-        if (_deployLifetime.IsTerminated == true)
+        if (epoch.Lifetime.IsTerminated == true)
             return;
 
-        _logger.LogWarning("[DeployContext] Left deploy {DeployId}", _deployId);
-        _deployLifetime.Terminate();
+        _logger.LogWarning("[DeployContext] Left deploy {DeployId}", epoch.DeployId);
+        epoch.Lifetime.Terminate();
     }
 
     private async Task Switch(Guid deployId, IReadOnlyLifetime parentLifetime)
     {
-        if (_deployId == deployId && _deployLifetime is { IsTerminated: false })
+        var current = Volatile.Read(ref _epoch);
+
+        if (current != null && current.DeployId == deployId && current.Lifetime.IsTerminated == false)
             return;
 
-        _deployLifetime?.Terminate();
+        current?.Lifetime.Terminate();
 
         // Child() removes its listener from the parent when the epoch lifetime ends, so repeated
         // epoch switches do not pile up callbacks on the long-lived parent.
         var newLifetime = parentLifetime.Child();
-
-        _deployLifetime = newLifetime;
-        _deployId = deployId;
+        Volatile.Write(ref _epoch, new Epoch(deployId, newLifetime));
 
         _logger.LogInformation("[DeployContext] Deploy id set to {DeployId}", deployId);
 
@@ -108,5 +108,11 @@ public class DeployContext : IDeployContext
                 throw;
             }
         }
+    }
+
+    private sealed class Epoch(Guid deployId, ILifetime lifetime)
+    {
+        public Guid DeployId { get; } = deployId;
+        public ILifetime Lifetime { get; } = lifetime;
     }
 }

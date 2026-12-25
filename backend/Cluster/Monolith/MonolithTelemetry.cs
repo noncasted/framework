@@ -92,16 +92,16 @@ public sealed class MonolithTelemetry : IAsyncDisposable
         return new MonolithTelemetry(provider, snapshot);
     }
 
-    private static bool WritesSnapshot(IReadOnlyList<IServiceProvider> hosts)
-    {
-        return hosts.Any(host => host.GetService<MetricsSnapshotRegistration>() != null &&
-                                 host.GetRequiredService<IHostEnvironment>().IsDevelopment());
-    }
-
     // Writes the last snapshot and flushes the exporters of the process.
     public ValueTask DisposeAsync()
     {
         _snapshot?.Dispose();
         return _services.DisposeAsync();
+    }
+
+    private static bool WritesSnapshot(IReadOnlyList<IServiceProvider> hosts)
+    {
+        return hosts.Any(host => host.GetService<MetricsSnapshotRegistration>() != null &&
+                                 host.GetRequiredService<IHostEnvironment>().IsDevelopment());
     }
 }

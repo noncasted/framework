@@ -36,6 +36,8 @@ public class DeployHealthChecker : BackgroundService
     private readonly CoordinatorHealthOptions _options;
     private readonly ILogger<DeployHealthChecker> _logger;
 
+    private bool _isReplaced;
+
     protected override async Task ExecuteAsync(CancellationToken cancellation)
     {
         var lifetime = cancellation.ToLifetime();
@@ -52,7 +54,7 @@ public class DeployHealthChecker : BackgroundService
             }
         }
 
-        while (lifetime.IsTerminated == false)
+        while (lifetime.IsTerminated == false && _isReplaced == false)
         {
             try
             {
@@ -71,10 +73,17 @@ public class DeployHealthChecker : BackgroundService
     // a failed deploy epoch switch propagates and stops the host (BackgroundService failure).
     public async Task Poll(IReadOnlyLifetime lifetime)
     {
+        if (_isReplaced)
+            return;
+
         var serviceName = _discovery.Self.Tag.ToString();
         var isCoordinator = _discovery.Self.Tag == ServiceTag.Coordinator;
 
         await CheckDeployEpoch(lifetime, serviceName, isCoordinator);
+
+        if (_isReplaced)
+            return;
+
         await CheckHeartbeat(serviceName, isCoordinator);
     }
 
@@ -123,6 +132,7 @@ public class DeployHealthChecker : BackgroundService
             }
 
             // What runs on the epoch of this coordinator (the online tracker) stops writing over the new coordinator.
+            _isReplaced = true;
             _deployContext.Leave();
             return;
         }

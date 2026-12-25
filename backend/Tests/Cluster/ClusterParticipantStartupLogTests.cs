@@ -61,10 +61,10 @@ public class ClusterParticipantStartupLogTests
 
             // Polls of the same missing set: the first logs, the next ones must not (the 25th logs again, 5 s later).
             await TestWait.Until(() => discovery.ReceivedCalls().Count(call => call.GetMethodInfo().Name == nameof(discovery.Push)) >= 4);
-            await startup.StopAsync(TestContext.Current.CancellationToken);
         }
         finally
         {
+            await startup.StopAsync(CancellationToken.None);
             NoAwaitExceptions.SetHandler(previousHandler);
         }
 

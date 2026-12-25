@@ -26,16 +26,15 @@ public class ServiceSlicesWriter<TData, TSlice> : Grain, IServiceSlicesWriter<TD
 
         return DeploymentStateRow.Change<TData>(_orleans, _messaging, deployId, identity, async value => {
             // A service that stopped without clearing its slice (crash) would stay in the data for the whole deploy:
-            // drop slices of services that are no longer alive in discovery.
+            // drop slices of services that are no longer alive in discovery (Get filters stale members on its clock).
             var members = await _orleans.GetGrain<IServiceDiscoveryStorage>(deployId).Get();
-            var aliveSince = DateTime.UtcNow - ServiceDiscoveryStorage.StaleThreshold;
 
             foreach (var id in value.Slices.Keys.ToList())
             {
                 if (id == serviceId)
                     continue;
 
-                if (members.TryGetValue(id, out var member) == false || member.UpdateTime < aliveSince)
+                if (members.ContainsKey(id) == false)
                     value.RemoveSlice(id);
             }
 

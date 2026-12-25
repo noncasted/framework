@@ -28,6 +28,9 @@ public class DeploymentState<T> : SharedViewableProperty<T>, IDeploymentState<T>
     private readonly IMessaging _messaging;
     private readonly SemaphoreSlim _writeLock = new(1, 1);
 
+    protected readonly IOrleans _orleans;
+    protected readonly ILogger _logger;
+
     // Values are applied from the loading epoch, own writes and channel deliveries, on different threads, and the pages of
     // the console subscribe on theirs: _gate of SharedViewableProperty is taken around the synchronous apply (epoch check +
     // watermark + Set + listeners), never across an await. Without it the watermark check-then-set let an older value
@@ -38,12 +41,9 @@ public class DeploymentState<T> : SharedViewableProperty<T>, IDeploymentState<T>
     private Epoch? _epoch;
     private volatile bool _isInitialized;
 
-    protected readonly IOrleans _orleans;
-    protected readonly ILogger _logger;
-
-    protected Guid _deployId;
-
     public bool IsInitialized => _isInitialized;
+
+    protected Guid DeployId => Volatile.Read(ref _epoch)?.DeployId ?? Guid.Empty;
 
     protected virtual StateIdentity CreateStateIdentity(Guid deployId)
     {
@@ -71,10 +71,7 @@ public class DeploymentState<T> : SharedViewableProperty<T>, IDeploymentState<T>
         var epoch = new Epoch(newDeployId, CreateStateIdentity(newDeployId), new DeploymentStateChannelId<T>(newDeployId));
 
         lock (_gate)
-        {
-            _epoch = epoch;
-            _deployId = newDeployId;
-        }
+            Volatile.Write(ref _epoch, epoch);
 
         // Listening before the read: an update published while the read runs is not lost, the watermark keeps the
         // newer of the two. A gap of the channel (missed updates) reloads the value from the database.
@@ -83,27 +80,6 @@ public class DeploymentState<T> : SharedViewableProperty<T>, IDeploymentState<T>
 
         await Load(epoch);
         _isInitialized = true;
-    }
-
-    private async Task Load(Epoch epoch)
-    {
-        var state = await _orleans.StateStorage.Read<AddressableStateValue>(epoch.Identity);
-
-        lock (_gate)
-        {
-            if (_epoch != epoch)
-                return;
-
-            if (state.IsInitialized == true)
-            {
-                ApplyLocked(epoch, state);
-                return;
-            }
-
-            // Nothing stored for this epoch and nothing came on its channel: the value of the previous epoch goes.
-            if (epoch.LastApplied == default)
-                Set(new T());
-        }
     }
 
     public virtual async Task SetValue(T value)
@@ -136,7 +112,7 @@ public class DeploymentState<T> : SharedViewableProperty<T>, IDeploymentState<T>
                 }
             }
 
-            await _messaging.PublishChannel(epoch.ChannelId, state);
+            await ChannelPublishRetry.Publish(_messaging, epoch.ChannelId, state, _logger, typeof(T).Name);
         }
         catch (Exception e)
         {
@@ -173,6 +149,27 @@ public class DeploymentState<T> : SharedViewableProperty<T>, IDeploymentState<T>
                 return false;
 
             return ApplyLocked(_epoch, state);
+        }
+    }
+
+    private async Task Load(Epoch epoch)
+    {
+        var state = await _orleans.StateStorage.Read<AddressableStateValue>(epoch.Identity);
+
+        lock (_gate)
+        {
+            if (_epoch != epoch)
+                return;
+
+            if (state.IsInitialized == true)
+            {
+                ApplyLocked(epoch, state);
+                return;
+            }
+
+            // Nothing stored for this epoch and nothing came on its channel: the value of the previous epoch goes.
+            if (epoch.LastApplied == default)
+                Set(new T());
         }
     }
 

@@ -66,7 +66,7 @@ public class ServiceSlicedState<TData, TSlice> : DeploymentState<TData>, IServic
             if (IsInitialized == false)
                 throw new InvalidOperationException($"{typeof(TData).Name} is not attached to a deploy yet");
 
-            var deployId = _deployId;
+            var deployId = DeployId;
             var writer = _orleans.GetGrain<IServiceSlicesWriter<TData, TSlice>>(deployId);
             var state = await writer.SetSlice(_serviceId, slice);
 

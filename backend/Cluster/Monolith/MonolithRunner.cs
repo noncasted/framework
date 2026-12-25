@@ -30,10 +30,10 @@ public class MonolithRunner
         _hosts = hosts;
     }
 
+    private static readonly PosixSignal[] _shutdownSignals = [PosixSignal.SIGTERM, PosixSignal.SIGINT, PosixSignal.SIGQUIT];
+
     private readonly IConfiguration _configuration;
     private readonly IReadOnlyList<MonolithHost> _hosts;
-
-    private static readonly PosixSignal[] ShutdownSignals = [PosixSignal.SIGTERM, PosixSignal.SIGINT, PosixSignal.SIGQUIT];
 
     // The configuration of the process: appsettings.json next to the binaries, the variables, the command line.
     public static MonolithRunner Create(string[] args, IReadOnlyList<MonolithHost> hosts)
@@ -56,7 +56,7 @@ public class MonolithRunner
         using var shutdown = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
 
         // Cancel = true: the runtime does not end the process, the hosts stop gracefully and Run returns.
-        var signals = ShutdownSignals.Select(signal => PosixSignalRegistration.Create(signal, context => {
+        var signals = _shutdownSignals.Select(signal => PosixSignalRegistration.Create(signal, context => {
                                          context.Cancel = true;
                                          shutdown.Cancel();
                                      }))
@@ -76,23 +76,41 @@ public class MonolithRunner
     private async Task RunUntilShutdown(CancellationToken shutdown)
     {
         // Every host is built before any starts: a broken role fails the process before it serves anything.
-        var apps = _hosts.Select(host => (host.Tag, App: Build(host))).ToList();
-
-        await using var telemetry = MonolithTelemetry.Create(_configuration, apps.Select(app => app.App.Services).ToList());
-        var logger = telemetry.Logs.CreateLogger<MonolithRunner>();
-
-        // One handler for the background tasks of all roles, before any ClusterParticipantStartup would install the
-        // logger of its own host (it keeps a handler that is there).
-        var previousHandler = NoAwaitExceptions.Handler;
-        NoAwaitExceptions.SetHandler(e => logger.LogCritical(e, "[NoAwait] Unobserved background task failed"));
+        var apps = new List<(ServiceTag Tag, WebApplication App)>(_hosts.Count);
+        MonolithTelemetry telemetry;
 
         try
         {
-            await RunAll(apps, logger, shutdown);
+            foreach (var host in _hosts)
+                apps.Add((host.Tag, Build(host)));
+
+            telemetry = MonolithTelemetry.Create(_configuration, apps.Select(app => app.App.Services).ToList());
         }
-        finally
+        catch
         {
-            NoAwaitExceptions.SetHandler(previousHandler);
+            foreach (var (_, app) in apps)
+                await app.DisposeAsync();
+
+            throw;
+        }
+
+        await using (telemetry)
+        {
+            var logger = telemetry.Logs.CreateLogger<MonolithRunner>();
+
+            // One handler for the background tasks of all roles, before any ClusterParticipantStartup would install the
+            // logger of its own host (it keeps a handler that is there).
+            var previousHandler = NoAwaitExceptions.Handler;
+            NoAwaitExceptions.SetHandler(e => logger.LogCritical(e, "[NoAwait] Unobserved background task failed"));
+
+            try
+            {
+                await RunAll(apps, logger, shutdown);
+            }
+            finally
+            {
+                NoAwaitExceptions.SetHandler(previousHandler);
+            }
         }
     }
 

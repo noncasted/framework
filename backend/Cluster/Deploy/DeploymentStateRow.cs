@@ -41,7 +41,7 @@ public static class DeploymentStateRow
         var next = Create(orleans.Serializer, value, stored.UpdateDate);
 
         await orleans.StateStorage.Write(identity, next);
-        await messaging.PublishChannel(new DeploymentStateChannelId<T>(deployId), next);
+        await ChannelPublishRetry.Publish(messaging, new DeploymentStateChannelId<T>(deployId), next, orleans.Logger, typeof(T).Name);
 
         return next;
     }

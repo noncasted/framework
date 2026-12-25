@@ -12,14 +12,14 @@ public class OnlineCounter
             _days.Add(day.Day, day);
     }
 
-    public const int HoursKept = 48;
-    public const int DaysKept = 30;
-
     private readonly SortedDictionary<int, OnlineDayState> _days = new();
     private readonly HashSet<int> _changed = new();
 
     private int _current;
     private int? _lastDay;
+
+    public const int HoursKept = 48;
+    public const int DaysKept = 30;
 
     public static int DayOf(DateTime utc)
     {

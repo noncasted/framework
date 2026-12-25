@@ -59,22 +59,24 @@ public class ClusterFeatures : DeploymentState<ClusterFeaturesState>, IClusterFe
 
     protected override void OnUpdate(AddressableStateValue state)
     {
+        var deployId = DeployId;
+
         _logger.LogInformation(
             "[ClusterFeatures] Received remote update for deploy {DeployId}",
-            _deployId);
+            deployId);
 
         if (TryApplyUpdate(state) == false)
         {
             _logger.LogInformation(
                 "[ClusterFeatures] Skipped stale remote update for deploy {DeployId} (sent {Sent:O})",
-                _deployId, state.UpdateDate);
+                deployId, state.UpdateDate);
             return;
         }
 
         _logger.LogInformation(
             "[ClusterFeatures] Remote update applied for deploy {DeployId}: " +
             "AcceptingConnections={Accepting}, SideEffects={SideEffects}",
-            _deployId,
+            deployId,
             Value.AcceptingConnections,
             Value.SideEffectsEnabled);
     }
@@ -96,7 +98,7 @@ public class ClusterFeatures : DeploymentState<ClusterFeaturesState>, IClusterFe
         if (IsInitialized == false)
             throw new InvalidOperationException("Cluster features not attached to a deploy yet");
 
-        var deployId = _deployId;
+        var deployId = DeployId;
 
         _logger.LogInformation("[ClusterFeatures] Applying {Patch} for deploy {DeployId}", patch, deployId);
 
