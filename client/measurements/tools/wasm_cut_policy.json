@@ -72,7 +72,6 @@
   "protectedAssemblies": [
     "UnityEngine.UI",
     "Unity.TextMeshPro",
-    "UnityEngine.CoreModule",
     "UnityEngine.UIModule",
     "UnityEngine.UICommonModule",
     "UnityEngine.AudioModule",
@@ -80,9 +79,7 @@
     "UnityEngine.TextCoreFontEngineModule",
     "UnityEngine.TextRenderingModule",
     "UnityEngine.InputLegacyModule",
-    "UnityEngine.AnimationModule",
-    "System.Linq",
-    "System.Collections"
+    "UnityEngine.AnimationModule"
   ],
   "strippableAssemblies": [],
   "protectedNativePatterns": [
@@ -112,7 +109,11 @@
     "IBinary(Integer|Float)ParseAndFormatInfo",
     "System\\.RuntimeType::GetMethods",
     "MethodBase::get_MethodImplementationFlags",
-    "BindingsAllocator_CUSTOM_AllocateCoreString"
+    "BindingsAllocator_CUSTOM_AllocateCoreString",
+    "::\\.cctor\\(\\)$",
+    "(?i)_custom_",
+    "ProxyFunctionPointers_|_UnmanagedCallers_",
+    "System\\.(?:Globalization\\.(?:TimeSpan|DateTime)|DateTime|TimeSpan|Number|Enum|Guid|Convert)::"
   ],
   "unboundedNativePatterns": [
     "RuntimeSerializationCommandInfo|ExecuteSerializationCommands",
@@ -128,10 +129,6 @@
     "^UI::",
     "CanvasGroup::|CanvasRenderer::|Canvas::|RectTransform::",
     "^(?:GameObject|MonoBehaviour|Behaviour|Transform|Unity::Component)::(?:~|Release|Activate|Deactivate|Awake|SetActive|Send|GetComponent|Broadcast|CheckConsistency)",
-    "::\\.cctor\\(\\)$",
-    "(?i)_custom_",
-    "ProxyFunctionPointers_|_UnmanagedCallers_",
-    "System\\.(?:Globalization\\.(?:TimeSpan|DateTime)|DateTime|TimeSpan|Number|Enum|Guid|Convert)::",
     "_AdjustorThunk$",
     "^UnresolvedVirtualCall_"
   ],

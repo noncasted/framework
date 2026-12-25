@@ -308,3 +308,88 @@ This includes omitting the UI and 2D physics from the scene.
 - A variant with Addressables and the client core of the framework (the container, scopes), which the scene does
   not have, so their cost per version is measured too.
 - Each new Unity release: `tools/measure.py <version>`, then this file.
+
+## 7000.0.0b2 and sub-2 MiB / split-boot research (2026-12-25)
+
+- **Unity `7000.0.0b2` is smaller than `b1`**: `base` dropped `-873 KiB` brotli (`5,352 -> 4,479 KiB`) because `b2`
+  enables Invariant Globalization by default for WebGL and no longer ships `icudt.dat` or BCL ICU.
+- **The `+471 KiB` `wasm.br` jump in `aggressive-cut` (`1,046 -> 1,517 KiB`) is policy hardening, not Unity**:
+  under the identical Dec 17 `wasm_cut_policy.json`, `b2` produces `1,056.0 KiB` wasm.br (`1,399.3 KiB` gzip, smoke
+  `ready` 2.0 s, 0 errors) vs `b1`'s `1,046.4 KiB` (`+9.6 KiB` br). Between Dec 17 and Dec 25, `wasm_cut_policy.json`
+  added `il2cpp` + `anonymous` categories (`+364.1 KiB` raw), `protectedAssemblies` with unbounded closure
+  (`+275.8 KiB`), `game`/`framework` unbounded closure (`+165.6 KiB`), and `unboundedNativePatterns` (`+654.9 KiB`,
+  led by `RuntimeSerializationCommandInfo`, `ProxyFunctionPointers_|_UnmanagedCallers_`, `(?i)_custom_`, `System.*`,
+  and `VirtualRedirectTransfer`), plus `-89.4 KiB` less post-strip dead-data zeroing.
+- **Targeted stripping on `b2`**: stripping unobserved `EntitiesModule` + `ManagedKernelModule` + `U2DRuntimeModule`
+  + `GenerateTypeTreeTransfer` saves `-105.8 KiB` br (`-157.7 KiB` gz, smoke `ready` 1.8 s), though `257.9 KiB` raw
+  of Entity/ECS/Kernel code is actively executed at boot by Unity 7 and `GenerateTypeTreeTransfer` is still required
+  by games using ContentBundles. Narrowing over-broad unbounded policy rules saves `-178.3 KiB` br (`-265.8 KiB` gz,
+  smoke `ready` 1.9 s). Initial-build shaders are negligible (`14.2 KiB` raw on `b2`, `15.1 KiB` on `mines-leader`).
+- **Binaryen `wasm-split` (v124) works out of the box on Unity 7 IL2CPP WASM**:
+  - `7000.0.0b2` primary (`--no-placeholders`): `1,005.8 KiB` br (`1,325.2 KiB` gz, `1,687 KiB` total initial
+    download — sub-2 MiB), boots alone in Chromium (`smoke.mjs` `ready`, 0 errors) and links `secondary.wasm.br`
+    (`1,079.4 KiB` br) via `WebAssembly.instantiate(sec, { primary: primaryInstance.exports })` in `6.7 ms`.
+  - `mines-leader` (`7000.0.0b2`, `2,695.8 KiB` cut `ship` wasm.br) split by merged desktop+Android+iOS boot profiles:
+    primary drops to **`1,504.2 KiB` br** (`-1,191.6 KiB` / `-44.2%`), bringing full-game initial download to
+    **`2,697 KiB` (~2.63 MiB, < 3 MiB)** and cutting V8 compile time from `21.8 ms` to `8.6 ms` (`-60.5%`).
+- **`ContainerGenerator` and reactive generics are already lean**: `static abstract IGeneratedScope.Create` is
+  implemented; on `mines-leader`, all DI (`57.0 KiB` raw) + `Framework.Common` (`22.8 KiB` raw; `ViewableProperty`
+  `1.6 KiB`) total ~`21 KiB` br. Real managed generic bloat is `System.Collections.Generic` (`257.7 KiB`),
+  `MemoryPack` (`192.1 KiB` + `53.7 KiB` metadata strings), `UniTask` (`144.0 KiB`), and `System.Linq` (`102.8 KiB`).
+
+## WASM SIMD (`-msimd128`) tradeoff and `QuadMesh` WebGL verification (`7000.0.0b2`, 2026-12-25)
+
+Measured with `tools/bench.py --unity 7000.0.0b2 --runs 2` comparing `microbench` (baseline `Optimize Size`,
+`DiskSizeMaxLTO` `-Oz`) against `microbench-simd` (adding `webGLEmscriptenArgs: "-msimd128"` and
+`additionalIl2CppArgs: "--compiler-flags=-msimd128"`). Both runs reached `ready` in headless Chromium (SwiftShader)
+with **0 browser/WebGL errors** and identical grand checksum `7602599698179406061`.
+
+### Why `-msimd128` is already active on Unity `7000.0.0b2`
+
+- **Unity `7000.0.0b2` ships only Wasm 2023 (`wasm23`) engine variations** (`modules_wasm23_optsize`, etc.) and
+  unconditionally passes `-msimd128 -msse4.2` to both `C_WebGL_wasm` (`GameAssembly`) and `Link_WebGL_wasm` (`emcc`):
+  - `microbench` Bee DAG: `GameAssembly` `count(-msimd128)=1`, `Link` `count(-msimd128)=1`.
+  - `microbench-simd` Bee DAG: `GameAssembly` `count(-msimd128)=2`, `Link` `count(-msimd128)=2`.
+- **`wasm-dis` binary proof**: both final stripped `.wasm` binaries contain **32,035** SIMD (`v128`/`*x4`/`*x2`)
+  instructions (`microbench` raw `8,969,674 B` vs `microbench-simd` raw `8,969,747 B`, `+73 B`).
+- **Why `-Oz` does not auto-vectorize managed loops**: LLVM's `-Oz` (`minsize`) suppresses loop and SLP
+  auto-vectorization even when `-msimd128` (and `-fvectorize -fslp-vectorize`) is active (direct probe with Unity's
+  bundled `clang++ --target=wasm32-unknown-emscripten`: `0` SIMD lines under `-Oz -msimd128` and
+  `-Oz -msimd128 -fvectorize -fslp-vectorize`, vs `21` SIMD lines under `-O2 -msimd128`). The 32,035 SIMD
+  instructions in the shipped binary come from precompiled engine modules, explicit intrinsics, and 16-byte
+  `v128` zero/copy lowers.
+
+### Build size delta (`microbench` vs `microbench-simd`, KiB)
+
+| Artifact | `microbench` Raw / Gzip / Br | `microbench-simd` Raw / Gzip / Br | Delta (Raw / Gzip / Br) |
+|---|---:|---:|---:|
+| WASM | 8,759.45 / 3,346.83 / 2,467.14 | 8,759.52 / 3,346.71 / 2,466.22 | +0.07 / -0.12 / -0.92 |
+| `global-metadata.dat` | 2,681.82 / 828.16 / 650.56 | 2,681.82 / 828.16 / 650.56 | 0.00 / 0.00 / 0.00 |
+| Data (`.data`) | 3,437.05 / 1,212.38 / 985.85 | 3,437.05 / 1,212.31 / 987.68 | 0.00 / -0.07 / +1.83 |
+| **Total Download** | **12,540.37 / 4,641.85 / 3,543.10** | **12,540.44 / 4,641.66 / 3,543.99** | **+0.07 / -0.19 / +0.89** |
+
+### Per-case runtime & `QuadMesh` WebGL verification (quiet 2-run medians)
+
+| Case | `microbench` | `microbench-simd` | Delta | Alloc / Heap Δ (B/op) | Checksum |
+|---|---:|---:|---:|---:|---|
+| `ScopeBuild` | 609.4 ns/op | 615.6 ns/op | +1.0% | 0.0 / 201.5 | `8128424000` |
+| `Updater` | 1.71 us/op | 1.71 us/op | 0.0% | 0.0 / 0.3 | `25728000` |
+| `EventSource` | 125.7 ns/op | 126.0 ns/op | +0.2% | 0.0 / 0.0 | `405002700000` |
+| `ViewableProperty` | 160.6 ns/op | 160.6 ns/op | 0.0% | 0.0 / 0.0 | `32000400000` |
+| `Lifetime` | 96.9 ns/op | 97.5 ns/op | +0.6% | 0.0 / 113.3 | `80000` |
+| `NetworkObjectsCollection` | 460.0 ns/op | 456.2 ns/op | -0.8% | 0.0 / 64.4 | `800140000` |
+| `WebRtcFraming` | 3.63 us/op | 3.32 us/op | -8.5% | 0.0 / 8196.1 | `21675000` |
+| `QuadMesh` (256/192 quads) | 9.60 us/op | 6.60 us/op | noise | 0.0 / 0.0 | `1716000` |
+
+- **`QuadMesh` WebGL smoke**: `BenchQuadMesh` (`Global.Rendering.QuadMesh` with per-vertex `Color32` + `Vector2` UVs,
+  alternating 256 and 192 quads per iteration to exercise both grow and shrink-indices-before-vertices upload paths)
+  runs cleanly on headless Chromium WebGL with **0 OOB/WebGL errors**, **0.0 B alloc/op**, and **0.0 B heap Δ/op**.
+  Games using `QuadMesh` with WebGL submodule stripping must keep both `Mesh Script Bindings` and
+  `Mesh Advanced Editing API` (stripping the latter stubs `Mesh.get_subMeshCount`/`set_subMeshCount`/`get_vertexCount`).
+- **Decision (Go/No-Go for manual `-msimd128` in games)**: **No-Go** on adding manual `-msimd128` flags to game
+  build profiles on Unity `7000.0.0b2`. Wasm 2023 (`-msimd128 -msse4.2`) is already enabled by default in Unity 7, so
+  adding `-msimd128` is a redundant no-op (identical 32,035 SIMD instructions, ~0 KiB download delta, no speedup
+  beyond run-to-run noise). Switching from `-Oz` (`DiskSizeMaxLTO`) to `-O2` to unlock auto-vectorization is not
+  recommended globally because it sacrifices the `-Oz` download budget.
+
+

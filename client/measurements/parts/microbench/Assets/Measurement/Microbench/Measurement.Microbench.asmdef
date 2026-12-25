@@ -1,0 +1,15 @@
+{
+    "name": "Measurement.Microbench",
+    "rootNamespace": "Measurement",
+    "references": [
+        "Measurement.Runtime",
+        "Framework.Common",
+        "Framework.Shared",
+        "Internal",
+        "Internal.Network",
+        "Internal.Rendering",
+        "UniTask"
+    ],
+    "autoReferenced": true,
+    "allowUnsafeCode": false
+}

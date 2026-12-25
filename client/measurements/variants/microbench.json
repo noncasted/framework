@@ -1,0 +1,59 @@
+{
+  "description": "WebGL IL2CPP (Optimize Size) microbenchmark variant exercising framework hot paths (ScopeBuild, Updater, EventSource, ViewableProperty, Lifetime, NetworkObjectsCollection, WebRtcFraming, QuadMesh)",
+  "parts": [
+    "microbench"
+  ],
+  "packages": {
+    "com.noncasted.framework.core": "framework:client/core",
+    "com.noncasted.framework.shared": "framework:shared",
+    "com.noncasted.framework.network": "framework:client/modules/network",
+    "com.noncasted.framework.rendering": "framework:client/modules/rendering",
+    "com.unity.2d.aseprite": "8.0.1",
+    "com.unity.nuget.newtonsoft-json": "3.2.2",
+    "com.unity.scriptablebuildpipeline": "4.0.1",
+    "com.unity.modules.accessibility": null,
+    "com.unity.modules.adaptiveperformance": null,
+    "com.unity.modules.ai": null,
+    "com.unity.modules.androidjni": null,
+    "com.unity.modules.animation": null,
+    "com.unity.modules.director": null,
+    "com.unity.modules.particlesystem": null,
+    "com.unity.modules.physics": null,
+    "com.unity.modules.physics2d": null,
+    "com.unity.modules.physicscore2d": null,
+    "com.unity.modules.screencapture": null,
+    "com.unity.modules.tilemap": null,
+    "com.unity.modules.timelinefoundation": null,
+    "com.unity.modules.umbra": null,
+    "com.unity.modules.unityanalytics": null,
+    "com.unity.modules.unitywebrequestassetbundle": null,
+    "com.unity.modules.unitywebrequesttexture": null,
+    "com.unity.modules.unitywebrequestwww": null,
+    "com.unity.modules.video": null
+  },
+  "strip": [
+    "base.txt",
+    "aggressive.txt",
+    "physics2d.txt"
+  ],
+  "overrides": [
+    {
+      "from": "6000.0.0a1",
+      "why": "QuadMesh calls Mesh.SetVertices/SetColors/SetUVs/SetIndices/GetIndexCount from script: Mesh Script Bindings must stay",
+      "keep": [
+        "Mesh Script Bindings",
+        "Mesh Advanced Editing API"
+      ]
+    },
+    {
+      "from": "7000.0.0a16",
+      "why": "the .NET 10 BCL of Unity 7000.0.0a16 loads ICU at the start (AppContext setup with icudt.dat): with the submodule ICU stripped the player stops with 'Unable to load required ICU Globalization data'",
+      "keep": [
+        "ICU"
+      ]
+    }
+  ],
+  "profile": {
+    "il2cppCodeGeneration": 1
+  }
+}
