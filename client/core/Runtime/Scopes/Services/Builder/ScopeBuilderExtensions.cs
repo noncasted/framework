@@ -49,7 +49,10 @@ public static class ScopeBuilderExtensions
         [ContainerPrimitive(ContainerPrimitive.Instantiate)]
         public GameObject Instantiate(string name)
         {
+            // TODO(I17): replace runtime GameObject creation with prefab/pool
+#pragma warning disable FWR013
             var instance = new GameObject(name);
+#pragma warning restore FWR013
             builder.Binder.MoveToModules(instance);
 
             return instance;

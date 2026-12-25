@@ -28,7 +28,7 @@ public sealed partial class WebGlCompatibilityAnalyzer : DiagnosticAnalyzer
         {
             var assemblyName = start.Compilation.AssemblyName;
 
-            if (assemblyName != null && IsEditorAssembly(assemblyName))
+            if (ClientRuntime.IsEditorAssembly(assemblyName))
                 return;
 
             var symbols = WellKnownSymbols.Create(start.Compilation);
@@ -61,7 +61,7 @@ public sealed partial class WebGlCompatibilityAnalyzer : DiagnosticAnalyzer
         if (CodeKind.IsTestOrBenchmark(tree, assemblyName, context.Options))
             return false;
 
-        if (IsEditorPath(tree.FilePath))
+        if (ClientRuntime.IsEditorPath(tree.FilePath))
             return false;
 
         var config = context.Options.AnalyzerConfigOptionsProvider.GetOptions(tree);
@@ -210,7 +210,10 @@ public sealed partial class WebGlCompatibilityAnalyzer : DiagnosticAnalyzer
         {
             Report(context, Rules.WebGlBlockingWait, propRef.Syntax.GetLocation(), "System.Threading.Tasks.ValueTask<T>.Result",
                 "await the task instead of blocking on .Result");
+            return;
         }
+
+        CheckNetworkingProperty(context, prop, propRef.Instance?.Type, propRef.Syntax.GetLocation(), s);
     }
 
     private static bool IsInsideNameOf(IOperation operation)
@@ -239,28 +242,6 @@ public sealed partial class WebGlCompatibilityAnalyzer : DiagnosticAnalyzer
         for (var current = type; current != null; current = current.BaseType)
         {
             if (SymbolEqualityComparer.Default.Equals(current.OriginalDefinition, target))
-                return true;
-        }
-
-        return false;
-    }
-
-    private static bool IsEditorAssembly(string assemblyName)
-    {
-        var name = assemblyName.ToLowerInvariant();
-        return name == "editor"
-            || name.EndsWith(".editor", StringComparison.Ordinal)
-            || name.EndsWith("-editor", StringComparison.Ordinal)
-            || name.Contains(".editor.");
-    }
-
-    private static bool IsEditorPath(string path)
-    {
-        var segments = path.Replace('\\', '/').Split('/');
-
-        for (var i = 0; i < segments.Length - 1; i++)
-        {
-            if (segments[i].Equals("editor", StringComparison.OrdinalIgnoreCase))
                 return true;
         }
 

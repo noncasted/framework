@@ -17,6 +17,8 @@ public static class UnityLogOutput
     [HideInCallstack]
     public static void Write(LogCategory category, LogLevel level, string message, Exception exception)
     {
+        // Primary Unity console logging sink for the framework Logs pipeline.
+#pragma warning disable FWR012
         if (message == null)
         {
             Debug.LogException(exception);
@@ -43,5 +45,6 @@ public static class UnityLogOutput
 
         if (exception != null)
             Debug.LogException(exception);
+#pragma warning restore FWR012
     }
 }

@@ -1,8 +1,8 @@
 # Logging
 
 The logger of the client: `client/core/Runtime/Logging` (assembly `Internal`, namespace `Internal`). The code of a game logs
-through it, runtime and Editor, not through `Debug.Log*` (release 0.15.0, step 4). What stays on `Debug.Log*`: a call with a context
-object (`Debug.Log(text, gameObject)`, the console of the editor highlights it) and the code of an `ILogSink`.
+through it, runtime and Editor, not through `Debug.Log*` (release 0.15.0, step 4; enforced by `FWR012` for `Debug.Log*` and `Console.Write*`). What stays on `Debug.Log*`: a call with a context
+object (`Debug.Log(text, gameObject)`, the console of the editor highlights it) and the code of an `ILogSink` — mark those sites with `#pragma warning disable FWR012` and a short rationale comment.
 
 ## Getting a log
 

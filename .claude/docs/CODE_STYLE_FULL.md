@@ -104,16 +104,16 @@ no attribute. See `COMMON_ORLEANS.md`.
   code and tests have no limit.
 - One top-level type per file, the file is named after it. Allowed together: `IX` + `X`, `X` + `XExtensions`.
 - Use file-scoped namespaces (`namespace Foo;`, enforced via `IDE0161` in `.editorconfig` for owned sources).
-- Multi-method extension groups on the same receiver type use C# 14 `extension(...)` blocks; single-method extension classes
-  and `IScopeBuilder` / `IBuilder` / `IEntityBuilder` extension groups parsed by `ContainerGenerator` keep classic
-  `this T` syntax.
+- Multi-method extension groups on the same receiver type use C# 14 `extension(...)` blocks (`ContainerGenerator`
+  supports `extension(IBuilder)`, `extension(IScopeBuilder)`, and `extension(IEntityBuilder)` blocks); single-method
+  extension classes keep classic `this T` syntax.
 
 ## Async
 
 - A method returning `UniTask` / `Task` has no `Async` suffix, on the client and the backend. The exception is an override or
   an implementation of a foreign API (`OnActivateAsync`).
 - A task that is not awaited ends with `.NoAwait()`, never `.Forget()`.
-- No `async void`.
+- No `async void` (enforced by `FWR011`; automated fix in `Analyzers.CodeFixes`).
 
 ```csharp
 public void StartAnimation()
@@ -139,7 +139,7 @@ An unexpected state throws, and the exception goes up. There are no defensive nu
 - a user-facing error of the console (`ToastService`);
 - `OperationCanceledException` of a wait, when the end of its lifetime is the expected path.
 
-A `catch` logs the exception or passes it on, and states its reaction. It is never empty and never returns `null` or a default to hide
+A `catch` logs the exception or passes it on, and states its reaction. It is never empty (enforced by `FWR010`, exempting `OperationCanceledException` and tests) and never returns `null` or a default to hide
 the failure. Graceful degradation appears only when the user asked for it.
 
 ## Collections: Initialize Inline
@@ -153,6 +153,8 @@ private List<Item> _items;
 ```
 
 ## Dictionary Lookup: TryGetValue
+
+Enforced by `FWR015` (`ContainsKey` + indexer double lookup; automated fix in `Analyzers.CodeFixes`).
 
 ```csharp
 // WRONG - two lookups

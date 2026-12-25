@@ -90,7 +90,10 @@ public class ClientOutdatedNotice : IClientOutdatedNotice
 
     private GameObject CreateCanvas()
     {
+        // Documented P3 exception: protocol-mismatch notice must display without relying on game prefabs/bundles.
+#pragma warning disable FWR013
         var gameObject = new GameObject("ClientOutdatedNotice", typeof(RectTransform));
+#pragma warning restore FWR013
         Object.DontDestroyOnLoad(gameObject);
 
         var canvas = gameObject.AddComponent<Canvas>();
@@ -173,7 +176,10 @@ public class ClientOutdatedNotice : IClientOutdatedNotice
 
     private static RectTransform CreateRect(string name, Transform parent)
     {
+        // Documented P3 exception: protocol-mismatch notice UI node built without a prefab asset.
+#pragma warning disable FWR013
         var gameObject = new GameObject(name, typeof(RectTransform));
+#pragma warning restore FWR013
         var rect = (RectTransform)gameObject.transform;
         rect.SetParent(parent, false);
 

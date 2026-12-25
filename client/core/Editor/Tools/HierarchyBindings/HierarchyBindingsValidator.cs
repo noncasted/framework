@@ -77,8 +77,11 @@ public static class HierarchyBindingsValidator
                 var context = assetContext != null ? assetContext : bindings;
                 var location = $"{assetPath} > {HierarchyBindingsTarget.NamePath(bindings.gameObject)} ({bindings.GetType().Name})";
 
+                // Editor validator passes Unity Object context so clicking the console entry pings the asset.
+#pragma warning disable FWR012
                 foreach (var problem in problems)
                     Debug.LogError($"[{LogTag}] {location}: {problem}", context);
+#pragma warning restore FWR012
 
                 errors += problems.Count;
             }

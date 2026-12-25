@@ -39,7 +39,10 @@ internal static class HierarchyBindingsSceneBatch
 
             if (type == null)
             {
+                // Editor batch tool passes Unity Object context so clicking the console entry pings the component.
+#pragma warning disable FWR012
                 Debug.LogError($"[{LogTag}] Failed to resolve the generated type.", component);
+#pragma warning restore FWR012
                 continue;
             }
 
@@ -47,8 +50,11 @@ internal static class HierarchyBindingsSceneBatch
             // another, and the last one would win.
             if (types.Add(type.FullName) == false)
             {
+                // Editor batch tool passes Unity Object context so clicking the console entry pings the component.
+#pragma warning disable FWR012
                 Debug.LogError($"[{LogTag}] '{type.FullName}' is used by more than one object. Skipped.",
                     component);
+#pragma warning restore FWR012
                 continue;
             }
 

@@ -46,7 +46,10 @@ internal static class HierarchyBindingsPreparation
                 out var describeError) ==
             false)
         {
+            // Editor generator passes Unity Object context so clicking the console entry pings the root object.
+#pragma warning disable FWR012
             Debug.LogError($"[{LogTag}] {describeError}", root);
+#pragma warning restore FWR012
             return false;
         }
 
@@ -61,7 +64,10 @@ internal static class HierarchyBindingsPreparation
         {
             if (target == null)
             {
+                // Editor generator passes Unity Object context so clicking the console entry pings the root object.
+#pragma warning disable FWR012
                 Debug.LogError($"[{LogTag}] {openError}", root);
+#pragma warning restore FWR012
                 return false;
             }
 
@@ -88,8 +94,11 @@ internal static class HierarchyBindingsPreparation
 
         if (code == null)
         {
+            // Editor generator passes Unity Object context so clicking the console entry pings the root object.
+#pragma warning disable FWR012
             foreach (var error in errors)
                 Debug.LogError($"[{LogTag}] {error}", root);
+#pragma warning restore FWR012
 
             return false;
         }
@@ -100,7 +109,10 @@ internal static class HierarchyBindingsPreparation
 
         if (fileConflict != null)
         {
+            // Editor generator passes Unity Object context so clicking the console entry pings the root object.
+#pragma warning disable FWR012
             Debug.LogError($"[{LogTag}] {fileConflict}", root);
+#pragma warning restore FWR012
             return false;
         }
 
@@ -116,9 +128,14 @@ internal static class HierarchyBindingsPreparation
         var isBoundStale = boundHash != structureHash || emptyReferences > 0;
 
         if (emptyReferences > 0)
+        {
+            // Editor generator passes Unity Object context so clicking the console entry pings the root object.
+#pragma warning disable FWR012
             Debug.LogWarning(
                 $"[{LogTag}] {typeName} on '{root.name}' in {assetPath} holds {emptyReferences} empty " +
                 "references: binding again.", root);
+#pragma warning restore FWR012
+        }
 
         if (changed || bindUnchanged || isBoundStale)
         {

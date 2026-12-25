@@ -534,5 +534,36 @@ internal static class WebGlCompatibilityCases
             valueTaskBlockingSource,
             new[] { "FWR009@9", "FWR009@10", "FWR009@11", "FWR009@12", "FWR009@13", "FWR009@14", "FWR009@15" },
             defines: WebGl);
+
+        // --- 15. Property access on passed-in HttpClient / WebClient / WebRequest (I69) ---
+        var httpPropsSource = new[]
+        {
+            new Source("Runtime/HttpProps.cs", """
+                using System;
+                using System.Net;
+                using System.Net.Http;
+
+                namespace Game
+                {
+                    public class HttpProps
+                    {
+                        public string Inspect(HttpClient client, HttpClientHandler h1, WebClient wc, WebRequest req)
+                        {
+                            client.Timeout = TimeSpan.FromSeconds(5);
+                            _ = h1.UseCookies;
+                            _ = wc.Encoding;
+                            req.Method = "POST";
+                            return nameof(HttpClient.Timeout);
+                        }
+                    }
+                }
+                """)
+        };
+
+        harness.Case(
+            "FWR008 property access on passed-in HttpClient, handler, WebClient, WebRequest flagged and nameof clean [WebGL]",
+            httpPropsSource,
+            new[] { "FWR008@11", "FWR008@12", "FWR008@13", "FWR008@14" },
+            defines: WebGl);
     }
 }

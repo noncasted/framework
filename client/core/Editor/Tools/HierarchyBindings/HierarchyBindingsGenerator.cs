@@ -28,7 +28,10 @@ public static class HierarchyBindingsGenerator
 
         if (type == null)
         {
+            // Editor generator passes Unity Object context so clicking the console entry pings the component.
+#pragma warning disable FWR012
             Debug.LogError($"[{LogTag}] Failed to resolve the generated type.", bindings);
+#pragma warning restore FWR012
             return;
         }
 

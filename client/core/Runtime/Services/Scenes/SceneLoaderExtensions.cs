@@ -51,7 +51,10 @@ public static class SceneLoaderExtensions
     // A mock started from an opened scene takes the object of that scene instead of loading it again.
     public static T FindInOpenScene<T>(string sceneName) where T : MonoBehaviour
     {
+        // Core infra (editor-only mock): locates the scene root already open in the Unity Editor.
+#pragma warning disable FWR013
         var targets = Object.FindObjectsByType<T>(FindObjectsInactive.Include);
+#pragma warning restore FWR013
 
         foreach (var target in targets)
         {

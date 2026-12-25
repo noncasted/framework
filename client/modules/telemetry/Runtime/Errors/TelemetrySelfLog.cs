@@ -20,7 +20,10 @@ public static class TelemetrySelfLog
 
         try
         {
+            // Telemetry self-logging bypasses framework sinks to avoid re-entrant telemetry loops.
+#pragma warning disable FWR012
             Debug.LogException(exception);
+#pragma warning restore FWR012
         }
         finally
         {
@@ -36,7 +39,10 @@ public static class TelemetrySelfLog
 
         try
         {
+            // Telemetry self-logging bypasses framework sinks to avoid re-entrant telemetry loops.
+#pragma warning disable FWR012
             Debug.Log($"[Telemetry] {text}");
+#pragma warning restore FWR012
         }
         finally
         {
@@ -57,7 +63,10 @@ public static class TelemetrySelfLog
         }
         catch (Exception exception)
         {
+            // Telemetry self-logging bypasses framework sinks to avoid re-entrant telemetry loops.
+#pragma warning disable FWR012
             Debug.LogException(exception);
+#pragma warning restore FWR012
         }
         finally
         {

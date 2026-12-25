@@ -15,6 +15,13 @@ internal static class Program
         LifetimeLockCases.Run(harness);
         ThirdPartyCases.Run(harness);
         WebGlCompatibilityCases.Run(harness);
+        EmptyCatchCases.Run(harness);
+        AsyncVoidCases.Run(harness);
+        DirectLoggingCases.Run(harness);
+        RuntimeGameObjectCases.Run(harness);
+        AppDomainEventCases.Run(harness);
+        DoubleDictionaryLookupCases.Run(harness);
+        CodeFixCases.Run(harness);
         return harness.Finish();
     }
 }

@@ -51,7 +51,10 @@ public abstract class ObjectBindings : MonoBehaviour, IObjectBindings
     {
         if (_regenerateHandler == null)
         {
+            // Editor inspector button passes Unity Object context so clicking the console entry pings the component.
+#pragma warning disable FWR012
             Debug.LogError("[HierarchyBindingsGenerator] Generator is not loaded.", this);
+#pragma warning restore FWR012
             return;
         }
 

@@ -32,7 +32,10 @@ public class NetworkLatencyOverlay : MonoBehaviour
         TMP_FontAsset font,
         IScreenCanvasCamera screenCanvas)
     {
+        // Documented P3 exception: debug overlay has no prefab asset and builds its own minimal UGUI canvas.
+#pragma warning disable FWR013
         var gameObject = new GameObject(nameof(NetworkLatencyOverlay), typeof(RectTransform));
+#pragma warning restore FWR013
         DontDestroyOnLoad(gameObject);
 
         try
@@ -59,7 +62,10 @@ public class NetworkLatencyOverlay : MonoBehaviour
     // No GraphicRaycaster on the canvas and no raycast targets: the overlay never takes clicks or touches.
     private void CreatePanel(TMP_FontAsset font)
     {
+        // Documented P3 exception: debug overlay panel built in code without a prefab asset.
+#pragma warning disable FWR013
         var panel = new GameObject("Panel", typeof(RectTransform));
+#pragma warning restore FWR013
         var rect = (RectTransform)panel.transform;
         rect.SetParent(transform, false);
         rect.anchorMin = new Vector2(0f, 1f);
@@ -82,7 +88,10 @@ public class NetworkLatencyOverlay : MonoBehaviour
         fitter.horizontalFit = ContentSizeFitter.FitMode.PreferredSize;
         fitter.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
 
+        // Documented P3 exception: debug overlay label built in code without a prefab asset.
+#pragma warning disable FWR013
         var label = new GameObject("Label", typeof(RectTransform));
+#pragma warning restore FWR013
         label.transform.SetParent(rect, false);
 
         // TextMeshProUGUI.Awake (run by AddComponent on an active object) loads the font: with none assigned yet it takes

@@ -94,7 +94,10 @@ public abstract class ButtonsInspector : UnityEditor.Editor
             }
             catch (TargetInvocationException exception)
             {
+                // Editor inspector passes Unity Object context so clicking the console entry pings the target.
+#pragma warning disable FWR012
                 Debug.LogException(exception.InnerException ?? exception, current);
+#pragma warning restore FWR012
             }
 
             EditorUtility.SetDirty(current);

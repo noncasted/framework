@@ -32,8 +32,11 @@ internal static class HierarchyBindingsRequestProcessor
 
         if (HierarchyBindingsBinder.Bind(target.Root, type, request, errors) == false)
         {
+            // Editor processor passes Unity Object context so clicking the console entry pings the target object.
+#pragma warning disable FWR012
             foreach (var error in errors)
                 Debug.LogError($"[HierarchyBindingsGenerator] {error}", target.Root);
+#pragma warning restore FWR012
 
             return false;
         }

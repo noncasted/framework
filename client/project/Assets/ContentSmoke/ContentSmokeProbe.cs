@@ -26,6 +26,8 @@ public sealed class ContentSmokeProbe : MonoBehaviour
     }
 
     // The top of a task nobody awaits: the failure is logged for the smoke script.
+    // Smoke test probe emits console markers for the headless test runner.
+#pragma warning disable FWR012
     private async UniTask Run()
     {
         try
@@ -51,4 +53,5 @@ public sealed class ContentSmokeProbe : MonoBehaviour
         Application.Quit(0);
 #endif
     }
+#pragma warning restore FWR012
 }

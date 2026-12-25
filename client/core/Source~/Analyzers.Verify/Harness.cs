@@ -19,7 +19,13 @@ public sealed class Harness
         new TopLevelTypesAnalyzer(),
         new CommentLanguageAnalyzer(),
         new LifetimeLockAnalyzer(),
-        new WebGlCompatibilityAnalyzer());
+        new WebGlCompatibilityAnalyzer(),
+        new EmptyCatchAnalyzer(),
+        new AsyncVoidAnalyzer(),
+        new DirectLoggingAnalyzer(),
+        new RuntimeGameObjectAnalyzer(),
+        new AppDomainEventAnalyzer(),
+        new DoubleDictionaryLookupAnalyzer());
 
     private static readonly ImmutableArray<MetadataReference> _platform = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!)
         .Split(Path.PathSeparator)

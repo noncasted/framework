@@ -96,4 +96,64 @@ public static class Rules
         true,
         "Blocking waits (Task.Wait, Task<T>.Result, TaskAwaiter.GetResult, WaitHandle.WaitOne, Thread.Sleep/Join) " +
         "cannot yield to the browser event loop and cause unrecoverable hangs on WebGL. Use async/await with UniTask or Awaitable.");
+
+    public static readonly DiagnosticDescriptor EmptyCatch = new(
+        "FWR010",
+        "Empty catch block",
+        "Empty catch block swallows exceptions: handle, log, or rethrow",
+        Category,
+        DiagnosticSeverity.Warning,
+        true,
+        "Fail fast, catch at boundaries (ARCHITECTURE_PRINCIPLES.md P8, CODE_STYLE_FULL.md). An empty catch block hides " +
+        "failures. Catch OperationCanceledException explicitly when ignoring cancellation, or handle / rethrow.");
+
+    public static readonly DiagnosticDescriptor AsyncVoid = new(
+        "FWR011",
+        "Avoid async void",
+        "'async void' on '{0}' cannot be awaited and crashes on unobserved exceptions: return UniTask or Task",
+        Category,
+        DiagnosticSeverity.Warning,
+        true,
+        "Fail fast, catch at boundaries (ARCHITECTURE_PRINCIPLES.md P8, CODE_STYLE_FULL.md). Exceptions from async void " +
+        "cannot be awaited by callers. Return UniTask or Task; only standard (object, EventArgs) event handlers are exempt.");
+
+    public static readonly DiagnosticDescriptor DirectLogging = new(
+        "FWR012",
+        "Direct Debug.Log or Console.Write call",
+        "Direct call to '{0}': use framework ILog<T> / Logs instead",
+        Category,
+        DiagnosticSeverity.Warning,
+        true,
+        "Use structured framework logging (LOGGING.md) instead of UnityEngine.Debug.Log* or System.Console.Write*. " +
+        "Suppress with #pragma warning disable FWR012 only inside logging sinks.");
+
+    public static readonly DiagnosticDescriptor RuntimeGameObject = new(
+        "FWR013",
+        "Runtime GameObject creation, global Find, or Resources.Load",
+        "'{0}' is disallowed in client runtime code: use prefabs, hierarchy bindings, or content bundles (P3)",
+        Category,
+        DiagnosticSeverity.Warning,
+        true,
+        "Views and UI are prefabs, not built or discovered by global search in runtime code (ARCHITECTURE_PRINCIPLES.md P3, " +
+        "HIERARCHY_BINDINGS.md). Avoid new GameObject(...), GameObject.Find*, Object.FindObject*, and Resources.Load* in client runtime code.");
+
+    public static readonly DiagnosticDescriptor AppDomainEvent = new(
+        "FWR014",
+        "AppDomain event subscription in client code",
+        "Subscribing to 'System.AppDomain.{0}' leaks across Unity AssemblyLoadContext reloads: use IReadOnlyLifetime or Unity lifecycle callbacks",
+        Category,
+        DiagnosticSeverity.Warning,
+        true,
+        "In Unity 7 (.NET 10 / AssemblyLoadContext), subscribing to System.AppDomain events pins the unloaded " +
+        "AssemblyLoadContext and leaks memory across domain reloads (CLIENT_CORE.md).");
+
+    public static readonly DiagnosticDescriptor DoubleDictionaryLookup = new(
+        "FWR015",
+        "Double dictionary lookup",
+        "Dictionary '{0}' is looked up twice with ContainsKey and indexer: use TryGetValue instead",
+        Category,
+        DiagnosticSeverity.Warning,
+        true,
+        "Avoid calling ContainsKey(key) followed by dict[key] (CODE_STYLE_FULL.md). Use TryGetValue(key, out var value) " +
+        "to perform a single hash lookup.");
 }

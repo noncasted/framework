@@ -41,7 +41,10 @@ public sealed class ContentCatalog
 
     public static ContentCatalog Load()
     {
+        // Core infra: bootstrap content catalog is packaged in Resources/Content/catalog.json.
+#pragma warning disable FWR013
         var asset = Resources.Load<TextAsset>(Resource);
+#pragma warning restore FWR013
 
         if (asset == null)
             throw new InvalidOperationException($"[Content] No content catalog in Resources/{Resource}: the player was built without the content build");

@@ -133,7 +133,10 @@ public static class Logs
         }
         catch (Exception exception)
         {
+            // Logging pipeline fallback when an ILogSink itself throws.
+#pragma warning disable FWR012
             Debug.LogException(exception);
+#pragma warning restore FWR012
         }
     }
 

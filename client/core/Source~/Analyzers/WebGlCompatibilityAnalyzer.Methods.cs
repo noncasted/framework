@@ -230,4 +230,62 @@ public sealed partial class WebGlCompatibilityAnalyzer
                 "blocks the single-threaded WebGL main thread");
         }
     }
+
+    private static void CheckNetworkingProperty(OperationAnalysisContext context, IPropertySymbol property, ITypeSymbol? receiverType, Location location, WellKnownSymbols s)
+    {
+        var containingType = property.ContainingType?.OriginalDefinition;
+
+        if (containingType == null)
+            return;
+
+        if (MatchesOrInherits(containingType, receiverType, s.HttpClient))
+        {
+            Report(context, Rules.WebGlNetworking, location, $"System.Net.Http.HttpClient.{property.Name}",
+                "default handler hangs on WebGL; use UnityWebRequest");
+            return;
+        }
+
+        if (MatchesOrInherits(containingType, receiverType, s.HttpClientHandler))
+        {
+            Report(context, Rules.WebGlNetworking, location, $"System.Net.Http.HttpClientHandler.{property.Name}",
+                "unsupported on WebGL; use UnityWebRequest");
+            return;
+        }
+
+        if (MatchesOrInherits(containingType, receiverType, s.SocketsHttpHandler))
+        {
+            Report(context, Rules.WebGlNetworking, location, $"System.Net.Http.SocketsHttpHandler.{property.Name}",
+                "uses raw sockets unsupported on WebGL; use UnityWebRequest");
+            return;
+        }
+
+        if (MatchesOrInherits(containingType, receiverType, s.WebClient))
+        {
+            Report(context, Rules.WebGlNetworking, location, $"System.Net.WebClient.{property.Name}",
+                "unsupported on WebGL; use UnityWebRequest");
+            return;
+        }
+
+        if (MatchesOrInherits(containingType, receiverType, s.WebRequest))
+        {
+            Report(context, Rules.WebGlNetworking, location, $"System.Net.WebRequest.{property.Name}",
+                "use UnityWebRequest instead");
+            return;
+        }
+
+        if (MatchesOrInherits(containingType, receiverType, s.HttpWebRequest))
+        {
+            Report(context, Rules.WebGlNetworking, location, $"System.Net.HttpWebRequest.{property.Name}",
+                "use UnityWebRequest instead");
+        }
+    }
+
+    private static bool MatchesOrInherits(INamedTypeSymbol containingType, ITypeSymbol? receiverType, INamedTypeSymbol? target)
+    {
+        if (target == null)
+            return false;
+
+        return SymbolEquals(containingType, target)
+            || (receiverType != null && InheritsFromOrEquals(receiverType, target));
+    }
 }
