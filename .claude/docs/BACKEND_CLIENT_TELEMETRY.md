@@ -1,6 +1,6 @@
 # Client telemetry (backend)
 
-`backend/ClientTelemetry`, off until the switch on the Features page of the console. The game calls
+`backend/ClientTelemetry`, on by default and toggled on the Features page of the console. The game calls
 `AddClientTelemetrySessions` on the silo, `AddClientTelemetry` on the meta gateway and `AddClientTelemetryReader` on the console (the
 panel appears from it, no other registration), maps `MapClientTelemetryRead().RequireConsoleToken()` and keeps the commands of its
 meta socket over `IClientTelemetryConnections.Of(session.Lifetime)`: `Start`, `Accept`, `End`, `AcceptStartup`; the id of the user

@@ -192,7 +192,7 @@ without a grain.
 
 ## The flag
 
-`IClientTelemetrySwitch`, off by default, set on the Features page of the console (with a record in the audit log). It is not one
+`IClientTelemetrySwitch`, on by default, set on the Features page of the console (with a record in the audit log). It is not one
 of `ClusterFeatures.GameFlags`: those are keyed by the deploy id and the coordinator generates a new id on every process start.
 
 The value is one row of `ClientTelemetrySettingsState` in `configs`, with a fixed key and no deploy id: it survives a new deploy and a restart

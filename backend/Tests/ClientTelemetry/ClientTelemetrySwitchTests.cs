@@ -24,31 +24,32 @@ public class ClientTelemetrySwitchTests : ClientTelemetryEndpointTest
     }
 
     [Fact]
-    public async Task NeverWritten_IsOffOnceLoaded()
+    public async Task NeverWritten_IsOnOnceLoaded()
     {
         await DeleteTheRow();
 
         var telemetry = Create();
         telemetry.IsLoaded.Should().BeFalse();
+        telemetry.IsEnabled.Should().BeFalse();
 
         await telemetry.OnOrleansStarted(TestLifetime);
 
         telemetry.IsLoaded.Should().BeTrue();
-        telemetry.IsEnabled.Should().BeFalse();
+        telemetry.IsEnabled.Should().BeTrue();
     }
 
     [Fact]
-    public async Task Enabled_StaysOnAfterARestartAndANewDeploy()
+    public async Task Disabled_StaysOffAfterARestartAndANewDeploy()
     {
         await DeleteTheRow();
 
         var before = await Start();
-        await before.Set(true);
+        await before.Set(false);
 
         await RunTheCleanupOfANewDeploy();
 
         var after = await Start();
-        after.IsEnabled.Should().BeTrue("the row has a fixed key and no deploy id");
+        after.IsEnabled.Should().BeFalse("the row has a fixed key and no deploy id");
     }
 
     [Fact]
@@ -66,11 +67,11 @@ public class ClientTelemetrySwitchTests : ClientTelemetryEndpointTest
         var console = await Start();
         var gateway = await Start();
 
-        await console.Set(true);
-        await TestWait.Until(() => gateway.IsEnabled);
-
         await console.Set(false);
         await TestWait.Until(() => !gateway.IsEnabled);
+
+        await console.Set(true);
+        await TestWait.Until(() => gateway.IsEnabled);
     }
 
     [Fact]
@@ -78,7 +79,7 @@ public class ClientTelemetrySwitchTests : ClientTelemetryEndpointTest
     {
         var telemetry = Create();
 
-        var set = () => telemetry.Set(true);
+        var set = () => telemetry.Set(false);
 
         await set.Should().ThrowAsync<InvalidOperationException>();
     }
@@ -91,10 +92,10 @@ public class ClientTelemetrySwitchTests : ClientTelemetryEndpointTest
         var telemetry = await Start();
         Cluster.Storage.FailWrites(true);
 
-        var set = () => telemetry.Set(true);
+        var set = () => telemetry.Set(false);
 
         await set.Should().ThrowAsync<Exception>();
-        telemetry.IsEnabled.Should().BeFalse();
+        telemetry.IsEnabled.Should().BeTrue();
     }
 
     [Fact]
@@ -109,10 +110,28 @@ public class ClientTelemetrySwitchTests : ClientTelemetryEndpointTest
         seen.Should().Equal((false, false));
 
         await telemetry.OnOrleansStarted(TestLifetime);
-        seen.Should().Equal((false, false), (true, false));
+        seen.Should().Equal((false, false), (true, true));
 
-        await telemetry.Set(true);
-        seen.Last().Should().Be((true, true));
+        await telemetry.Set(false);
+        seen.Last().Should().Be((true, false));
+    }
+
+    [Fact]
+    public async Task View_PrewrittenOffRow_LoadsAsOff()
+    {
+        await DeleteTheRow();
+
+        var writer = await Start();
+        await writer.Set(false);
+
+        var telemetry = Create();
+        var seen = new List<(bool IsLoaded, bool IsEnabled)>();
+        telemetry.View(TestLifetime, () => seen.Add((telemetry.IsLoaded, telemetry.IsEnabled)));
+
+        seen.Should().Equal((false, false));
+
+        await telemetry.OnOrleansStarted(TestLifetime);
+        seen.Should().Equal((false, false), (true, false));
     }
 
     [Fact]
@@ -126,9 +145,14 @@ public class ClientTelemetrySwitchTests : ClientTelemetryEndpointTest
         (await connection.Start(new SharedClientTelemetry.SessionStart { Device = new SharedClientTelemetry.Device() })).Enabled.Should().BeFalse();
 
         await gateway.OnOrleansStarted(TestLifetime);
-        (await connection.Start(new SharedClientTelemetry.SessionStart { Device = new SharedClientTelemetry.Device() })).Enabled.Should().BeFalse();
+        (await connection.Start(new SharedClientTelemetry.SessionStart { Device = new SharedClientTelemetry.Device() })).Enabled.Should().BeTrue();
 
         var console = await Start();
+        await console.Set(false);
+        await TestWait.Until(() => !gateway.IsEnabled);
+
+        (await connection.Start(new SharedClientTelemetry.SessionStart { Device = new SharedClientTelemetry.Device() })).Enabled.Should().BeFalse();
+
         await console.Set(true);
         await TestWait.Until(() => gateway.IsEnabled);
 
@@ -149,6 +173,7 @@ public class ClientTelemetrySwitchTests : ClientTelemetryEndpointTest
 
         await connection.Start(new SharedClientTelemetry.SessionStart { Device = new SharedClientTelemetry.Device() });
         await connection.Start(new SharedClientTelemetry.SessionStart { Device = new SharedClientTelemetry.Device() });
+        await connection.OnDisconnected();
 
         Cluster.Storage.ReadsOfTheSwitch.Should().Be(reads);
     }

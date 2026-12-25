@@ -4,12 +4,13 @@ using Internal;
 namespace Game.ClientTelemetry;
 
 // AddressableState keeps the value, the channel to the other hosts and the reload after a gap of the channel. Its IsInitialized does
-// not tell "loaded": it stays false for a row that was never written, and off is the default of that row.
+// not tell "loaded": it stays false for a row that was never written, and on is the default of that row.
 public class ClientTelemetrySwitch : IClientTelemetrySwitch, IOrleansStarted
 {
     public ClientTelemetrySwitch(AddressableStateUtils utils)
     {
         _state = new AddressableState<ClientTelemetrySettingsState>(utils);
+        _isEnabled = new SharedViewableProperty<bool>(_state.Value.IsEnabled);
     }
 
     private readonly AddressableState<ClientTelemetrySettingsState> _state;
@@ -17,10 +18,10 @@ public class ClientTelemetrySwitch : IClientTelemetrySwitch, IOrleansStarted
     // The pages of the console view the switch from their circuits while the channel applies the row: the row has one
     // subscriber, this switch, and the pages subscribe to these shared values.
     private readonly SharedViewableProperty<bool> _isLoaded = new(false);
-    private readonly SharedViewableProperty<bool> _isEnabled = new(false);
+    private readonly SharedViewableProperty<bool> _isEnabled;
 
     public bool IsLoaded => _isLoaded.Value;
-    public bool IsEnabled => _isEnabled.Value;
+    public bool IsEnabled => _isLoaded.Value && _isEnabled.Value;
 
     // A failed read stops the start of the host, like any AddressableState.
     public async Task OnOrleansStarted(IReadOnlyLifetime lifetime)
@@ -36,7 +37,11 @@ public class ClientTelemetrySwitch : IClientTelemetrySwitch, IOrleansStarted
     {
         // Subscribed first: a change between the subscriptions and the first call is not lost, at worst it is told twice.
         _isLoaded.Advise(lifetime, (_, _) => listener());
-        _isEnabled.Advise(lifetime, (_, _) => listener());
+        _isEnabled.Advise(lifetime, (_, _) =>
+        {
+            if (_isLoaded.Value)
+                listener();
+        });
         listener();
     }
 

@@ -10,5 +10,5 @@ public class ClientTelemetrySettingsState
 {
     public const string StateName = "client_telemetry_settings";
 
-    public bool IsEnabled { get; init; }
+    public bool IsEnabled { get; init; } = true;
 }
