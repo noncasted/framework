@@ -53,6 +53,7 @@ A game stands on a release, not on a random commit, and gets the list of what to
 | [0.25.4](0.25.4.md) | 2026-12-20 | WebGL bundle recovery, crash reports, WASM retention, CrazyGames startup and saves, Lightbox playback | No |
 | [0.25.5](0.25.5.md) | 2026-12-24 | WebGL Cut safety checks, portal packaging, WASM diagnostics and browser recovery | No |
 | [0.26.0](0.26.0.md) | 2026-12-24 | Recoverable Lightbox choices and optional desktop hooks | Update local approval instructions and multi-file `lightbox-show` calls |
+| [0.27.0](0.27.0.md) | 2026-12-25 | Framework-wide backend/client/analyzer/webgl-cut audit hardening and Unity 7 IL2CPP WebGL preservation | Yes: `LobbySessions`/`LobbyReturns` (`ILobbyReservations`), `IOpenLobbiesWatcher.Lobbies`, `IClientTelemetryReader.GetErrorGroup`, `DeploymentState.DeployId`, compound-key `Delete<T>`, `IBehaviourNode.Reset(time)`, `IPlatformUser` lifetimes, `TelemetryHttpTransport` ctor, `FWR001` on `[MemoryPackable]`, `ContainerGenerator` rebuild |
 
 ## Versions
 
