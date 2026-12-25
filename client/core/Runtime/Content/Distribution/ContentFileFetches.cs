@@ -38,6 +38,8 @@ internal sealed class ContentFileFetches
     // The files of the bundle and of its dependencies, nothing loaded (a prefetch, and the start of a hold).
     public async UniTask Fetch(IReadOnlyLifetime lifetime, string name, IProgress<long> progress)
     {
+        lifetime.Token.ThrowIfCancellationRequested();
+
         var closure = _catalog.Closure(name);
         var fetched = 0L;
         var fetches = new List<UniTask>();
@@ -70,6 +72,8 @@ internal sealed class ContentFileFetches
     // The files of one bundle, before the engine loads them.
     public async UniTask FetchFiles(IReadOnlyLifetime lifetime, ContentCatalogBundleEntry bundle)
     {
+        lifetime.Token.ThrowIfCancellationRequested();
+
         var fetches = new List<UniTask>(bundle.Files.Count);
 
         foreach (var file in bundle.Files)
@@ -80,6 +84,8 @@ internal sealed class ContentFileFetches
 
     private UniTask FetchFile(IReadOnlyLifetime lifetime, ContentCatalogBundleEntry bundle, ContentCatalogFileEntry file)
     {
+        lifetime.Token.ThrowIfCancellationRequested();
+
         if (_distribution.IsReal(bundle, file))
             return UniTask.CompletedTask;
 

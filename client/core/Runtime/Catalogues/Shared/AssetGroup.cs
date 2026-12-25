@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Runtime.ExceptionServices;
 using Cysharp.Threading.Tasks;
 using Unity.Scripting.LifecycleManagement;
 using UnityEngine;
@@ -13,18 +14,22 @@ namespace Internal;
 [NoAutoStaticsCleanup]
 public abstract class AssetGroup
 {
-    private static readonly List<AssetGroup> Instances = new();
-
-    private int _retainCount;
-    private UniTaskCompletionSource _loading;
-
     protected AssetGroup()
     {
         Instances.Add(this);
     }
 
+    private static readonly List<AssetGroup> Instances = new();
+
+    private int _retainCount;
+    private UniTaskCompletionSource _loading;
+    private Lifetime _loadLifetime;
+
     // Run number: the load lifetimes of a previous run belong to a content loader that is gone.
     protected static int Session { get; private set; }
+
+    // Lifetime of the currently active async load: terminated when UnloadAll or Reset cancels an in-flight load.
+    protected IReadOnlyLifetime LoadLifetime => _loadLifetime;
 
     public bool IsLoaded { get; private set; }
 
@@ -49,13 +54,18 @@ public abstract class AssetGroup
         // A group may be retained concurrently (startup preload and the menu scope): the second
         // call awaits the same load instead of acquiring a second handle. Preserve does not fit here:
         // it does not allow awaiting an unfinished task twice, while a completion source does.
-        if (_loading == null)
+        var loading = _loading;
+
+        if (loading == null)
         {
-            _loading = new UniTaskCompletionSource();
-            Load(_loading).NoAwait();
+            loading = new UniTaskCompletionSource();
+            var loadLifetime = new Lifetime();
+            _loading = loading;
+            _loadLifetime = loadLifetime;
+            Load(loading, loadLifetime).NoAwait();
         }
 
-        await _loading.Task;
+        await loading.Task;
     }
 
     public void Release()
@@ -74,9 +84,16 @@ public abstract class AssetGroup
         if (IsLoaded == false)
             return;
 
-        UnloadGroup();
-        IsLoaded = false;
-        _loading = null;
+        try
+        {
+            UnloadGroup();
+        }
+        finally
+        {
+            IsLoaded = false;
+            _loading = null;
+            _loadLifetime = null;
+        }
     }
 
     public void EnsureLoaded()
@@ -88,7 +105,18 @@ public abstract class AssetGroup
             throw new InvalidOperationException($"{Name} is not loaded");
 
         using (GameProfiler.Scope($"Group: {Name}"))
-            LoadImmediately();
+        {
+            try
+            {
+                LoadImmediately();
+            }
+            catch
+            {
+                UnloadFailedGroup();
+                throw;
+            }
+        }
+
         IsLoaded = true;
     }
 
@@ -96,10 +124,15 @@ public abstract class AssetGroup
 
     protected abstract void UnloadGroup();
 
-    // Releases what a failed LoadGroup loaded before the failure (a handle, decoded clips).
+    // Releases what a failed LoadGroup or LoadImmediately loaded before the failure (a handle, decoded clips).
     protected virtual void UnloadFailedGroup()
     {
         UnloadGroup();
+    }
+
+    // Cancels and releases resources held by an in-flight async load when UnloadAll or Reset runs mid-load.
+    protected virtual void CancelLoad()
+    {
     }
 
     // Only preloaded groups support synchronous loading.
@@ -112,36 +145,66 @@ public abstract class AssetGroup
     // destroyed with it. The retains stay counted, their owners release them after the lifetime of the root.
     internal static void UnloadAll()
     {
-        foreach (var group in Instances)
-        {
-            if (group.IsLoaded)
-                group.UnloadGroup();
-
-            group.IsLoaded = false;
-            group._loading = null;
-        }
+        UnloadInstances(false);
     }
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
     private static void ResetAll()
     {
         Session++;
+        UnloadInstances(true);
+    }
+
+    private static void UnloadInstances(bool resetRetainCount)
+    {
+        List<Exception> errors = null;
 
         foreach (var group in Instances)
-            group.Reset();
+        {
+            try
+            {
+                group.UnloadForReset(resetRetainCount);
+            }
+            catch (Exception exception)
+            {
+                (errors ??= new List<Exception>()).Add(exception);
+            }
+        }
+
+        if (errors == null)
+            return;
+
+        if (errors.Count == 1)
+            ExceptionDispatchInfo.Capture(errors[0]).Throw();
+
+        throw new AggregateException(errors);
     }
 
-    private void Reset()
+    private void UnloadForReset(bool resetRetainCount)
     {
-        if (IsLoaded)
-            UnloadGroup();
+        try
+        {
+            var loadLifetime = _loadLifetime;
+            _loadLifetime = null;
+            loadLifetime?.Terminate();
 
-        _retainCount = 0;
-        _loading = null;
-        IsLoaded = false;
+            if (IsLoaded)
+                UnloadGroup();
+            else if (_loading != null)
+                CancelLoad();
+        }
+        finally
+        {
+            if (resetRetainCount)
+                _retainCount = 0;
+
+            _loading = null;
+            _loadLifetime = null;
+            IsLoaded = false;
+        }
     }
 
-    private async UniTask Load(UniTaskCompletionSource loading)
+    private async UniTask Load(UniTaskCompletionSource loading, Lifetime loadLifetime)
     {
         var load = AssetLoads.Begin($"Group: {Name}");
 
@@ -160,6 +223,8 @@ public abstract class AssetGroup
                 if (_loading == loading)
                 {
                     _loading = null;
+                    _loadLifetime = null;
+                    loadLifetime.Terminate();
                     UnloadFailedGroup();
                 }
             }
@@ -173,10 +238,19 @@ public abstract class AssetGroup
 
         load.Finish();
 
-        // A load that outlived a reset does not mark the group as loaded.
+        // A load that outlived an unload or reset does not mark the group as loaded and never touches a newer load.
         if (_loading != loading)
         {
-            loading.TrySetResult();
+            try
+            {
+                if (_loading == null && IsLoaded == false)
+                    UnloadGroup();
+            }
+            finally
+            {
+                loading.TrySetResult();
+            }
+
             return;
         }
 
@@ -184,6 +258,8 @@ public abstract class AssetGroup
         if (_retainCount == 0 && IsPreloaded == false)
         {
             _loading = null;
+            _loadLifetime = null;
+            loadLifetime.Terminate();
 
             try
             {
@@ -197,6 +273,7 @@ public abstract class AssetGroup
             return;
         }
 
+        _loadLifetime = null;
         IsLoaded = true;
         loading.TrySetResult();
     }

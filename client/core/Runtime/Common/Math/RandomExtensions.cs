@@ -6,7 +6,8 @@ public static class RandomExtensions
 {
     public static Vector2 RandomDirection()
     {
-        return new Vector2(RandomNormalized(), RandomNormalized());
+        var angle = Random.Range(0f, Mathf.PI * 2f);
+        return new Vector2(Mathf.Cos(angle), Mathf.Sin(angle));
     }
 
     public static float RandomNormalized()

@@ -40,12 +40,12 @@ public class BehaviourSequence : IBehaviourNode
         return BehaviourStatus.Success;
     }
 
-    public void Reset()
+    public void Reset(float time)
     {
         if (_running == None)
             return;
 
-        _children[_running].Reset();
+        _children[_running].Reset(time);
         _running = None;
     }
 }

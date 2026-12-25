@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using Cysharp.Threading.Tasks;
 using NUnit.Framework;
@@ -21,7 +22,6 @@ public class UpdaterWaitsTests
 
         Assert.AreEqual(UniTaskStatus.Pending, wait.Status);
 
-        updater.Tick(0.1f);
         updater.Tick(0.1f);
 
         Assert.AreEqual(UniTaskStatus.Succeeded, wait.Status);
@@ -70,13 +70,109 @@ public class UpdaterWaitsTests
 
         Assert.AreEqual(UniTaskStatus.Pending, wait.Status);
 
-        for (var i = 0; i < 4; i++)
-            updater.Tick(0.1f);
+        updater.Tick(0.1f);
+        updater.Tick(0.1f);
+
+        Assert.AreEqual(UniTaskStatus.Pending, wait.Status);
+
+        updater.Tick(0.1f);
 
         Assert.AreEqual(UniTaskStatus.Succeeded, wait.Status);
+        Assert.AreEqual(0, updater.UpdateCount);
         Assert.AreEqual(4, deltas.Count);
 
         lifetime.Terminate();
+    }
+
+    [Test]
+    public void RunDelay_SingleLargeFrame_CompletesOnFirstTick()
+    {
+        var lifetime = new Lifetime();
+        var updater = new ManualUpdater();
+
+        var wait = updater.RunDelay(lifetime, 0.25f);
+        updater.Tick(1f);
+
+        Assert.AreEqual(UniTaskStatus.Succeeded, wait.Status);
+        Assert.AreEqual(0, updater.UpdateCount);
+
+        lifetime.Terminate();
+    }
+
+    [Test]
+    public void RunUpdateActionForTime_SingleLargeFrame_InvokesOnceAndCompletes()
+    {
+        var lifetime = new Lifetime();
+        var updater = new ManualUpdater();
+        var deltas = new List<float>();
+
+        var wait = updater.RunUpdateAction(lifetime, 0.25f, deltas.Add);
+        updater.Tick(1f);
+
+        Assert.AreEqual(UniTaskStatus.Succeeded, wait.Status);
+        Assert.AreEqual(0, updater.UpdateCount);
+        CollectionAssert.AreEqual(new[] { 1f }, deltas);
+
+        lifetime.Terminate();
+    }
+
+    [Test]
+    public void RunDelay_ZeroTime_CompletesOnFirstTick()
+    {
+        var lifetime = new Lifetime();
+        var updater = new ManualUpdater();
+
+        var wait = updater.RunDelay(lifetime, 0f);
+        updater.Tick(0.1f);
+
+        Assert.AreEqual(UniTaskStatus.Succeeded, wait.Status);
+        Assert.AreEqual(0, updater.UpdateCount);
+
+        lifetime.Terminate();
+    }
+
+    [Test]
+    public void RunUpdateActionForTime_ZeroTime_CompletesWithoutInvokingCallback()
+    {
+        var lifetime = new Lifetime();
+        var updater = new ManualUpdater();
+        var deltas = new List<float>();
+
+        var wait = updater.RunUpdateAction(lifetime, 0f, deltas.Add);
+        updater.Tick(0.1f);
+
+        Assert.AreEqual(UniTaskStatus.Succeeded, wait.Status);
+        Assert.AreEqual(0, updater.UpdateCount);
+        CollectionAssert.IsEmpty(deltas);
+
+        lifetime.Terminate();
+    }
+
+    [TestCase(-0.1f)]
+    [TestCase(float.NaN)]
+    public void TimedWaits_NegativeOrNaNTime_Throw(float invalidTime)
+    {
+        var lifetime = new Lifetime();
+        var updater = new ManualUpdater();
+        var curve = AnimationCurve.Linear(0f, 0f, 1f, 1f);
+        var target = new GameObject("Shake");
+
+        try
+        {
+            Assert.Throws<ArgumentOutOfRangeException>(() => updater.RunDelay(lifetime, invalidTime));
+            Assert.Throws<ArgumentOutOfRangeException>(() => updater.RunUpdateAction(lifetime, invalidTime, _ => { }));
+            Assert.Throws<ArgumentOutOfRangeException>(() => updater.Tween(lifetime, invalidTime, EaseType.Linear, _ => { }));
+            Assert.Throws<ArgumentOutOfRangeException>(() => updater.Tween(lifetime, invalidTime, curve, _ => { }));
+            Assert.Throws<ArgumentOutOfRangeException>(() => updater.ShakePosition(lifetime, target.transform, invalidTime, Vector3.one, 10));
+            Assert.Throws<ArgumentOutOfRangeException>(() => updater.CreateProgression(lifetime, invalidTime, _ => { }));
+            Assert.Throws<ArgumentOutOfRangeException>(() => _ = new Curve(invalidTime, curve));
+            Assert.Throws<ArgumentOutOfRangeException>(() => _ = new CurveInstance(new InvalidCurveDefinition(invalidTime, curve)));
+        }
+        finally
+        {
+            UnityEngine.Object.DestroyImmediate(target);
+            lifetime.Terminate();
+        }
     }
 
     [Test]
@@ -205,5 +301,22 @@ public class UpdaterWaitsTests
         // Back on a curve without length is its start.
         Assert.AreEqual(0f, instance.StepBack(0f));
         Assert.AreEqual(0f, instance.Progress);
+    }
+
+    private sealed class InvalidCurveDefinition : ICurveDefinition
+    {
+        public InvalidCurveDefinition(float time, AnimationCurve animation)
+        {
+            Time = time;
+            Animation = animation;
+        }
+
+        public float Time { get; }
+        public AnimationCurve Animation { get; }
+
+        public CurveInstance CreateInstance()
+        {
+            return new CurveInstance(this);
+        }
     }
 }

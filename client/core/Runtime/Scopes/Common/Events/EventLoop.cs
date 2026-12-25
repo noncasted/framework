@@ -44,16 +44,18 @@ public class EventLoop : IEventLoop
         _afterDisposeCallbacks.Add(callback);
     }
 
-    public async UniTask InvokeBeforeBuild()
+    public UniTask InvokeBeforeBuild()
     {
-        await InvokeCallbacks(_beforeBuildCallbacks);
-        _beforeBuildCallbacks?.Clear();
+        var callbacks = _beforeBuildCallbacks;
+        _beforeBuildCallbacks = null;
+        return InvokeCallbacks(callbacks);
     }
 
-    public async UniTask InvokeAfterDispose()
+    public UniTask InvokeAfterDispose()
     {
-        await InvokeCallbacks(_afterDisposeCallbacks);
-        _afterDisposeCallbacks?.Clear();
+        var callbacks = _afterDisposeCallbacks;
+        _afterDisposeCallbacks = null;
+        return InvokeCallbacks(callbacks);
     }
 
     public void Bind(IContainer container)

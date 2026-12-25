@@ -100,4 +100,45 @@ public class GameObjectLifetimeTests
 
         Assert.IsTrue(lifetime.IsTerminated);
     }
+
+    [UnityTest]
+    public IEnumerator Destroyed_GetObjectLifetimeInDestroyListener_ReturnsTerminatedLifetime()
+    {
+        var gameObject = new GameObject("Destroyed");
+        var behaviour = gameObject.AddComponent<TestBehaviour>();
+        yield return null;
+
+        var lifetime = behaviour.GetObjectLifetime();
+        IReadOnlyLifetime requestedDuringDestroy = null;
+        lifetime.Listen(() => requestedDuringDestroy = behaviour.GetObjectLifetime());
+
+        Object.Destroy(gameObject);
+        yield return null;
+
+        Assert.IsTrue(lifetime.IsTerminated);
+        Assert.IsNotNull(requestedDuringDestroy);
+        Assert.IsTrue(requestedDuringDestroy.IsTerminated);
+    }
+
+    [UnityTest]
+    public IEnumerator ForceTerminate_GetObjectLifetimeInListener_KeepsNewLifetime()
+    {
+        var gameObject = new GameObject("Force");
+        var behaviour = gameObject.AddComponent<TestBehaviour>();
+        yield return null;
+
+        var first = behaviour.GetObjectLifetime();
+        var component = gameObject.GetComponent<GameObjectLifetime>();
+        IReadOnlyLifetime reentered = null;
+        first.Listen(() => reentered = component.GetValidLifetime());
+
+        component.ForceTerminate();
+
+        Assert.IsTrue(first.IsTerminated);
+        Assert.IsNotNull(reentered);
+        Assert.IsFalse(reentered.IsTerminated);
+        Assert.AreSame(reentered, component.GetValidLifetime());
+
+        Object.Destroy(gameObject);
+    }
 }

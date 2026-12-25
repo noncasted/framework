@@ -10,9 +10,10 @@ namespace Internal;
 [DisallowMultipleComponent]
 public class ScopeEntityView : MonoBehaviour, IScopeEntityView
 {
-    [SerializeField] private List<MonoBehaviour> _autoDetected;
+    [SerializeField] private List<MonoBehaviour> _autoDetected = new();
 
     private IContainer _container;
+    private ILifetime _scopeLifetime;
 
     public IContainer Container => _container;
 
@@ -39,6 +40,22 @@ public class ScopeEntityView : MonoBehaviour, IScopeEntityView
         _container = container;
     }
 
+    internal void BindLifetime(ILifetime scopeLifetime)
+    {
+        _scopeLifetime = scopeLifetime;
+    }
+
+    public void Dispose()
+    {
+        if (_scopeLifetime != null)
+        {
+            _scopeLifetime.Terminate();
+            return;
+        }
+
+        _container?.Dispose();
+    }
+
     [Button("Scan")]
     private void OnValidate()
     {
@@ -61,10 +78,5 @@ public class ScopeEntityView : MonoBehaviour, IScopeEntityView
 #if UNITY_EDITOR
         EditorUtility.SetDirty(this);
 #endif
-    }
-
-    public void Dispose()
-    {
-        _container?.Dispose();
     }
 }

@@ -148,12 +148,109 @@ public class AssetGroupTests
         CollectionAssert.AreEqual(new[] { "load", "loaded", "unload" }, group.Log);
     });
 
+    [Test]
+    public void UnloadAll_WhileLoading_CancelsLoadAndLeavesReplacementUntouched()
+    {
+        var group = new TestGroup();
+
+        var firstRetain = group.Retain();
+        var firstLifetime = group.LastLoadLifetime;
+        var firstPending = group.Pending;
+
+        AssetGroup.UnloadAll();
+
+        Assert.IsTrue(firstLifetime.IsTerminated);
+        Assert.IsFalse(group.IsLoaded);
+        CollectionAssert.AreEqual(new[] { "load", "cancel" }, group.Log);
+
+        var secondRetain = group.Retain();
+        group.CompleteLoad();
+
+        Assert.IsTrue(group.IsLoaded);
+        Assert.AreEqual(UniTaskStatus.Succeeded, secondRetain.Status);
+
+        // Stale load completing after replacement started must not unload or touch the replacement.
+        firstPending.TrySetResult();
+
+        Assert.IsTrue(group.IsLoaded);
+        Assert.AreEqual(UniTaskStatus.Succeeded, firstRetain.Status);
+        CollectionAssert.AreEqual(new[] { "load", "cancel", "load", "loaded", "loaded" }, group.Log);
+
+        group.Release();
+        group.Release();
+        Assert.IsFalse(group.IsLoaded);
+    }
+
+    [Test]
+    public void UnloadAll_WhileLoading_NoReplacement_StaleLoadUnloads()
+    {
+        var group = new TestGroup();
+
+        var retain = group.Retain();
+        AssetGroup.UnloadAll();
+        group.CompleteLoad();
+
+        Assert.IsFalse(group.IsLoaded);
+        Assert.AreEqual(UniTaskStatus.Succeeded, retain.Status);
+        CollectionAssert.AreEqual(new[] { "load", "cancel", "loaded", "unload" }, group.Log);
+
+        group.Release();
+    }
+
+    [Test]
+    public void EnsureLoaded_LoadImmediatelyThrows_CallsUnloadFailedGroup()
+    {
+        var group = new TestPreloadedFailGroup();
+
+        Assert.Throws<InvalidOperationException>(() => group.EnsureLoaded());
+        Assert.IsFalse(group.IsLoaded);
+        CollectionAssert.AreEqual(new[] { "load-now", "unload-failed" }, group.Log);
+    }
+
+    [Test]
+    public void Release_UnloadThrows_StillClearsIsLoaded()
+    {
+        var group = new TestGroup();
+
+        group.Retain().NoAwait();
+        group.CompleteLoad();
+        group.FailUnload();
+
+        Assert.Throws<InvalidOperationException>(() => group.Release());
+        Assert.IsFalse(group.IsLoaded);
+    }
+
+    [Test]
+    public void UnloadAll_OneGroupThrows_StillUnloadsOtherGroups()
+    {
+        var failing = new TestGroup();
+        var healthy = new TestGroup();
+
+        failing.Retain().NoAwait();
+        failing.CompleteLoad();
+        failing.FailUnload();
+
+        healthy.Retain().NoAwait();
+        healthy.CompleteLoad();
+
+        Assert.Throws<InvalidOperationException>(AssetGroup.UnloadAll);
+        Assert.IsFalse(failing.IsLoaded);
+        Assert.IsFalse(healthy.IsLoaded);
+        CollectionAssert.AreEqual(new[] { "load", "loaded", "unload" }, healthy.Log);
+
+        failing.Release();
+        healthy.Release();
+    }
+
     internal sealed class TestGroup : AssetGroup
     {
         private UniTaskCompletionSource _pending;
         private bool _failsToUnload;
 
         public readonly List<string> Log = new();
+
+        public UniTaskCompletionSource Pending => _pending;
+        public IReadOnlyLifetime LastLoadLifetime { get; private set; }
 
         public void FailUnload()
         {
@@ -173,9 +270,16 @@ public class AssetGroupTests
         protected override async UniTask LoadGroup()
         {
             Log.Add("load");
-            _pending = new UniTaskCompletionSource();
-            await _pending.Task;
+            LastLoadLifetime = LoadLifetime;
+            var pending = new UniTaskCompletionSource();
+            _pending = pending;
+            await pending.Task;
             Log.Add("loaded");
+        }
+
+        protected override void CancelLoad()
+        {
+            Log.Add("cancel");
         }
 
         protected override void UnloadGroup()
@@ -184,6 +288,34 @@ public class AssetGroupTests
 
             if (_failsToUnload == true)
                 throw new InvalidOperationException("unload failed");
+        }
+    }
+
+    private sealed class TestPreloadedFailGroup : AssetGroup
+    {
+        public readonly List<string> Log = new();
+
+        public override bool IsPreloaded => true;
+
+        protected override UniTask LoadGroup()
+        {
+            return UniTask.CompletedTask;
+        }
+
+        protected override void LoadImmediately()
+        {
+            Log.Add("load-now");
+            throw new InvalidOperationException("immediate load failed");
+        }
+
+        protected override void UnloadGroup()
+        {
+            Log.Add("unload");
+        }
+
+        protected override void UnloadFailedGroup()
+        {
+            Log.Add("unload-failed");
         }
     }
 

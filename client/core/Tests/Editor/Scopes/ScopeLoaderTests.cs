@@ -16,6 +16,7 @@ public class ScopeLoaderTests
         GeneratedRoots.Register(((Func<IScopeBuilder, UniTask>)ScopeLoaderRoots.FailingSetup).Method);
         GeneratedRoots.Register(((Func<IScopeBuilder, UniTask>)ScopeLoaderRoots.Parent).Method);
         GeneratedRoots.Register(((Func<IScopeBuilder, UniTask>)ScopeLoaderRoots.Child).Method);
+        GeneratedRoots.Register(((Func<IScopeBuilder, UniTask>)ScopeLoaderRoots.GatedChild).Method);
         GeneratedRoots.Register(((Action<IEntityBuilder>)ScopeEntityRoots.Entity).Method);
         GeneratedRoots.Register(((Action<IEntityBuilder>)ScopeEntityRoots.FailingEntity).Method);
         GeneratedRoots.Register(((Action<IEntityBuilder>)ScopeEntityRoots.EndingEntity).Method);
@@ -122,6 +123,41 @@ public class ScopeLoaderTests
 
         Assert.AreEqual(1, ScopeLoaderProbe.Count("parent.dispose"));
         Assert.AreEqual(1, ScopeLoaderProbe.Count("parent.afterDispose"));
+    });
+
+    [UnityTest]
+    public IEnumerator Dispose_ReentrantDuringLifetimeTerminate_RunsTeardownOnce() => UniTask.ToCoroutine(async () =>
+    {
+        var loader = new ServiceScopeLoader();
+        var scope = await loader.Load(new ScopeLoadOptions(null, ScopeLoaderRoots.Parent));
+        var reentrant = UniTask.CompletedTask;
+        scope.Lifetime.Listen(() => reentrant = scope.Dispose());
+
+        await scope.Dispose();
+        await reentrant;
+
+        Assert.AreEqual(1, ScopeLoaderProbe.Count("parent.dispose"));
+        Assert.AreEqual(1, ScopeLoaderProbe.Count("parent.afterDispose"));
+    });
+
+    [UnityTest]
+    public IEnumerator Load_ParentDisposedDuringConstruct_CancelsAndTearsDown() => UniTask.ToCoroutine(async () =>
+    {
+        var loader = new ServiceScopeLoader();
+        var parent = await loader.Load(new ScopeLoadOptions(null, ScopeLoaderRoots.Parent));
+        ScopeLoaderProbe.SetGate(new UniTaskCompletionSource());
+
+        var load = loader.Load(new ScopeLoadOptions(parent, ScopeLoaderRoots.GatedChild));
+
+        await parent.Dispose();
+        ScopeLoaderProbe.Gate.TrySetResult();
+
+        var caught = await Catch(() => load);
+
+        Assert.IsInstanceOf<OperationCanceledException>(caught);
+        Assert.AreEqual(0, ScopeLoaderProbe.Count("child.dispose"));
+        Assert.AreEqual(1, ScopeLoaderProbe.Count("gatedChild.afterDispose"));
+        Assert.IsTrue(ScopeLoaderProbe.Lifetimes["gatedChild"].IsTerminated);
     });
 
     // The parent goes down with its children: they are disposed first, as a whole.

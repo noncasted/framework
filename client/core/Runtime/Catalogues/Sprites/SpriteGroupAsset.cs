@@ -49,8 +49,7 @@ public sealed class SpriteGroupAsset : ScriptableObject
 
     private List<Sprite> CollectSheets()
     {
-        if (_entries == null)
-            throw new InvalidOperationException($"{name} has no entries: the group asset is not generated");
+        EnsureGenerated();
 
         var sorted = new List<SpriteEntry>();
 
@@ -77,6 +76,8 @@ public sealed class SpriteGroupAsset : ScriptableObject
 
     private SpriteEntry FindEntry(string name, SpriteKind kind)
     {
+        EnsureGenerated();
+
         for (var i = 0; i < _entries.Length; i++)
         {
             var entry = _entries[i];
@@ -89,5 +90,11 @@ public sealed class SpriteGroupAsset : ScriptableObject
         }
 
         return null;
+    }
+
+    private void EnsureGenerated()
+    {
+        if (_entries == null)
+            throw new InvalidOperationException($"{name} has no entries: the group asset is not generated");
     }
 }

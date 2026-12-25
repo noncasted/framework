@@ -22,8 +22,8 @@ public class BehaviourInverter : IBehaviourNode
         };
     }
 
-    public void Reset()
+    public void Reset(float time)
     {
-        _child.Reset();
+        _child.Reset(time);
     }
 }

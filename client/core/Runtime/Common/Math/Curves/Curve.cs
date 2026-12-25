@@ -12,6 +12,9 @@ public class Curve : ICurveDefinition
 
     public Curve(float time, AnimationCurve curve)
     {
+        if (time < 0f || float.IsNaN(time))
+            throw new ArgumentOutOfRangeException(nameof(time), time, "The time of a curve is negative");
+
         _time = time;
         _curve = curve;
     }

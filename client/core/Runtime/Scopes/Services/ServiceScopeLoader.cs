@@ -37,18 +37,26 @@ public class ServiceScopeLoader : IServiceScopeLoader
 
         try
         {
+            lifetime.Token.ThrowIfCancellationRequested();
+
             IServiceScopeBinder binder;
 
             using (GameProfiler.Scope("Registry scene"))
                 binder = await options.ServiceScene.Load(sceneLoader);
+
+            lifetime.Token.ThrowIfCancellationRequested();
 
             builder = CreateBuilder(binder);
 
             using (GameProfiler.Scope("Construct"))
                 await options.ConstructCallback.Invoke(builder);
 
+            lifetime.Token.ThrowIfCancellationRequested();
+
             using (GameProfiler.Scope("Assets"))
                 await builder.Events.InvokeBeforeBuild();
+
+            lifetime.Token.ThrowIfCancellationRequested();
 
             using (GameProfiler.Scope("Container"))
             {
@@ -60,6 +68,8 @@ public class ServiceScopeLoader : IServiceScopeLoader
 
             using (GameProfiler.Scope("Setup"))
                 await builder.Events.RunSetup(builder.ScopeLifetime);
+
+            lifetime.Token.ThrowIfCancellationRequested();
         }
         catch (Exception exception)
         {

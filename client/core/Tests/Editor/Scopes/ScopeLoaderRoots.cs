@@ -28,4 +28,13 @@ public static class ScopeLoaderRoots
         builder.Register<ScopeLoaderChildTeardown>().As<IScopeSetup>();
         return UniTask.CompletedTask;
     }
+
+    [ContainerGraphRoot]
+    [ContainerScopeParent(typeof(ScopeLoaderRoots), nameof(Parent))]
+    public static async UniTask GatedChild(IScopeBuilder builder)
+    {
+        ScopeLoaderProbe.Track("gatedChild", builder.Events, builder.Lifetime);
+        await ScopeLoaderProbe.Gate.Task;
+        builder.Register<ScopeLoaderChildTeardown>().As<IScopeSetup>();
+    }
 }

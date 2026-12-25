@@ -88,4 +88,11 @@ public class PlatformOptions
 #endif
         }
     }
+
+    // Without a domain reload a platform check of the previous run would stay registered.
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    private static void Reset()
+    {
+        _mobileCheck = null;
+    }
 }

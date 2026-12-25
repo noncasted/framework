@@ -76,4 +76,56 @@ public class DirectionTests
     {
         Assert.Throws<InvalidOperationException>(() => new List<int>().Random());
     }
+
+    [TestCase(-400f, 320f)]
+    [TestCase(-360f, 0f)]
+    [TestCase(-1e-7f, 0f)]
+    [TestCase(0f, 0f)]
+    [TestCase(360f, 0f)]
+    [TestCase(725f, 5f)]
+    public void AngleCtor_NormalizesIntoZeroTo360(float value, float expected)
+    {
+        var angle = new Angle(value);
+
+        Assert.GreaterOrEqual(angle.Value, 0f);
+        Assert.Less(angle.Value, 360f);
+        Assert.AreEqual(expected, angle.Value, 0.001f);
+    }
+
+    [Test]
+    public void VectorToAngle_TinyNegativeY_StaysBelow360()
+    {
+        var angle = new Vector2(1f, -1e-10f).ToAngle();
+
+        Assert.GreaterOrEqual(angle, 0f);
+        Assert.Less(angle, 360f);
+    }
+
+    [Test]
+    public void IsAlong_UsesDotProduct()
+    {
+        Assert.IsTrue(new Vector2(1f, 1f).IsAlong(new Vector2(1f, 0f)));
+        Assert.IsFalse(new Vector2(1f, 1f).IsAlong(new Vector2(1f, -2f)));
+        Assert.IsFalse(new Vector2(1f, 0f).IsAlong(new Vector2(0f, 1f)));
+    }
+
+    [Test]
+    public void RandomDirection_ReturnsUnitVectors()
+    {
+        for (var i = 0; i < 32; i++)
+        {
+            var direction = RandomExtensions.RandomDirection();
+            Assert.AreEqual(1f, direction.sqrMagnitude, 0.001f);
+        }
+    }
+
+    [Test]
+    public void IndexOf_HandlesNullEntries()
+    {
+        IReadOnlyList<string> items = new[] { null, "a", "b" };
+
+        Assert.AreEqual(0, items.IndexOf(null));
+        Assert.AreEqual(1, items.IndexOf("a"));
+        Assert.AreEqual(-1, items.IndexOf("c"));
+    }
 }

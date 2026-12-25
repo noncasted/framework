@@ -108,12 +108,12 @@ public class BehaviourTreeTests
 
         Assert.AreEqual(BehaviourStatus.Running, sequence.Tick(0.1f));
 
-        sequence.Reset();
+        sequence.Reset(0.1f);
 
         Assert.AreEqual(1, resets);
 
         // Already dropped: not reset twice.
-        sequence.Reset();
+        sequence.Reset(0.1f);
 
         Assert.AreEqual(1, resets);
     }
@@ -142,8 +142,8 @@ public class BehaviourTreeTests
         var timeout = Timeout(1f, Action(_ => BehaviourStatus.Running, () => resets++));
 
         timeout.Tick(0f);
-        timeout.Reset();
-        timeout.Reset();
+        timeout.Reset(0f);
+        timeout.Reset(0f);
 
         Assert.AreEqual(1, resets);
     }
@@ -260,6 +260,40 @@ public class BehaviourTreeTests
 
         Assert.AreEqual(0.75f, seen, 0.0001f);
         Assert.AreEqual(0.75f, tree.Time, 0.0001f);
+    }
+
+    [Test]
+    public void Cooldown_SelectorInterruptsRunningChildAfterDelta_StartsCooldownFromInterruptTime()
+    {
+        var isHigherReady = false;
+
+        var tree = new BehaviourTree(Selector(
+            Condition(() => isHigherReady),
+            Cooldown(1f, Action(_ => BehaviourStatus.Running))));
+
+        // Starts running at t = 0.5.
+        Assert.AreEqual(BehaviourStatus.Running, tree.Tick(0.5f));
+
+        // Interrupted by higher branch at t = 2.5: cooldown must last until t = 3.5, not 0.5 + 1.0.
+        isHigherReady = true;
+        Assert.AreEqual(BehaviourStatus.Success, tree.Tick(2.0f));
+
+        isHigherReady = false;
+        Assert.AreEqual(BehaviourStatus.Failure, tree.Tick(0.5f));
+        Assert.AreEqual(BehaviourStatus.Running, tree.Tick(0.5f));
+    }
+
+    [Test]
+    public void DocsBehaviourTree_HungryDuringChase_KeepsEatIntent()
+    {
+        var guard = new Docs_BehaviourTree();
+        guard.Sense(0f, true);
+        guard.Think(0.1f);
+        Assert.AreEqual("chase", guard.Intent);
+
+        guard.Sense(0.9f, true);
+        guard.Think(0.1f);
+        Assert.AreEqual("eat", guard.Intent);
     }
 
     private static IBehaviourNode Leaf(List<string> log, string name, BehaviourStatus status)

@@ -21,10 +21,10 @@ public class PushReturnCurve
             new Keyframe(ReturnEnd, 0f, 0f, 0f));
     }
 
+    [SerializeField] private AnimationCurve _curve;
+
     public const float PushEnd = 1f;
     public const float ReturnEnd = 2f;
-
-    [SerializeField] private AnimationCurve _curve;
 
     public AnimationCurve Curve => _curve;
 

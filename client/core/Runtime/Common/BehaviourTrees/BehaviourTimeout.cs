@@ -29,7 +29,7 @@ public class BehaviourTimeout : IBehaviourNode
         if (_isRunning == true && time - _startTime >= _duration)
         {
             _isRunning = false;
-            _child.Reset();
+            _child.Reset(time);
             return BehaviourStatus.Failure;
         }
 
@@ -38,12 +38,12 @@ public class BehaviourTimeout : IBehaviourNode
         return status;
     }
 
-    public void Reset()
+    public void Reset(float time)
     {
         if (_isRunning == false)
             return;
 
         _isRunning = false;
-        _child.Reset();
+        _child.Reset(time);
     }
 }

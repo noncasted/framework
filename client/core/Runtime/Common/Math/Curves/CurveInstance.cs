@@ -1,4 +1,5 @@
-﻿using UnityEngine;
+﻿using System;
+using UnityEngine;
 
 namespace Internal;
 
@@ -6,6 +7,9 @@ public struct CurveInstance
 {
     public CurveInstance(ICurveDefinition curve)
     {
+        if (curve.Time < 0f || float.IsNaN(curve.Time))
+            throw new ArgumentOutOfRangeException(nameof(curve), curve.Time, "The time of a curve is negative");
+
         Curve = curve;
         _timer = 0f;
         _progress = 0f;

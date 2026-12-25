@@ -2,7 +2,9 @@ using System;
 using System.Collections;
 using Cysharp.Threading.Tasks;
 using NUnit.Framework;
+using UnityEngine;
 using UnityEngine.TestTools;
+using Object = UnityEngine.Object;
 
 namespace Internal.Tests;
 
@@ -19,6 +21,7 @@ public class EntityScopeTeardownTests
         GeneratedRoots.Register(((Func<IEntityBuilder, UniTask>)EntityTeardownRoots.RequestAsync).Method);
         GeneratedRoots.Register(((Func<IEntityBuilder, UniTask>)EntityTeardownRoots.GatedLoad).Method);
         GeneratedRoots.Register(((Action<IEntityBuilder>)EntityTeardownRoots.EndingSetup).Method);
+        GeneratedRoots.Register(((Action<IEntityBuilder>)EntityTeardownRoots.DisposableEntity).Method);
     }
 
     [UnityTest]
@@ -105,6 +108,63 @@ public class EntityScopeTeardownTests
         Assert.IsInstanceOf<OperationCanceledException>(caught);
         Assert.AreEqual(1, ScopeLoaderProbe.Count("entity.dispose"), "the services set up were not torn down");
         Assert.AreEqual(1, ScopeLoaderProbe.Count("endingSetup.afterDispose"), "the asset groups were not released");
+        parent.Dispose();
+    });
+
+    [UnityTest]
+    public IEnumerator ScopeEntityViewDispose_DisposesServicesBeforeAfterDispose() => UniTask.ToCoroutine(async () =>
+    {
+        var parentLifetime = new Lifetime();
+        var parent = GeneratedScopeHarness.Build(ScopeRuntimeRoots.Empty);
+        var gameObject = new GameObject("EntityTeardownView");
+
+        try
+        {
+            var scopeView = gameObject.AddComponent<ScopeEntityView>();
+            IScopeEntityView view = scopeView;
+
+            var result = await new EntityScopeLoader().Load(
+                parentLifetime,
+                parent,
+                view,
+                EntityTeardownRoots.DisposableEntity);
+
+            scopeView.Dispose();
+
+            CollectionAssert.AreEqual(
+                new[] { "entity.serviceDispose", "disposable.afterDispose" },
+                ScopeLoaderProbe.Log);
+            Assert.IsTrue(result.Container.Lifetime.IsTerminated);
+            Assert.IsTrue(result.Lifetime.IsTerminated);
+        }
+        finally
+        {
+            Object.DestroyImmediate(gameObject);
+            parentLifetime.Terminate();
+            parent.Dispose();
+        }
+    });
+
+    [UnityTest]
+    public IEnumerator DirectContainerDispose_DisposesServicesBeforeAfterDispose() => UniTask.ToCoroutine(async () =>
+    {
+        var parentLifetime = new Lifetime();
+        var parent = GeneratedScopeHarness.Build(ScopeRuntimeRoots.Empty);
+
+        IScopeEntityView view = new ScopeTestEntityView();
+        var result = await new EntityScopeLoader().Load(
+            parentLifetime,
+            parent,
+            view,
+            EntityTeardownRoots.DisposableEntity);
+
+        result.Container.Dispose();
+
+        CollectionAssert.AreEqual(
+            new[] { "entity.serviceDispose", "disposable.afterDispose" },
+            ScopeLoaderProbe.Log);
+        Assert.IsTrue(result.Lifetime.IsTerminated);
+        parentLifetime.Terminate();
         parent.Dispose();
     });
 

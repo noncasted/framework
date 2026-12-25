@@ -21,41 +21,31 @@ public interface IEntityScopeLoader
 
 public class EntityScopeLoader : IEntityScopeLoader
 {
-    public async UniTask<IEntityScopeResult> Load(
+    public UniTask<IEntityScopeResult> Load(
         IReadOnlyLifetime parentLifetime,
         IContainer parent,
         IScopeEntityView view,
         Func<IEntityBuilder, UniTask> construct)
     {
-        using var stage = OpenSpan(view);
-
-        var builder = CreateBuilder(parentLifetime, parent, view, out var teardown);
-
-        try
-        {
-            await construct.Invoke(builder);
-
-            // The lifetime ended before or during construct: the build events would retain the assets of an entity
-            // that is already torn down.
-            builder.ScopeLifetime.Token.ThrowIfCancellationRequested();
-            await builder.Events.InvokeBeforeBuild();
-
-            view.CreateViews(builder);
-
-            return await CreateContainer(builder, view, construct.Method, teardown);
-        }
-        catch
-        {
-            await teardown.Fail(builder.ScopeLifetime);
-            throw;
-        }
+        return LoadCore(parentLifetime, parent, view, construct.Method, construct, null);
     }
 
-    public async UniTask<IEntityScopeResult> Load(
+    public UniTask<IEntityScopeResult> Load(
         IReadOnlyLifetime parentLifetime,
         IContainer parent,
         IScopeEntityView view,
         Action<IEntityBuilder> construct)
+    {
+        return LoadCore(parentLifetime, parent, view, construct.Method, null, construct);
+    }
+
+    private async UniTask<IEntityScopeResult> LoadCore(
+        IReadOnlyLifetime parentLifetime,
+        IContainer parent,
+        IScopeEntityView view,
+        MethodInfo root,
+        Func<IEntityBuilder, UniTask> asyncConstruct,
+        Action<IEntityBuilder> syncConstruct)
     {
         using var stage = OpenSpan(view);
 
@@ -63,7 +53,10 @@ public class EntityScopeLoader : IEntityScopeLoader
 
         try
         {
-            construct.Invoke(builder);
+            if (asyncConstruct != null)
+                await asyncConstruct.Invoke(builder);
+            else
+                syncConstruct.Invoke(builder);
 
             // The lifetime ended before or during construct: the build events would retain the assets of an entity
             // that is already torn down.
@@ -72,11 +65,11 @@ public class EntityScopeLoader : IEntityScopeLoader
 
             view.CreateViews(builder);
 
-            return await CreateContainer(builder, view, construct.Method, teardown);
+            return await CreateContainer(builder, view, root, teardown);
         }
-        catch
+        catch (Exception exception)
         {
-            await teardown.Fail(builder.ScopeLifetime);
+            await teardown.Fail(exception, builder.ScopeLifetime);
             throw;
         }
     }
@@ -135,6 +128,9 @@ public class EntityScopeLoader : IEntityScopeLoader
 
         view.Bind(container);
 
+        if (view is ScopeEntityView entityView)
+            entityView.BindLifetime(builder.ScopeLifetime);
+
         builder.Events.Bind(container);
 
         // The services are set up on a child of the scope lifetime: the teardown ends it first, so what they listen
@@ -154,6 +150,7 @@ public class EntityScopeLoader : IEntityScopeLoader
         }
 
         builder.ScopeLifetime.Token.ThrowIfCancellationRequested();
+        teardown.MarkLoaded();
 
         return new EntityScopeResult(container, builder.ScopeLifetime);
     }
@@ -168,15 +165,23 @@ public class EntityScopeLoader : IEntityScopeLoader
         private readonly IEventLoop _events;
 
         private IContainer _container;
+        private UniTaskCompletionSource _containerDisposed;
 
         // The end of the setup, completed or failed, and the lifetime the services were set up on.
         private UniTaskCompletionSource _setup;
         private ILifetime _setupLifetime;
         private UniTaskCompletionSource _over;
+        private bool _loaded;
 
         public void SetContainer(IContainer container)
         {
             _container = container;
+
+            if (container is IGeneratedScope generated)
+            {
+                _containerDisposed = new UniTaskCompletionSource();
+                generated.OnDisposed(() => _containerDisposed.TrySetResult());
+            }
         }
 
         public void BeginSetup(ILifetime setupLifetime)
@@ -190,6 +195,11 @@ public class EntityScopeLoader : IEntityScopeLoader
             _setup.TrySetResult();
         }
 
+        public void MarkLoaded()
+        {
+            _loaded = true;
+        }
+
         public void Run()
         {
             _over = new UniTaskCompletionSource();
@@ -198,20 +208,22 @@ public class EntityScopeLoader : IEntityScopeLoader
 
         // A failed load ends the lifetime. When it had ended before, its teardown has released only what was
         // retained by then: the load may have retained more after it (an async construct, the build events).
-        public async UniTask Fail(ILifetime lifetime)
+        public async UniTask Fail(Exception failure, ILifetime lifetime)
         {
+            var teardown = new ScopeTeardown();
+            teardown.Step(lifetime.Terminate);
+
             var over = _over;
 
-            lifetime.Terminate();
+            if (over != null)
+                await teardown.StepAwaited(() => over.Task);
 
-            if (over == null)
-                return;
-
-            await over.Task;
-            await _events.InvokeAfterDispose();
+            await teardown.StepAwaited(_events.InvokeAfterDispose);
+            teardown.ThrowWithLoadFailure(failure);
         }
 
-        // A failing step does not stop the teardown; the errors go to the UniTask unobserved exception handler.
+        // A failing step does not stop the teardown; the errors go to Fail during load or to the UniTask
+        // unobserved exception handler once loaded.
         private async UniTaskVoid Process()
         {
             var teardown = new ScopeTeardown();
@@ -223,12 +235,32 @@ public class EntityScopeLoader : IEntityScopeLoader
             }
 
             if (_container != null)
+            {
                 teardown.Step(_container.Dispose);
 
-            await teardown.StepAwaited(_events.InvokeAfterDispose);
-            _over.TrySetResult();
+                if (_containerDisposed != null)
+                    await _containerDisposed.Task;
+            }
 
-            teardown.ThrowErrors();
+            await teardown.StepAwaited(_events.InvokeAfterDispose);
+
+            try
+            {
+                teardown.ThrowErrors();
+            }
+            catch (Exception exception)
+            {
+                if (_loaded == false)
+                {
+                    _over.TrySetException(exception);
+                    return;
+                }
+
+                _over.TrySetResult();
+                throw;
+            }
+
+            _over.TrySetResult();
         }
     }
 }

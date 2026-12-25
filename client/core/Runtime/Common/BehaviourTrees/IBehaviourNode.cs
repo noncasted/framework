@@ -7,7 +7,7 @@ public interface IBehaviourNode
     // time - the clock of the tree in seconds (BehaviourTree.Time), it never goes back.
     BehaviourStatus Tick(float time);
 
-    // The work of the node is dropped: a Running node was interrupted by its parent or the whole tree starts
-    // over. What the node remembers between its runs (the timer of a cooldown) stays.
-    void Reset();
+    // The work of the node is dropped at time (the clock of the tree): a Running node was interrupted by its parent
+    // or the whole tree starts over. What the node remembers between its runs (the timer of a cooldown) stays.
+    void Reset(float time);
 }

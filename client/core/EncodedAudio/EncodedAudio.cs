@@ -28,13 +28,18 @@ public sealed class EncodedAudio : IEncodedAudioDecoder
     public async UniTask<AudioClip> Decode(TextAsset encoded, string name)
     {
         var url = CreateUrl(encoded.bytes, name);
+        AudioClip clip = null;
 
         try
         {
             using var request = UnityWebRequestMultimedia.GetAudioClip(url, AudioType.MPEG);
             await request.SendWebRequest().ToUniTask();
 
-            var clip = DownloadHandlerAudioClip.GetContent(request);
+            clip = DownloadHandlerAudioClip.GetContent(request);
+
+            if (clip == null)
+                throw new InvalidOperationException($"[EncodedAudio] Failed to create AudioClip for {name}");
+
             clip.name = name;
 
             // WebGL decodes after the download ends (decodeAudioData) and reports Unloaded until it is done:
@@ -52,10 +57,15 @@ public sealed class EncodedAudio : IEncodedAudioDecoder
             if (clip.loadState != AudioDataLoadState.Loaded)
                 throw new InvalidOperationException($"[EncodedAudio] Failed to decode {name}: {clip.loadState}");
 
-            return clip;
+            var result = clip;
+            clip = null;
+            return result;
         }
         finally
         {
+            if (clip != null)
+                UnityEngine.Object.Destroy(clip);
+
             RevokeUrl(url);
         }
     }

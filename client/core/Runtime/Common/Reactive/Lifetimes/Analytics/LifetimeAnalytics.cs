@@ -32,6 +32,8 @@ public static class LifetimeAnalytics
         typeof(Lifetime),
         typeof(LifetimeExtensions),
         typeof(LifetimeAnalytics),
+        typeof(LifetimeTracker),
+        typeof(Tracker),
         typeof(GameObjectLifetime),
         typeof(GameObjectLifetimeExtensions),
         typeof(ViewableList<,>),

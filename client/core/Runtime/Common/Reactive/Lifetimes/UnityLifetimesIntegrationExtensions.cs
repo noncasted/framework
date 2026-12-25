@@ -12,7 +12,11 @@ public static class UnityLifetimesIntegrationExtensions
             var lifetimedValue = new LifetimedValue<T>(baseValue);
 
             source.AddListener(Listener);
-            lifetime.Listen(() => source.RemoveListener(Listener));
+            lifetime.Listen(() =>
+            {
+                source.RemoveListener(Listener);
+                lifetimedValue.Dispose();
+            });
 
             return lifetimedValue;
 

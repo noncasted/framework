@@ -67,18 +67,32 @@ internal sealed class BundleContentSource : IContentSource
         await _storage.Hold(hold, entry.Bundle, progress);
         hold.Token.ThrowIfCancellationRequested();
 
-        var assets = _storage.Bundle(entry.Bundle).Assets;
+        // Keeps the bundle loaded while the async engine request is in flight: if hold ends mid-load, the bundle
+        // stays alive until the request finishes and is released in finally.
+        var loading = new Lifetime();
+        _storage.HoldNow(loading, entry.Bundle);
 
-        if (entry.IsSubAsset)
+        try
         {
-            var request = assets.LoadAssetWithSubAssetsAsync<T>(entry.Guid);
-            await ((AsyncOperation)request).ToUniTask();
-            return Pick<T>(request.allAssets, entry, reference);
-        }
+            var assets = _storage.Bundle(entry.Bundle).Assets;
 
-        var main = assets.LoadAssetAsync(entry.Guid, ContentTarget.AssetType<T>());
-        await ((AsyncOperation)main).ToUniTask();
-        return Target<T>(main.asset, reference);
+            if (entry.IsSubAsset)
+            {
+                var request = assets.LoadAssetWithSubAssetsAsync<T>(entry.Guid);
+                await ((AsyncOperation)request).ToUniTask();
+                hold.Token.ThrowIfCancellationRequested();
+                return Pick<T>(request.allAssets, entry, reference);
+            }
+
+            var main = assets.LoadAssetAsync(entry.Guid, ContentTarget.AssetType<T>());
+            await ((AsyncOperation)main).ToUniTask();
+            hold.Token.ThrowIfCancellationRequested();
+            return Target<T>(main.asset, reference);
+        }
+        finally
+        {
+            loading.Terminate();
+        }
     }
 
     public T LoadNow<T>(IReadOnlyLifetime hold, ContentReference<T> reference) where T : Object

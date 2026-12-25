@@ -30,11 +30,13 @@ public static class AssetLoads
         return load;
     }
 
-    // Without a domain reload a load of the previous run would stay here.
+    // Without a domain reload a load or listener of the previous run would stay here.
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
     private static void ResetRunning()
     {
         _running.Clear();
+        _started.Dispose();
+        _ended.Dispose();
     }
 
     internal static void OnEnded(AssetLoad load)

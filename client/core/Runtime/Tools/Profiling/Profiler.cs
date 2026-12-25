@@ -45,7 +45,7 @@ public class Profiler : IProfiler
 
     public IProfilerScope CreateScope(string name)
     {
-        var scope = new ProfilerScope(this, name, 0);
+        var scope = new ProfilerScope(this, name);
         _roots.Add(scope);
 
         return scope;

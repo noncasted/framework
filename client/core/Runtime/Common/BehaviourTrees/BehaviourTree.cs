@@ -31,7 +31,7 @@ public class BehaviourTree
     // Interrupts whatever is Running. The clock goes on: cooldowns keep counting.
     public void Reset()
     {
-        _root.Reset();
+        _root.Reset(Time);
         Status = BehaviourStatus.Failure;
     }
 }

@@ -49,10 +49,11 @@ public static partial class GameProfiler
         if (Current == null)
             return;
 
+        var current = Current;
         _stack.Clear();
         _stage = null;
-        Current.Finish();
         Current = null;
+        current.Finish();
     }
 
     /// <summary>Scope inside the currently open stage.</summary>

@@ -6,7 +6,8 @@ public readonly struct Angle
 {
     public Angle(float value)
     {
-        Value = value;
+        var normalized = Mathf.Repeat(value, 360f);
+        Value = normalized >= 360f ? 0f : normalized;
     }
 
     public readonly float Value;
@@ -44,6 +45,6 @@ public static class AngleExtensions
     // Any number of degrees into [0, 360): -400 is 320, 360 is 0.
     public static Angle ToAngle(this float value)
     {
-        return new Angle(Mathf.Repeat(value, 360f));
+        return new Angle(value);
     }
 }

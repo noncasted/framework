@@ -48,9 +48,11 @@ public static class CollectionsExtensions
 
         public int IndexOf(T item)
         {
+            var comparer = EqualityComparer<T>.Default;
+
             for (var i = 0; i < collection.Count; i++)
             {
-                if (collection[i].Equals(item))
+                if (comparer.Equals(collection[i], item))
                     return i;
             }
 

@@ -29,4 +29,11 @@ public static class BackgroundLoading
         Application.backgroundLoadingPriority = _previous.Value;
         _previous = null;
     }
+
+    // Without a domain reload a boosted priority of the previous run would stay active.
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    private static void Reset()
+    {
+        Restore();
+    }
 }

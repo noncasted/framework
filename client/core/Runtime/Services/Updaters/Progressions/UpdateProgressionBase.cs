@@ -1,37 +1,23 @@
 ﻿using System;
-using Cysharp.Threading.Tasks;
 
 namespace Internal;
 
-public abstract class UpdateProgressionBase : IUpdateProgression
+public abstract class UpdateProgressionBase : UpdaterWaitBase, IUpdateProgression
 {
     public UpdateProgressionBase(IReadOnlyLifetime lifetime, IUpdater updater, float time, Action<float> callback)
+        : base(lifetime, updater)
     {
-        if (time < 0f)
+        if (time < 0f || float.IsNaN(time))
             throw new ArgumentOutOfRangeException(nameof(time), time, "The time of a progression is negative");
 
-        _lifetime = lifetime.Child();
-        _updater = updater;
         _targetTime = time;
         _callback = callback;
-
-        _completion = new UniTaskCompletionSource();
     }
 
-    private readonly IUpdater _updater;
     private readonly Action<float> _callback;
-    private readonly ILifetime _lifetime;
-    private readonly UniTaskCompletionSource _completion;
     private readonly float _targetTime;
 
     private float _currentTime;
-
-    public async UniTask Process()
-    {
-        Setup(_lifetime, _updater);
-        _lifetime.Listen(Dispose);
-        await _completion.Task;
-    }
 
     public void PassDelta(float delta)
     {
@@ -48,21 +34,17 @@ public abstract class UpdateProgressionBase : IUpdateProgression
         }
         catch (Exception exception)
         {
-            _completion.TrySetException(exception);
-            _lifetime.Terminate();
+            Fail(exception);
             return;
         }
 
         if (progress >= 1f)
-        {
-            _completion.TrySetResult();
-            _lifetime.Terminate();
-        }
+            Complete();
     }
 
-    private void Dispose()
+    protected override void Register(IReadOnlyLifetime lifetime, IUpdater updater)
     {
-        _completion.TrySetCanceled();
+        Setup(lifetime, updater);
     }
 
     protected abstract void Setup(IReadOnlyLifetime lifetime, IUpdater updater);

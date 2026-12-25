@@ -12,6 +12,7 @@ public sealed class AudioGroupAsset : ScriptableObject
 
     // Clips decoded from Encoded entries while the group is loaded.
     [NonSerialized] private Dictionary<string, AudioClip> _decoded;
+    [NonSerialized] private int _decodeVersion;
 
     public Sound Get(string name)
     {
@@ -28,8 +29,12 @@ public sealed class AudioGroupAsset : ScriptableObject
         return new Sound(clip, entry.Volume, this, name);
     }
 
-    public async UniTask Decode()
+    public async UniTask Decode(IReadOnlyLifetime lifetime = null)
     {
+        if (lifetime is { IsTerminated: true })
+            throw new OperationCanceledException(lifetime.Token);
+
+        var version = ++_decodeVersion;
         var decoded = new Dictionary<string, AudioClip>(StringComparer.Ordinal);
         var tasks = new List<UniTask<Exception>>();
 
@@ -39,28 +44,43 @@ public sealed class AudioGroupAsset : ScriptableObject
                 tasks.Add(DecodeEntry(entry, decoded));
         }
 
-        _decoded = decoded;
-
         // WhenAll ends at the first failure and the others would go on writing clips nobody destroys: every
-        // decode is waited for, and a failure leaves no clip behind.
+        // decode is waited for, and a failure or cancellation destroys only local clips without touching a newer load.
         var failures = await UniTask.WhenAll(tasks);
         var failure = Array.Find(failures, exception => exception != null);
 
-        if (failure == null)
-            return;
+        if (failure != null)
+        {
+            DestroyClips(decoded);
+            ExceptionDispatchInfo.Capture(failure).Throw();
+        }
 
-        ReleaseDecoded();
-        ExceptionDispatchInfo.Capture(failure).Throw();
+        if (lifetime is { IsTerminated: true })
+        {
+            DestroyClips(decoded);
+            throw new OperationCanceledException(lifetime.Token);
+        }
+
+        if (_decodeVersion != version)
+        {
+            DestroyClips(decoded);
+            throw new OperationCanceledException();
+        }
+
+        if (_decoded != null)
+            DestroyClips(_decoded);
+
+        _decoded = decoded;
     }
 
     public void ReleaseDecoded()
     {
+        _decodeVersion++;
+
         if (_decoded == null)
             return;
 
-        foreach (var clip in _decoded.Values)
-            Destroy(clip);
-
+        DestroyClips(_decoded);
         _decoded = null;
     }
 
@@ -103,6 +123,12 @@ public sealed class AudioGroupAsset : ScriptableObject
         return true;
     }
 #endif
+
+    private static void DestroyClips(Dictionary<string, AudioClip> clips)
+    {
+        foreach (var clip in clips.Values)
+            Destroy(clip);
+    }
 
     private AudioAssetEntry FindEntry(string name)
     {

@@ -6,10 +6,6 @@ namespace Internal;
 [AttributeUsage(AttributeTargets.Field, AllowMultiple = false, Inherited = true)]
 public sealed class CurveRangeAttribute : PropertyAttribute
 {
-    public Vector2 Min { get; }
-    public Vector2 Max { get; }
-    public bool HasRange { get; }
-
     public CurveRangeAttribute()
     {
         Min = Vector2.zero;
@@ -23,4 +19,8 @@ public sealed class CurveRangeAttribute : PropertyAttribute
         Max = new Vector2(maxX, maxY);
         HasRange = true;
     }
+
+    public Vector2 Min { get; }
+    public Vector2 Max { get; }
+    public bool HasRange { get; }
 }

@@ -23,10 +23,10 @@ public static class DirectionUtils
         {
             var angle = Mathf.Atan2(direction.y, direction.x) * Mathf.Rad2Deg;
 
-            if (angle < 0)
+            if (angle < 0f)
                 angle += 360f;
 
-            return angle;
+            return angle >= 360f ? 0f : angle;
         }
 
         public Horizontal ToHorizontal()
@@ -42,12 +42,7 @@ public static class DirectionUtils
 
         public Quaternion ToRotation()
         {
-            var angle = Mathf.Atan2(direction.y, direction.x) * Mathf.Rad2Deg;
-
-            if (angle < 0)
-                angle += 360f;
-
-            return Quaternion.Euler(0f, 0f, angle);
+            return Quaternion.Euler(0f, 0f, direction.ToAngle());
         }
 
         public bool IsVertical()
@@ -74,19 +69,7 @@ public static class DirectionUtils
 
         public bool IsAlong(Vector2 b)
         {
-            if (direction.x > 0 && b.x > 0)
-                return true;
-
-            if (direction.x < 0 && b.x < 0)
-                return true;
-
-            if (direction.y > 0 && b.y > 0)
-                return true;
-
-            if (direction.y < 0 && b.y < 0)
-                return true;
-
-            return false;
+            return Vector2.Dot(direction, b) > 0f;
         }
 
         public Vector2 RotateClamped(Vector2 target, float clampAngle)

@@ -35,8 +35,8 @@ public class LoadedScope : ILoadedScope
 
     private LoadedScope _parent;
 
-    // Kept so that a repeated Dispose waits for the same teardown instead of running it again.
-    private UniTask? _disposing;
+    // Kept so that a repeated or reentrant Dispose waits for the same teardown instead of running it again.
+    private UniTaskCompletionSource _disposing;
 
     public IContainer Container { get; }
     public IReadOnlyLifetime Lifetime { get; }
@@ -44,8 +44,13 @@ public class LoadedScope : ILoadedScope
 
     public UniTask Dispose()
     {
-        _disposing ??= DisposeOnce().Preserve();
-        return _disposing.Value;
+        if (_disposing != null)
+            return _disposing.Task;
+
+        var completion = new UniTaskCompletionSource();
+        _disposing = completion;
+        RunDispose(completion).NoAwait();
+        return completion.Task;
     }
 
     // The child is disposed together with this scope unless it is disposed first.
@@ -56,6 +61,19 @@ public class LoadedScope : ILoadedScope
 
         child._parent = this;
         _children.Add(child);
+    }
+
+    private async UniTaskVoid RunDispose(UniTaskCompletionSource completion)
+    {
+        try
+        {
+            await DisposeOnce();
+            completion.TrySetResult();
+        }
+        catch (Exception exception)
+        {
+            completion.TrySetException(exception);
+        }
     }
 
     private async UniTask DisposeOnce()

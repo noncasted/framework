@@ -11,6 +11,7 @@ public class GameObjectLifetime : MonoBehaviour, IGameObjectLifetime
 {
     private ILifetime _lifetime;
     private bool _isAwake;
+    private bool _isDestroyed;
 
     private void Awake()
     {
@@ -27,12 +28,17 @@ public class GameObjectLifetime : MonoBehaviour, IGameObjectLifetime
     // active once: WatchNeverShown ends the lifetime of an object destroyed before it was ever shown.
     private void OnDestroy()
     {
+        _isDestroyed = true;
+
         if (_lifetime is { IsTerminated: false })
             _lifetime.Terminate();
     }
 
     public IReadOnlyLifetime GetValidLifetime()
     {
+        if (_isDestroyed)
+            return new TerminatedLifetime();
+
         if (_lifetime is { IsTerminated: false })
             return _lifetime;
 
@@ -62,9 +68,10 @@ public class GameObjectLifetime : MonoBehaviour, IGameObjectLifetime
 
     public void ForceTerminate()
     {
-        if (_lifetime is { IsTerminated: false })
-            _lifetime.Terminate();
-
+        var lifetime = _lifetime;
         _lifetime = null;
+
+        if (lifetime is { IsTerminated: false })
+            lifetime.Terminate();
     }
 }

@@ -1,3 +1,4 @@
+using System;
 using System.IO;
 using System.Linq;
 using System.Reflection;
@@ -165,5 +166,71 @@ public class ProfilerSnapshotTests
         GameProfiler.Finish();
 
         Assert.AreEqual("First", GameProfiler.Startup.Final.Name);
+    }
+
+    [Test]
+    public void GameProfilerFinish_SavedListenerThrows_StillClearsCurrent()
+    {
+        GameProfiler.Begin("Throw");
+        ProfilerTraceStorage.Saved += ThrowOnSaved;
+
+        try
+        {
+            Assert.Throws<InvalidOperationException>(GameProfiler.Finish);
+            Assert.IsNull(GameProfiler.Current);
+            Assert.IsFalse(GameProfiler.IsRunning);
+        }
+        finally
+        {
+            ProfilerTraceStorage.Saved -= ThrowOnSaved;
+        }
+
+        void ThrowOnSaved(ProfilerTraceData _) => throw new InvalidOperationException("saved failed");
+    }
+
+    [Test]
+    public void Clear_MissingDirectory_StillClearsLastAndLastPath()
+    {
+        var profiler = new Profiler("Trace");
+        profiler.Finish();
+
+        Assert.IsNotNull(ProfilerTraceStorage.Last);
+        Assert.IsNotNull(ProfilerTraceStorage.LastPath);
+
+        var tracePath = ProfilerTraceStorage.LastPath;
+
+        if (File.Exists(tracePath))
+            File.Delete(tracePath);
+
+        var directory = ProfilerTraceStorage.Directory;
+        string backup = null;
+
+        try
+        {
+            if (Directory.Exists(directory))
+            {
+                if (Directory.GetFileSystemEntries(directory).Length == 0)
+                {
+                    Directory.Delete(directory);
+                }
+                else
+                {
+                    backup = $"{directory}_test_backup_{Guid.NewGuid():N}";
+                    Directory.Move(directory, backup);
+                }
+            }
+
+            Assert.IsFalse(Directory.Exists(directory));
+
+            ProfilerTraceStorage.Clear();
+
+            Assert.IsNull(ProfilerTraceStorage.Last);
+            Assert.IsNull(ProfilerTraceStorage.LastPath);
+        }
+        finally
+        {
+            if (backup != null && Directory.Exists(backup))
+                Directory.Move(backup, directory);
+        }
     }
 }

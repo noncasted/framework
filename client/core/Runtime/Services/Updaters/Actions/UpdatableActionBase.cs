@@ -1,36 +1,21 @@
 ﻿using System;
-using Cysharp.Threading.Tasks;
 
 namespace Internal;
 
-public abstract class UpdatableActionBase : IUpdatableAction
+public abstract class UpdatableActionBase : UpdaterWaitBase, IUpdatableAction
 {
     protected UpdatableActionBase(
         IReadOnlyLifetime lifetime,
         IUpdater updater,
         Action<float> callback,
-        Func<bool> predicate)
+        Func<bool> predicate) : base(lifetime, updater)
     {
-        _lifetime = lifetime.Child();
-        _updater = updater;
         _callback = callback;
         _predicate = predicate;
-
-        _completion = new UniTaskCompletionSource();
     }
 
-    private readonly IUpdater _updater;
     private readonly Action<float> _callback;
     private readonly Func<bool> _predicate;
-    private readonly ILifetime _lifetime;
-    private readonly UniTaskCompletionSource _completion;
-
-    public async UniTask Process()
-    {
-        ListenUpdate(_lifetime, _updater);
-        _lifetime.Listen(Dispose);
-        await _completion.Task;
-    }
 
     protected void PassDelta(float delta)
     {
@@ -39,8 +24,7 @@ public abstract class UpdatableActionBase : IUpdatableAction
         {
             if (_predicate.Invoke() == false)
             {
-                _completion.TrySetResult();
-                _lifetime.Terminate();
+                Complete();
                 return;
             }
 
@@ -48,16 +32,13 @@ public abstract class UpdatableActionBase : IUpdatableAction
         }
         catch (Exception exception)
         {
-            _completion.TrySetException(exception);
-            _lifetime.Terminate();
+            Fail(exception);
         }
     }
 
-    // The lifetime ended before the predicate: the wait is cancelled, as Progression and Tween are. After the
-    // completion by the predicate the cancellation is ignored.
-    private void Dispose()
+    protected override void Register(IReadOnlyLifetime lifetime, IUpdater updater)
     {
-        _completion.TrySetCanceled();
+        ListenUpdate(lifetime, updater);
     }
 
     protected abstract void ListenUpdate(IReadOnlyLifetime lifetime, IUpdater updater);

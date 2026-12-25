@@ -17,7 +17,7 @@ public class BehaviourCondition : IBehaviourNode
         return _check.Invoke() == true ? BehaviourStatus.Success : BehaviourStatus.Failure;
     }
 
-    public void Reset()
+    public void Reset(float time)
     {
     }
 }

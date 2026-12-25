@@ -83,11 +83,26 @@ internal sealed class ContentStoredBundle
                     throw new InvalidOperationException($"[Content] The content bundle {_bundle.Name} needs a fetch: load it with Load");
             }
 
+            var loaded = new List<AssetBundle>(_bundle.Files.Count);
+
             using (GameProfiler.Scope($"Content: bundle {_bundle.Name}"))
             {
-                foreach (var file in _bundle.Files)
-                    _loaded.Add(Checked(AssetBundle.LoadFromFile(_distribution.PathOf(_bundle, file)), file));
+                try
+                {
+                    foreach (var file in _bundle.Files)
+                        loaded.Add(Checked(AssetBundle.LoadFromFile(_distribution.PathOf(_bundle, file)), file));
+                }
+                catch (Exception)
+                {
+                    foreach (var file in _bundle.Files)
+                        _distribution.Evict(_bundle, file);
+
+                    Unload(loaded);
+                    throw;
+                }
             }
+
+            _loaded.AddRange(loaded);
         }
 
         Add(hold);
@@ -153,6 +168,8 @@ internal sealed class ContentStoredBundle
 
     private async UniTask LoadFiles(Lifetime lifetime)
     {
+        lifetime.Token.ThrowIfCancellationRequested();
+
         using var span = GameProfiler.Concurrent($"Content: bundle {_bundle.Name}");
 
         await _fetches.FetchFiles(lifetime, _bundle);
@@ -164,6 +181,9 @@ internal sealed class ContentStoredBundle
         {
             foreach (var file in _bundle.Files)
             {
+                if (lifetime.IsTerminated)
+                    break;
+
                 // Not cancelled: the engine finishes a load it started.
                 var request = AssetBundle.LoadFromFileAsync(_distribution.PathOf(_bundle, file));
                 await ((AsyncOperation)request).ToUniTask();

@@ -19,9 +19,10 @@ public class Docs_BehaviourTree
 
             // 2. The selector asks its children from the first one on every tick: when the guard gets hungry in
             //    the middle of a chase, branch 1 wins and the chase below is reset (onReset of its action).
+            //    onReset runs after branch 1 has ticked, so it only clears the chase's own state.
             Sequence(
                 Condition(() => SeesIntruder),
-                Timeout(5f, Action(Chase, () => Intent = "lost"))),
+                Timeout(5f, Action(Chase, () => _chaseStartedAt = -1f))),
 
             // 3. The last child is the default: it never fails.
             Action(_ => {
@@ -33,6 +34,7 @@ public class Docs_BehaviourTree
     private readonly BehaviourTree _tree;
 
     private float _eatEndTime = -1f;
+    private float _chaseStartedAt = -1f;
 
     public float Hunger { get; private set; }
     public bool SeesIntruder { get; private set; }
@@ -76,6 +78,9 @@ public class Docs_BehaviourTree
 
     private BehaviourStatus Chase(float time)
     {
+        if (_chaseStartedAt < 0f)
+            _chaseStartedAt = time;
+
         Intent = "chase";
         return BehaviourStatus.Running;
     }

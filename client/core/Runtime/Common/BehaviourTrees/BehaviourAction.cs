@@ -4,6 +4,8 @@ namespace Internal;
 
 // Leaf: the delegate does the work and gives the status, it gets the clock of the tree. onReset is called when
 // the action is dropped while it was Running (interrupted by a parent), not when it finishes by itself.
+// Because a selector ticks the winning branch before resetting the interrupted one, onReset must only clean up
+// this branch's own state and never overwrite shared output written by winning branches.
 public class BehaviourAction : IBehaviourNode
 {
     public BehaviourAction(Func<float, BehaviourStatus> action, Action onReset = null)
@@ -24,7 +26,7 @@ public class BehaviourAction : IBehaviourNode
         return status;
     }
 
-    public void Reset()
+    public void Reset(float time)
     {
         if (_isRunning == false)
             return;

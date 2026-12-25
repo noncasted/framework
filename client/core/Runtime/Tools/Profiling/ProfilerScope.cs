@@ -6,11 +6,10 @@ namespace Internal;
 
 public class ProfilerScope : IProfilerScope
 {
-    public ProfilerScope(Profiler profiler, string name, int depth)
+    public ProfilerScope(Profiler profiler, string name)
     {
         _profiler = profiler;
         Name = name;
-        Depth = depth;
     }
 
     private readonly Profiler _profiler;
@@ -29,7 +28,6 @@ public class ProfilerScope : IProfilerScope
     private long _endAlloc = -1L;
 
     public string Name { get; private set; }
-    public int Depth { get; }
 
     /// <summary>
     /// Engine frame the span opened on. Absolute (<see cref="UnityEngine.Time.frameCount"/>),
@@ -103,7 +101,7 @@ public class ProfilerScope : IProfilerScope
 
     public IProfilerScope Child(string name)
     {
-        var child = new ProfilerScope(_profiler, name, Depth + 1);
+        var child = new ProfilerScope(_profiler, name);
         _children.Add(child);
 
         return child;

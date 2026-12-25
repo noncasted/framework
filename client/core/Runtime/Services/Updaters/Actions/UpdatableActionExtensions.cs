@@ -32,29 +32,25 @@ public static class UpdatableActionExtensions
             updater.Add(lifetime, new PostUpdatableAction(callback));
         }
 
-        // The actions run until the predicate fails; the end of the lifetime cancels them (OperationCanceledException).
         // Waits the time of the updater (the sum of its deltas: a paused updater does not move it).
+        // The end of the lifetime cancels it (OperationCanceledException).
         public UniTask RunDelay(IReadOnlyLifetime lifetime, float time)
         {
-            var passed = 0f;
+            if (time < 0f || float.IsNaN(time))
+                throw new ArgumentOutOfRangeException(nameof(time), time, "The time of a delay is negative");
 
-            var action = new UpdatableAction(lifetime, updater, delta => passed += delta, () => passed < time);
+            var action = new TimedUpdatableAction(lifetime, updater, time, null);
             return action.Process();
         }
 
         public UniTask RunUpdateAction(IReadOnlyLifetime lifetime, float time, Action<float> callback)
         {
             // The time of the updater, as RunDelay: Time.time goes on while the updater is paused or slowed down.
-            var passed = 0f;
+            if (time < 0f || float.IsNaN(time))
+                throw new ArgumentOutOfRangeException(nameof(time), time, "The time of an update action is negative");
 
-            var action = new UpdatableAction(lifetime, updater, Callback, () => passed < time);
+            var action = new TimedUpdatableAction(lifetime, updater, time, callback);
             return action.Process();
-
-            void Callback(float delta)
-            {
-                passed += delta;
-                callback.Invoke(delta);
-            }
         }
     }
 }

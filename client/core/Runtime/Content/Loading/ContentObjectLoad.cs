@@ -101,16 +101,17 @@ internal sealed class ContentObjectLoad<T> where T : Object
             return;
         }
 
-        // The name of the asset is known only now: the span started under the type.
-        load.Finish($"Content: {target.name}");
-        span.SetName($"Content: {target.name}");
-
-        // Every holder ended during the load: End has let the bundle go.
+        // Every holder ended during the load: End has let the bundle go, so target may already be destroyed.
         if (_phase == ContentLoadPhase.Over)
         {
+            load.Fail(new OperationCanceledException(_hold.Token));
             _completion.TrySetCanceled();
             return;
         }
+
+        // The name of the asset is known only now: the span started under the type.
+        load.Finish($"Content: {target.name}");
+        span.SetName($"Content: {target.name}");
 
         Loaded(target);
         _completion.TrySetResult(target);

@@ -18,7 +18,19 @@ public abstract class AssetGroup<TAsset> : AssetGroup where TAsset : ScriptableO
     {
         var reference = CatalogContent.Group(guid);
         var lifetime = BeginLoad();
-        Asset = Cast(guid, await CatalogContent.Loader.Load(lifetime, reference));
+        var loaded = Cast(guid, await CatalogContent.Loader.Load(lifetime, reference));
+
+        // UnloadAll or Reset canceled this load while it was awaiting: drop the stale lifetime without
+        // overwriting a newer load's fields.
+        if (_lifetime != lifetime)
+        {
+            if (lifetime.IsTerminated == false)
+                lifetime.Terminate();
+
+            throw new OperationCanceledException(lifetime.Token);
+        }
+
+        Asset = loaded;
     }
 
     // A preloaded group: its files are real since AddContent, so the load is synchronous.
@@ -40,6 +52,11 @@ public abstract class AssetGroup<TAsset> : AssetGroup where TAsset : ScriptableO
         }
 
         UnloadGroup();
+    }
+
+    protected override void CancelLoad()
+    {
+        UnloadAsset();
     }
 
     // Ends the load lifetime: the content loader releases the asset. A lifetime of a previous run belongs to a

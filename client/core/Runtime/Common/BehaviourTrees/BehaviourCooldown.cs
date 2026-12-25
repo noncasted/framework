@@ -21,13 +21,10 @@ public class BehaviourCooldown : IBehaviourNode
     private readonly IBehaviourNode _child;
 
     private float _readyTime;
-    private float _time;
     private bool _isRunning;
 
     public BehaviourStatus Tick(float time)
     {
-        _time = time;
-
         if (_isRunning == false && time < _readyTime)
             return BehaviourStatus.Failure;
 
@@ -40,13 +37,13 @@ public class BehaviourCooldown : IBehaviourNode
         return status;
     }
 
-    public void Reset()
+    public void Reset(float time)
     {
         if (_isRunning == false)
             return;
 
         _isRunning = false;
-        _readyTime = _time + _duration;
-        _child.Reset();
+        _readyTime = time + _duration;
+        _child.Reset(time);
     }
 }

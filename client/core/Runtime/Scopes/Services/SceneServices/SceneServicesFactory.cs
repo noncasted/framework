@@ -5,7 +5,7 @@ namespace Internal;
 
 public class SceneServicesFactory : MonoBehaviour, ISceneReloadListener
 {
-    [SerializeField] private MonoBehaviour[] _services;
+    [SerializeField] private MonoBehaviour[] _services = Array.Empty<MonoBehaviour>();
 
     public void Create(IScopeBuilder builder)
     {
@@ -37,7 +37,7 @@ public class SceneServicesFactory : MonoBehaviour, ISceneReloadListener
 
         bool HasChanged()
         {
-            if (_services.Length != newServices.Length)
+            if (_services == null || _services.Length != newServices.Length)
                 return true;
 
             for (var i = 0; i < _services.Length; i++)

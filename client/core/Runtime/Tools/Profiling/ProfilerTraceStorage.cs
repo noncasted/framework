@@ -76,10 +76,6 @@ public static class ProfilerTraceStorage
 
     public static void Save(ProfilerTraceData trace)
     {
-        Last = trace;
-        LastPath = null;
-        ColdDomain = false;
-
         var directory = Directory;
 
         if (System.IO.Directory.Exists(directory) == false)
@@ -93,7 +89,9 @@ public static class ProfilerTraceStorage
 
         File.WriteAllText(path, json);
 
+        Last = trace;
         LastPath = path;
+        ColdDomain = false;
 
         Cleanup(directory);
 
@@ -159,6 +157,9 @@ public static class ProfilerTraceStorage
     /// <summary>Only our own traces are cleaned, there is no reason to touch the player directory.</summary>
     public static void Clear()
     {
+        Last = null;
+        LastPath = null;
+
         if (System.IO.Directory.Exists(Directory) == false)
             return;
 
@@ -167,9 +168,6 @@ public static class ProfilerTraceStorage
 
         foreach (var file in System.IO.Directory.GetFiles(Directory, "frames_*.json"))
             File.Delete(file);
-
-        Last = null;
-        LastPath = null;
     }
 
 #if UNITY_WEBGL && !UNITY_EDITOR

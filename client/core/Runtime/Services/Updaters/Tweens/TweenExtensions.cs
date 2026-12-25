@@ -11,16 +11,21 @@ public static class TweenExtensions
     extension(IUpdater updater)
     {
         // callback gets the eased share of the way: 0 at the start, exactly 1 on the last call.
-        public async UniTask Tween(IReadOnlyLifetime lifetime, float time, EaseType ease, Action<float> callback)
+        public UniTask Tween(IReadOnlyLifetime lifetime, float time, EaseType ease, Action<float> callback)
         {
-            if (time <= 0f)
+            if (time < 0f || float.IsNaN(time))
+                throw new ArgumentOutOfRangeException(nameof(time), time, "The time of a tween is negative");
+
+            if (time == 0f)
             {
-                lifetime.Token.ThrowIfCancellationRequested();
+                if (lifetime.IsTerminated)
+                    return UniTask.FromCanceled(lifetime.Token);
+
                 callback.Invoke(Easing.Evaluate(ease, 1f));
-                return;
+                return UniTask.CompletedTask;
             }
 
-            await updater.Progression(lifetime, time, Callback);
+            return updater.Progression(lifetime, time, Callback);
 
             void Callback(float progress)
             {
@@ -28,20 +33,25 @@ public static class TweenExtensions
             }
         }
 
-        public async UniTask Tween(
+        public UniTask Tween(
             IReadOnlyLifetime lifetime,
             float time,
             AnimationCurve curve,
             Action<float> callback)
         {
-            if (time <= 0f)
+            if (time < 0f || float.IsNaN(time))
+                throw new ArgumentOutOfRangeException(nameof(time), time, "The time of a tween is negative");
+
+            if (time == 0f)
             {
-                lifetime.Token.ThrowIfCancellationRequested();
+                if (lifetime.IsTerminated)
+                    return UniTask.FromCanceled(lifetime.Token);
+
                 callback.Invoke(curve.Evaluate(1f));
-                return;
+                return UniTask.CompletedTask;
             }
 
-            await updater.Progression(lifetime, time, Callback);
+            return updater.Progression(lifetime, time, Callback);
 
             void Callback(float progress)
             {
@@ -169,6 +179,9 @@ public static class TweenExtensions
             Vector3 strength,
             int vibrato)
         {
+            if (time < 0f || float.IsNaN(time))
+                throw new ArgumentOutOfRangeException(nameof(time), time, "The time of a shake is negative");
+
             var start = target.position;
             var count = Mathf.Max(2, Mathf.CeilToInt(vibrato * time));
             var offsets = new Vector3[count + 1];
