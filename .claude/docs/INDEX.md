@@ -86,3 +86,5 @@ the framework root.
 | log, logging, Debug.Log, ILog, ILog<T>, Logs.Of, LogOptions, LogRule, LogLevel, ILogSink, log template, FRAMEWORK_LOG_DEBUG, log.info marks | LOGGING.md |
 | WebGL, iOS, iPadOS, Safari, WebKit, Android, Mali, ANGLE, Metal, shader, nointerpolation, flat varying, ImmCB, GPU hang, frame every 5 s, black screen, context lost, INVALID_OPERATION, ?glcheck, DPR, fullscreen, silent mode, JSPI, emscripten, wasm, stripping, Bee, Brotli, CRC Mismatch, Cache API, Telegram WebView, test on a device, FWR007, FWR008, FWR009, FrozenDictionary, GetAlternateLookup, CollectionsMarshal | WEBGL_TROUBLESHOOTING.md |
 | ALC leak, -enable-alc-leak-detection, DisableDomainReload, UnityProject.Build.props, ManagePackageVersionsCentrally, *.gen.csproj | CLIENT_CORE.md |
+| Framework.Analyzers, FWR010, FWR011, FWR012, FWR013, FWR014, FWR015, Analyzers.CodeFixes, fw-inspect | CLIENT_CORE.md, client/core/Source~/Analyzers/README.md |
+| rendering, com.noncasted.framework.rendering, QuadMesh, StaticTilemaps, TilemapMeshes, TilemapTextureMesh, TilemapMeshMaterials, StaticTilemapsBaker, _SPRITE_MESH | CLIENT_MODULES.md |

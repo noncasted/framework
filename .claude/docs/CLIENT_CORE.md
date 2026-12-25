@@ -48,10 +48,11 @@
 - **ContainerGenerator.** Sources in `client/core/Source~`, the dll in `client/core/Analyzers` (`RoslynAnalyzer`
   label, every platform off). After a change: build it (it copies itself into `Analyzers`) and run
   `ContainerGenerator.Verify`.
-- **Framework.Analyzers.** The Roslyn rules of the code style (FWR001-FWR006, warnings): sources in `client/core/Source~/Analyzers`,
+- **Framework.Analyzers.** The Roslyn rules of the code style and architecture (warnings `FWR001`–`FWR006`, `FWR009`–`FWR015`; WebGL player errors `FWR007`–`FWR008`): sources in `client/core/Source~/Analyzers`,
   the dll next to `ContainerGenerator.dll`, given by Unity to every assembly of a game; third-party code (packages, `Assets/Plugins`)
-  and generated code are skipped. Unity reads no `.editorconfig`: the settings of a game work in `dotnet build` only. Rules, settings,
+  and generated code are skipped. `FWR010`–`FWR015` guard empty `catch` (`FWR010`), `async void` (`FWR011`), direct `Debug.Log*`/`Console.Write*` (`FWR012`), runtime `new GameObject`/`Find*`/`Resources.Load*` (`FWR013`, client runtime only), `AppDomain` event `+=` (`FWR014`, client only), and `ContainsKey` + indexer double lookup (`FWR015`). IDE/CLI code fixes (`FWR011`, `FWR015`) live in the separate `client/core/Source~/Analyzers.CodeFixes` project (`Framework.Analyzers.CodeFixes`) so Unity never loads `Microsoft.CodeAnalysis.Workspaces`. Unity reads no `.editorconfig`: the settings of a game work in `dotnet build` only. Rules, settings,
   build: `client/core/Source~/Analyzers/README.md`.
+- **Architecture inspection CLI (`fw-inspect`).** `tools/scripts/fw-inspect <scopes|entities|states|network|deps|symbols> [--root <dir>] [--format json|md] [--include-tests] [--query <name>] [--kind class|interface|struct|enum|method] [--audit add-component|is-local|switch|all] [--feature-root <dir>]` (sources in `tools/Inspect`, built on first run into `.build/bin/Framework.Inspect`). Parses C# sources and generated scope manifests with Roslyn to report DI scopes, entities, state machines, network messages, feature dependencies, and symbols/audit findings without starting Unity.
 - **Logging.** Runtime code logs through `ILog<T>` (a parameter of a constructor or an `[Inject]` method, given by every
   scope without a registration; a static class takes `Logs.Of(typeof(X))`), not `Debug.Log*`. Templates, levels (`LogOptions`
   of the `OptionsContainer` of the game), sinks and what the telemetry takes: `LOGGING.md`.

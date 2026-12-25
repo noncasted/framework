@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+    <!-- xunit v3 on the Microsoft Testing Platform: run the executable (dotnet test refuses on the .NET 10 SDK). -->
+    <PropertyGroup>
+        <AssemblyName>Framework.Inspect.Tests</AssemblyName>
+        <RootNamespace>Framework.Inspect.Tests</RootNamespace>
+        <OutputType>Exe</OutputType>
+        <IsPackable>false</IsPackable>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <PackageReference Include="Microsoft.NET.Test.Sdk"/>
+        <PackageReference Include="xunit.v3"/>
+        <PackageReference Include="xunit.runner.visualstudio"/>
+        <PackageReference Include="FluentAssertions"/>
+    </ItemGroup>
+
+    <ItemGroup>
+        <ProjectReference Include="..\Inspect\Framework.Inspect.csproj"/>
+    </ItemGroup>
+
+</Project>
