@@ -7,6 +7,7 @@ using UnityEditor.Build;
 using UnityEditor.Build.Content;
 using UnityEditor.Build.Pipeline;
 using UnityEditor.Build.Pipeline.Interfaces;
+using UnityEngine;
 using UnityEngine.Build.Pipeline;
 
 namespace Internal;
@@ -108,7 +109,9 @@ public static class ContentBundleBuilder
         ContentBuiltFile File(ContentBundlePlan owner, string unityName, string shippedName, bool isScenes)
         {
             var path = Path.Combine(output, unityName);
-            var hash = infos[unityName].Hash;
+            // Include Application.unityVersion so browser HTTP/Cache API caches invalidate across Unity editor upgrades
+            // even when SBP's content hash stays identical.
+            var hash = Hash128.Compute($"{infos[unityName].Hash}:{Application.unityVersion}");
             return new ContentBuiltFile(path, $"{shippedName}.{hash}.bundle", new FileInfo(path).Length, isScenes);
         }
     }
