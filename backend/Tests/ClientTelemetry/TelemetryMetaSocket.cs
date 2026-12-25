@@ -26,29 +26,50 @@ public static class TelemetryMetaSocket
             var lifetime = new Lifetime();
             var connection = new Connection(socket, lifetime, NullLogger.Instance);
 
-            connection.Reader.Requests.Advise(connection.Lifetime, request => Handle(connection, telemetry, request, onMessage).NoAwait());
-            await connection.Run();
-            lifetime.Terminate();
+            connection.Reader.Requests.Advise(connection.Lifetime,
+                request => Handle(connection, lifetime, telemetry, request, onMessage).NoAwait());
+
+            try
+            {
+                await connection.Run();
+            }
+            finally
+            {
+                lifetime.Terminate();
+            }
 
             return Results.Empty;
         });
     }
 
-    private static async Task Handle(IConnection connection, IClientTelemetryConnections telemetry, RequestMessageFromClient request, Action<INetworkContext>? onMessage)
+    private static async Task Handle(
+        IConnection connection,
+        Lifetime lifetime,
+        IClientTelemetryConnections telemetry,
+        RequestMessageFromClient request,
+        Action<INetworkContext>? onMessage)
     {
-        onMessage?.Invoke(request.Context);
-
-        var session = telemetry.Of(connection.Lifetime);
-
-        INetworkContext response = request.Context switch
+        try
         {
-            SharedClientTelemetry.SessionStart start => await session.Start(start),
-            SharedClientTelemetry.Batch batch => await session.Accept(batch),
-            SharedClientTelemetry.SessionEnd end => await session.End(end),
-            SharedClientTelemetry.StartupTrace trace => await session.AcceptStartup(trace, default),
-            _ => ErrorResponse.UnknownCommand(request.Context)
-        };
+            onMessage?.Invoke(request.Context);
 
-        connection.Writer.WriteResponse(response, request.RequestId);
+            var session = telemetry.Of(connection.Lifetime);
+
+            INetworkContext response = request.Context switch
+            {
+                SharedClientTelemetry.SessionStart start => await session.Start(start),
+                SharedClientTelemetry.Batch batch => await session.Accept(batch),
+                SharedClientTelemetry.SessionEnd end => await session.End(end),
+                SharedClientTelemetry.StartupTrace trace => await session.AcceptStartup(trace, default),
+                _ => ErrorResponse.UnknownCommand(request.Context)
+            };
+
+            connection.Writer.WriteResponse(response, request.RequestId);
+        }
+        catch
+        {
+            lifetime.Terminate();
+            throw;
+        }
     }
 }

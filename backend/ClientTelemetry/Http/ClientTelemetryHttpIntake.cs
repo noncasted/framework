@@ -4,10 +4,11 @@ using Microsoft.AspNetCore.Routing;
 
 namespace Game.ClientTelemetry;
 
-// The telemetry of the clients that have no meta socket: POST /start, /batch, /end, /startup with the JSON of AddHttpClientTelemetry
-// (CONTRACT.md, "HTTP"). The answers are those of the socket in camelCase: { enabled, sessionId }, { enabled }, {}, { enabled,
-// startupId }. Knows no game and no authorization: the game maps it on its group and puts its own filter there, e.g.
-// app.MapGroup("/api/telemetry").AddEndpointFilter(...).MapClientTelemetryHttpIntake(). Needs AddClientTelemetry on the host.
+// The telemetry of the clients that have no meta socket: POST /start, /batch, /end, /startup, /crash with the JSON of
+// AddHttpClientTelemetry (CONTRACT.md, "HTTP"). The answers are those of the socket in camelCase: { enabled, sessionId },
+// { enabled }, {}, { enabled, startupId }, { enabled, sessionId }. Knows no game and no authorization: the game maps it on its
+// group and puts its own filter there, e.g. app.MapGroup("/api/telemetry").AddEndpointFilter(...).MapClientTelemetryHttpIntake().
+// Needs AddClientTelemetry on the host.
 public static class ClientTelemetryHttpIntake
 {
     public static RouteGroupBuilder MapClientTelemetryHttpIntake(this IEndpointRouteBuilder endpoints)

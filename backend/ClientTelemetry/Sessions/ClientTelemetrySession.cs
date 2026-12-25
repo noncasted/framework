@@ -92,6 +92,9 @@ public class ClientTelemetrySession : Grain, IClientTelemetrySession
             return Task.FromResult(false);
         }
 
+        if (_closing != null)
+            return Task.FromResult(false);
+
         buffer.Apply(batch, Now);
         _lastBatchAt = Now;
 
@@ -207,9 +210,14 @@ public class ClientTelemetrySession : Grain, IClientTelemetrySession
             return;
 
         if (_closing is { } status)
+        {
             await CloseLive(status);
+        }
         else if (Now - _lastBatchAt >= _options.LostAfter)
+        {
+            _closing = TelemetrySessionStatus.Lost;
             await CloseLive(TelemetrySessionStatus.Lost);
+        }
     }
 
     // One batch: a closed row always has its log.

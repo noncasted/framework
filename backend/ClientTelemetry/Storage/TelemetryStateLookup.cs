@@ -11,7 +11,7 @@ internal static class TelemetryStateLookup
         where T : class, IStateValue, new()
     {
         if (known.TryGetValue(id, out var value))
-            return value;
+            return isStored(value) ? value : null;
 
         var stored = await storage.Read<T>(storage.IdentityOf<T>(id));
         return isStored(stored) ? stored : null;

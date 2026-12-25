@@ -43,7 +43,7 @@ public sealed class TelemetryHostArguments
                     port = int.Parse(args[++i]);
                     break;
                 case "--address-file":
-                    addressFile = args[++i];
+                    addressFile = Path.GetFullPath(args[++i]);
                     break;
                 case "--seed":
                     seed = true;

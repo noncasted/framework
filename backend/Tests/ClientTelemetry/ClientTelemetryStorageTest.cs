@@ -19,6 +19,7 @@ public abstract class ClientTelemetryStorageTest : IAsyncLifetime
     }
 
     private readonly Lifetime _lifetime = new();
+    private readonly List<Guid> _startedSessions = [];
 
     protected ClientTelemetryClusterFixture Cluster { get; }
     protected IClientTelemetryReader Reader => Cluster.Reader;
@@ -30,11 +31,23 @@ public abstract class ClientTelemetryStorageTest : IAsyncLifetime
         return ValueTask.CompletedTask;
     }
 
-    public virtual ValueTask DisposeAsync()
+    public virtual async ValueTask DisposeAsync()
     {
-        _lifetime.Terminate();
         Cluster.Storage.FailWrites(false);
-        return ValueTask.CompletedTask;
+        _lifetime.Terminate();
+
+        foreach (var id in _startedSessions)
+        {
+            try
+            {
+                await Cluster.Orleans.GetGrain<IClientTelemetrySession>(id).Close(TelemetrySessionStatus.Ended);
+            }
+            catch
+            {
+            }
+        }
+
+        await Cluster.PumpSideEffects();
     }
 
     // Through the grain, as ClientTelemetryConnection does. The first step starts the session, the guid is the one of the test.
@@ -45,7 +58,10 @@ public abstract class ClientTelemetryStorageTest : IAsyncLifetime
             var grain = Cluster.Orleans.GetGrain<IClientTelemetrySession>(step.Id);
 
             if (step.IsFirst)
+            {
                 await grain.Start(step.Device, step.Tags, null, null);
+                _startedSessions.Add(step.Id);
+            }
 
             await grain.Accept(step.Batch);
 

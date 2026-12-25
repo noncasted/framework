@@ -25,7 +25,8 @@ public static class TelemetryStartupParser
             indices[index] = _noParent;
 
             var span = incoming[index];
-            var name = span == null ? null : CleanName(span.Name);
+            var wasCut = false;
+            var name = span == null ? null : CleanName(span.Name, out wasCut);
 
             if (span == null || name == null || !HasValidValues(span, index) || (span.ParentIndex != _noParent && indices[span.ParentIndex] == _noParent))
             {
@@ -41,7 +42,7 @@ public static class TelemetryStartupParser
                 break;
             }
 
-            if (span.Name.Length > ClientTelemetryLimits.MaxStartupNameLength)
+            if (wasCut)
                 cutNames++;
 
             indices[index] = spans.Count;
@@ -63,7 +64,7 @@ public static class TelemetryStartupParser
         return new TelemetryStartupTrace
         {
             Device = TelemetryDeviceParser.Parse(trace.Device),
-            Name = CleanName(trace.Name) ?? string.Empty,
+            Name = CleanName(trace.Name, out _) ?? string.Empty,
             Final = trace.Final,
             DurationMs = hasDuration ? Math.Round(trace.DurationMs, _timeDecimals) : 0,
             Frames = Math.Max(trace.Frames, 0),
@@ -76,17 +77,29 @@ public static class TelemetryStartupParser
 
     // Null: not a name. Cut before the scrubbing too: its cost must not depend on what a client sends, and what stays of a URL or an
     // address is scrubbed all the same. Cut after it: a replacement may be longer than what it replaces.
-    private static string? CleanName(string? name)
+    private static string? CleanName(string? name, out bool wasCut)
     {
+        wasCut = false;
+
         if (string.IsNullOrWhiteSpace(name) || name.Any(char.IsControl))
             return null;
 
-        return Cut(Scrubber.Scrub(Cut(name)));
+        var preCut = Cut(name, out var cutBefore);
+        var postCut = Cut(Scrubber.Scrub(preCut), out var cutAfter);
+        wasCut = cutBefore || cutAfter;
+        return postCut;
     }
 
-    private static string Cut(string name)
+    private static string Cut(string name, out bool wasCut)
     {
-        return name.Length <= ClientTelemetryLimits.MaxStartupNameLength ? name : name[..ClientTelemetryLimits.MaxStartupNameLength];
+        if (name.Length <= ClientTelemetryLimits.MaxStartupNameLength)
+        {
+            wasCut = false;
+            return name;
+        }
+
+        wasCut = true;
+        return name[..ClientTelemetryLimits.MaxStartupNameLength];
     }
 
     private static bool HasValidValues(SharedClientTelemetry.StartupSpan span, int index)

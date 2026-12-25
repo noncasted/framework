@@ -96,6 +96,11 @@ public sealed class FakeTelemetryReader : IClientTelemetryReader
         throw new NotSupportedException();
     }
 
+    public Task<TelemetryGlobalErrorGroup?> GetErrorGroup(string fingerprint)
+    {
+        throw new NotSupportedException();
+    }
+
     private static IReadOnlyList<T> Page<T>(IEnumerable<T> rows, long afterSeq, int limit, Func<T, long> seq)
     {
         var next = rows.Where(row => seq(row) > afterSeq).ToArray();

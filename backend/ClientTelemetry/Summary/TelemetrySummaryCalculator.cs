@@ -7,12 +7,11 @@ public static class TelemetrySummaryCalculator
     // At the close of a session: the duration is the latest time of the session, whatever part of its rows the memory has kept.
     public static TelemetrySessionDigest Digest(TelemetrySessionBuffer buffer)
     {
-        var duration = new[]
-        {
-            buffer.Samples.Items.LastOrDefault()?.Time ?? 0,
-            buffer.Errors.Items.LastOrDefault()?.Time ?? 0,
-            buffer.Marks.Items.LastOrDefault()?.Time ?? 0
-        }.Max();
+        var duration = Math.Max(
+            buffer.Samples.Items.Count == 0 ? 0 : buffer.Samples.Items.Max(sample => sample.Time),
+            Math.Max(
+                buffer.Errors.Items.Count == 0 ? 0 : buffer.Errors.Items.Max(error => error.Time),
+                buffer.Marks.Items.Count == 0 ? 0 : buffer.Marks.Items.Max(mark => mark.Time)));
 
         return new TelemetrySessionDigest(
             duration,
@@ -31,7 +30,11 @@ public static class TelemetrySummaryCalculator
     // The samples in the order of time: the growth takes the first and the last value.
     public static TelemetrySessionSummary Calculate(IReadOnlyList<TelemetryMetricName> names, IReadOnlyList<TelemetryStoredSample> samples)
     {
-        var visible = samples.Where(sample => !sample.Hidden).ToArray();
+        var visible = samples
+            .Where(sample => !sample.Hidden)
+            .OrderBy(sample => sample.Time)
+            .ThenBy(sample => sample.Seq)
+            .ToArray();
         var metrics = names.Select(name => Calculate(name, visible)).OfType<TelemetryMetricSummary>().ToArray();
 
         return new TelemetrySessionSummary(visible.Length, samples.Count - visible.Length, metrics);

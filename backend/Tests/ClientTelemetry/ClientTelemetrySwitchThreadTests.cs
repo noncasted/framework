@@ -35,15 +35,21 @@ public class ClientTelemetrySwitchThreadTests
 
         var telemetrySwitch = new ClientTelemetrySwitch(new AddressableStateUtils(orleans, messaging, NullLoggerFactory.Instance));
         var lifetime = new Lifetime();
-        await telemetrySwitch.OnOrleansStarted(lifetime);
-        var start = DateTime.UtcNow;
 
-        await SubscriptionStress.Run<bool>(
-            (subscriber, listener) => telemetrySwitch.View(subscriber, () => listener(telemetrySwitch.IsEnabled)),
-            index => deliver!(new AddressableStateValue { IsInitialized = true, UpdateDate = start.AddTicks(index), Value = index.ToString() }),
-            enabled => enabled ? 1 : 0,
-            index => index % 2);
+        try
+        {
+            await telemetrySwitch.OnOrleansStarted(lifetime);
+            var start = DateTime.UtcNow;
 
-        lifetime.Terminate();
+            await SubscriptionStress.Run<bool>(
+                (subscriber, listener) => telemetrySwitch.View(subscriber, () => listener(telemetrySwitch.IsEnabled)),
+                index => deliver!(new AddressableStateValue { IsInitialized = true, UpdateDate = start.AddTicks(index), Value = index.ToString() }),
+                enabled => enabled ? 1 : 0,
+                index => index % 2);
+        }
+        finally
+        {
+            lifetime.Terminate();
+        }
     }
 }

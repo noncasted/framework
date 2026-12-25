@@ -47,11 +47,16 @@ public static class TelemetryPreviousSamplesParser
     {
         var values = sample.Values ?? [];
         var named = new Dictionary<string, double>();
-        rejected = (values.Length > declared ? 1 : 0) + values.Take(declared).Count(double.IsInfinity);
+        rejected = values.Length > declared ? 1 : 0;
 
         for (var slot = 0; slot < Math.Min(values.Length, slots.Length); slot++)
         {
-            if (slots[slot] is { } name && double.IsFinite(values[slot]))
+            if (slots[slot] is not { } name)
+                continue;
+
+            if (double.IsInfinity(values[slot]))
+                rejected++;
+            else if (double.IsFinite(values[slot]))
                 named[name] = values[slot];
         }
 

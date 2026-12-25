@@ -8,6 +8,9 @@ public interface IClientTelemetryReader
     // The kinds of errors over the closed sessions, over the compact states in memory: a live session has no digest yet.
     Task<TelemetryGlobalErrorGroups> GetErrorGroups(int limit);
 
+    // One error group across all closed sessions by its fingerprint, null when absent.
+    Task<TelemetryGlobalErrorGroup?> GetErrorGroup(string fingerprint);
+
     // Null: no such session.
     Task<TelemetrySessionInfo?> GetSession(Guid id);
 

@@ -5,7 +5,7 @@
 panel appears from it, no other registration), maps `MapClientTelemetryRead().RequireConsoleToken()` and keeps the commands of its
 meta socket over `IClientTelemetryConnections.Of(session.Lifetime)`: `Start`, `Accept`, `End`, `AcceptStartup`; the id of the user
 stays in the game. A client without the meta socket posts JSON: the game maps `MapClientTelemetryHttpIntake()` on its own group with its
-authorization (`/start`, `/batch`, `/end`, `/startup`; a link id of the client is its socket, ended by `ClientTelemetryHttpOptions.IdleAfter`,
+authorization (`/start`, `/batch`, `/end`, `/startup`, `/crash`; a link id of the client is its socket, ended by `ClientTelemetryHttpOptions.IdleAfter`,
 60 s, below `LostAfter`). A session holds the previous one its client did not close (`previous`, found back by `sessions?previousId=`);
 warnings are counted apart from the errors (`warningCount`). The test host runs without a game: `--token <value>` (required), `--seed`, `--console <folder>` (`theme.css` and
 `app.css` of a console of a game: its pages on this host), `--no-telemetry` (the console of a game without the telemetry).

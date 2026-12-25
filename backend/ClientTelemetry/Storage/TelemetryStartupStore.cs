@@ -17,6 +17,7 @@ internal sealed class TelemetryStartupStore
     public IReadOnlyList<TelemetryStartupInfo> List(int limit)
     {
         return _startups.Values
+                        .Where(startup => startup.IsStored)
                         .Select(startup => startup.ToInfo())
                         .OrderByDescending(startup => startup.ReceivedAt)
                         .ThenBy(startup => startup.Id)

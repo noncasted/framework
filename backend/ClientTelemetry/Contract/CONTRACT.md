@@ -113,16 +113,22 @@ from the server and lives as long as the socket (after a reconnect a client star
 For a client that cannot open the meta socket (a page in an iframe that reaches only its own server). The client:
 `AddHttpClientTelemetry(options, TelemetryHttpOptions)`; the server: `MapClientTelemetryHttpIntake()` on a group of the game.
 
-- **The routes**, `POST` with `Content-Type: application/json`, relative to the group: `/start`, `/batch`, `/end`, `/startup` - the
-  four requests above. The answers are those of the socket in camelCase: `{ enabled, sessionId }`, `{ enabled }`, `{}`,
-  `{ enabled, startupId }`. 400: a body that is not this JSON (`NaN` in it too) or without `linkId`. The intake knows no game and no
+- **The routes**, `POST` with `Content-Type: application/json`, relative to the group: `/start`, `/batch`, `/end`, `/startup`, and
+  `/crash` - the four requests above plus an atomic standalone crash report `{ linkId, device, tags, errors }` that runs
+  `Start` -> `Accept` -> `End` in one request (for WebGL keepalive crash beacons when WASM is dead or not started yet). The answers
+  are those of the socket in camelCase: `{ enabled, sessionId }`, `{ enabled }`, `{}`, `{ enabled, startupId }`, and
+  `{ enabled, sessionId }` for `/crash` (same scrubbing and batch/tag limits apply; on 404 or 405 from an older server the JS
+  crash fallback uses `/start` -> `/batch` -> `/end`). 400: a body that is not this JSON (`NaN` in it
+  too) or without `linkId`. The intake knows no game and no
   authorization: the game maps it on its group and puts its filter there (`app.MapGroup(...).AddEndpointFilter(...).MapClientTelemetryHttpIntake()`).
 - **The link.** Every request holds `linkId`, a random guid the client makes per page (per transport); the server keeps a link by it
   as a socket: a session, the startup ids given on it. A link without a request for `ClientTelemetryHttpOptions.IdleAfter` (60 s, must be
   below `LostAfter`) is a closed socket: its session closes as `lost`. A request with an unknown id opens a new link (the batch of an
   older session gets `enabled` false). The client takes a new link after any request that failed on the way (a network failure, the
-  timeout of `TelemetryHttpOptions`, a status that is not 2xx): the server may have taken it or not, so the old link counts as lost.
-  Nothing is repeated. A page in the background that stops sending loses its session after `IdleAfter`, where a socket keeps it.
+  timeout of `TelemetryHttpOptions`, a status that is not 2xx) and after `TelemetryHttpOptions.LinkIdleSeconds` (50 s by default,
+  below `IdleAfter`) without a successful request, so it never reuses a link the server may have already expired: the server may have
+  taken the failed request or not, so the old link counts as lost. Nothing is repeated. A page in the background that stops sending
+  loses its session after `IdleAfter`, where a socket keeps it.
 - **The JSON** is written by `JsonUtility`, which writes no null: the names are those of the messages in camelCase; guids are their
   text, `Guid.Empty` for none (also `previous.sessionId` when there is no previous); an empty text is none (`unit`, `detail`, `stack`,
   the `category` of an error, `file`, the texts of `device`); 0 a number not known (`device`); `level` by name (`Error`, `Exception`, `Warning`; another one drops

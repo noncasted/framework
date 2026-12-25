@@ -22,6 +22,7 @@ internal sealed class ClientTelemetryReader : IClientTelemetryReader
     public Task<IReadOnlyList<TelemetrySessionInfo>> GetSessions(TelemetrySessionFilter filter)
     {
         IReadOnlyList<TelemetrySessionInfo> page = _sessions.Values
+            .Where(session => session.IsStarted)
             .Select(session => session.ToInfo())
             .Where(filter.Matches)
             .OrderByDescending(session => session.StartedAt)
@@ -35,7 +36,20 @@ internal sealed class ClientTelemetryReader : IClientTelemetryReader
 
     public Task<TelemetryGlobalErrorGroups> GetErrorGroups(int limit)
     {
-        return Task.FromResult(TelemetryGlobalErrorGroups.Of(_sessions.Values.Select(session => session.ToInfo()), limit));
+        var sessions = _sessions.Values
+            .Where(session => session.IsStarted)
+            .Select(session => session.ToInfo());
+
+        return Task.FromResult(TelemetryGlobalErrorGroups.Of(sessions, limit));
+    }
+
+    public Task<TelemetryGlobalErrorGroup?> GetErrorGroup(string fingerprint)
+    {
+        var sessions = _sessions.Values
+            .Where(session => session.IsStarted)
+            .Select(session => session.ToInfo());
+
+        return Task.FromResult(TelemetryGlobalErrorGroups.Find(sessions, fingerprint));
     }
 
     public async Task<TelemetrySessionInfo?> GetSession(Guid id)

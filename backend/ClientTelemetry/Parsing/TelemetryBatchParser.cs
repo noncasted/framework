@@ -68,7 +68,7 @@ public static class TelemetryBatchParser
     {
         return samples.Sum(sample => _rowBytes + (long)(sample.Values?.Length ?? 0) * _valueBytes)
                + errors.Sum(error => _rowBytes + (long)error.Message.Length + (error.Stack?.Length ?? 0) + Math.Min(error.Category?.Length ?? 0, ClientTelemetryLimits.MaxCategoryLength))
-               + marks.Sum(mark => _rowBytes + (long)(mark.Name?.Length ?? 0) + Math.Min(mark.Detail?.Length ?? 0, ClientTelemetryLimits.MaxMarkDetailLength));
+               + marks.Sum(mark => _rowBytes + Math.Min(mark.Name?.Length ?? 0, ClientTelemetryLimits.MaxNameLength) + Math.Min(mark.Detail?.Length ?? 0, ClientTelemetryLimits.MaxMarkDetailLength));
     }
 
     private static IReadOnlyList<TelemetryMetricName> ReadNames(SharedClientTelemetry.MetricName[]? names)

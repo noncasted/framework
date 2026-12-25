@@ -10,7 +10,7 @@ namespace Framework.Tests.ClientTelemetry;
 // milliseconds before the wall time of the request plus IdleAfter.
 public class ClientTelemetryHttpLinksTests
 {
-    private static readonly TimeSpan IdleAfter = TimeSpan.FromMilliseconds(300);
+    private static readonly TimeSpan _idleAfter = TimeSpan.FromMilliseconds(300);
 
     [Fact]
     public void ATimerFiredEarly_ArmsAgain_AndEndsTheLinkAtItsTime()
@@ -19,7 +19,7 @@ public class ClientTelemetryHttpLinksTests
         var connections = new RecordingConnections();
         var links = new ClientTelemetryHttpLinks(
             connections,
-            new ClientTelemetryHttpOptions { IdleAfter = IdleAfter },
+            new ClientTelemetryHttpOptions { IdleAfter = _idleAfter },
             new ClientTelemetryStorageOptions(),
             time,
             NullLogger<ClientTelemetryHttpLinks>.Instance);
@@ -27,7 +27,7 @@ public class ClientTelemetryHttpLinksTests
         links.Of(Guid.NewGuid());
         var link = connections.Last!;
 
-        time.Advance(IdleAfter - TimeSpan.FromMilliseconds(2));
+        time.Advance(_idleAfter - TimeSpan.FromMilliseconds(2));
         time.Timer.Fire();
         link.IsTerminated.Should().BeFalse();
 

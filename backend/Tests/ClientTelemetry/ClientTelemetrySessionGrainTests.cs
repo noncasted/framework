@@ -135,7 +135,7 @@ public class ClientTelemetrySessionGrainTests : ClientTelemetryStorageTest
     [Fact]
     public async Task AStopOfTheSilo_ClosesALiveSession()
     {
-        var cluster = new ClientTelemetryClusterFixture();
+        await using var cluster = new ClientTelemetryClusterFixture();
         await cluster.InitializeAsync();
 
         var id = Guid.NewGuid();
@@ -146,8 +146,6 @@ public class ClientTelemetrySessionGrainTests : ClientTelemetryStorageTest
         await using var connection = await cluster.Database.DataSource.OpenConnectionAsync();
         await using var command = new Npgsql.NpgsqlCommand($"SELECT count(*) FROM {_logs} WHERE key = '{id}'", connection);
         (await command.ExecuteScalarAsync(TestContext.Current.CancellationToken)).Should().Be(1L);
-
-        await cluster.Database.DisposeAsync();
     }
 
     [Fact]
@@ -285,11 +283,17 @@ public class ClientTelemetrySessionGrainTests : ClientTelemetryStorageTest
             new TelemetrySessionClock(Cluster.Clock),
             Microsoft.Extensions.Logging.Abstractions.NullLogger<ClientTelemetrySweep>.Instance);
 
-        var lifetime = new Internal.Lifetime();
-        await sweep.OnLocalSetupCompleted(lifetime);
+        var lifetime = new Internal.Lifetime(TestLifetime);
 
-        await TestWait.Until(async () => (await RawState(_sessions, id))!.Contains("\"Closed\": true"));
-        lifetime.Terminate();
+        try
+        {
+            await sweep.OnLocalSetupCompleted(lifetime);
+            await TestWait.Until(async () => (await RawState(_sessions, id))!.Contains("\"Closed\": true"));
+        }
+        finally
+        {
+            lifetime.Terminate();
+        }
     }
 
     [Fact]
@@ -303,20 +307,26 @@ public class ClientTelemetrySessionGrainTests : ClientTelemetryStorageTest
                 Microsoft.Extensions.Logging.Abstractions.NullLogger<StateCollectionUtils<Guid, TelemetrySessionState>>.Instance),
             Microsoft.Extensions.Logging.Abstractions.NullLogger<TelemetrySessionCollection>.Instance);
 
-        var lifetime = new Internal.Lifetime();
-        await other.OnLocalSetupCompleted(lifetime);
+        var lifetime = new Internal.Lifetime(TestLifetime);
 
-        var id = Guid.NewGuid();
-        await Store(Request(id, 1, ["a"], [(1, [1])], platform: "itch"));
-        await Cluster.PumpSideEffects();
-        await TestWait.Until(() => other.ContainsKey(id));
-        other[id].Closed.Should().BeFalse();
+        try
+        {
+            await other.OnLocalSetupCompleted(lifetime);
 
-        await Store(Request(id, 2, ended: true));
-        await Cluster.PumpSideEffects();
-        await TestWait.Until(() => other[id].Closed);
+            var id = Guid.NewGuid();
+            await Store(Request(id, 1, ["a"], [(1, [1])], platform: "itch"));
+            await Cluster.PumpSideEffects();
+            await TestWait.Until(() => other.ContainsKey(id));
+            other[id].Closed.Should().BeFalse();
 
-        lifetime.Terminate();
+            await Store(Request(id, 2, ended: true));
+            await Cluster.PumpSideEffects();
+            await TestWait.Until(() => other[id].Closed);
+        }
+        finally
+        {
+            lifetime.Terminate();
+        }
     }
 
     [Fact]

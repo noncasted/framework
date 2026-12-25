@@ -74,17 +74,17 @@ internal sealed class ClientTelemetryStartups
         }
     }
 
-    private static string? BackendTraceId(ActivityTraceId backendTrace)
-    {
-        return backendTrace == default ? null : backendTrace.ToHexString();
-    }
-
     public TelemetryStartupLink Link(Guid id)
     {
         if (id == Guid.Empty)
             return new TelemetryStartupLink(null, false);
 
         return IsIssued(id) ? new TelemetryStartupLink(id, false) : new TelemetryStartupLink(null, true);
+    }
+
+    private static string? BackendTraceId(ActivityTraceId backendTrace)
+    {
+        return backendTrace == default ? null : backendTrace.ToHexString();
     }
 
     private bool IsIssued(Guid id)

@@ -38,6 +38,18 @@ public sealed record TelemetryGlobalErrorGroups(
             groups.Take(limit).ToArray());
     }
 
+    public static TelemetryGlobalErrorGroup? Find(IEnumerable<TelemetrySessionInfo> sessions, string fingerprint)
+    {
+        var matches = sessions
+            .Where(session => session.Digest != null)
+            .SelectMany(session => session.Digest!.ErrorGroups.Groups
+                .Where(group => string.Equals(group.Fingerprint, fingerprint, StringComparison.Ordinal))
+                .Select(group => (session.Id, Group: group)))
+            .ToArray();
+
+        return matches.Length == 0 ? null : Group(matches);
+    }
+
     private static TelemetryGlobalErrorGroup Group(IEnumerable<(Guid Id, TelemetryErrorGroup Group)> items)
     {
         var freshest = items.OrderByDescending(item => item.Group.LastSeenAt).ThenBy(item => item.Id).ToArray();

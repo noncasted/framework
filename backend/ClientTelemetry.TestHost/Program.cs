@@ -1,3 +1,5 @@
+using System.Net;
+using System.Net.Sockets;
 using Common.Extensions;
 using Framework.ClientTelemetry.TestHost.ConsolePages;
 using Framework.ClientTelemetry.TestHost;
@@ -15,10 +17,12 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging.Abstractions;
 
+// Parse relative CLI paths against the caller's working directory before switching to the binary folder.
+var arguments = TelemetryHostArguments.Parse(args);
+
 // The test cluster writes its logs/ next to the working directory: not into the tree it was started from.
 Directory.SetCurrentDirectory(AppContext.BaseDirectory);
 
-var arguments = TelemetryHostArguments.Parse(args);
 var stats = new TelemetryHostStats();
 var lifetime = new Lifetime();
 
@@ -29,10 +33,13 @@ var telemetrySwitch = new ClientTelemetrySwitch(new AddressableStateUtils(cluste
 await telemetrySwitch.OnOrleansStarted(lifetime);
 
 // The pipeline of ClientTelemetryEndpointTest: the head of a gateway of a game, the meta socket and the reading under the token.
-// The circuit of the console opens a socket from the address of this host.
-var origins = arguments.ConsoleStyles == null ? "http://localhost" : $"http://localhost,http://127.0.0.1:{arguments.Port}";
+// The circuit of the console opens a socket from the address of this host, so the bound port must be known before configuring origins.
+var port = arguments.ConsoleStyles != null && arguments.Port == 0 ? PickFreeLoopbackPort() : arguments.Port;
+var origins = arguments.ConsoleStyles == null
+    ? "http://localhost"
+    : $"http://localhost:{port},http://127.0.0.1:{port}";
 var builder = TestWebHost.CreateBuilder("Production", (AllowedOrigins.ConfigurationKey, origins));
-builder.WebHost.UseUrls($"http://127.0.0.1:{arguments.Port}");
+builder.WebHost.UseUrls($"http://127.0.0.1:{port}");
 builder.ConfigureCors();
 cluster.AddClusterServicesTo(builder);
 
@@ -107,4 +114,11 @@ async ValueTask<object?> RequireToken(EndpointFilterInvocationContext context, E
         return Results.Unauthorized();
 
     return await next(context);
+}
+
+static int PickFreeLoopbackPort()
+{
+    using var listener = new TcpListener(IPAddress.Loopback, 0);
+    listener.Start();
+    return ((IPEndPoint)listener.LocalEndpoint).Port;
 }
