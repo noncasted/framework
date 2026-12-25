@@ -78,7 +78,7 @@ Shader "Universal Render Pipeline/Baked Lit"
             // Universal Pipeline keywords
             #pragma multi_compile_fragment _ _SCREEN_SPACE_OCCLUSION
             #pragma multi_compile_fragment _ _DBUFFER_MRT1 _DBUFFER_MRT2 _DBUFFER_MRT3
-            #pragma multi_compile_fragment _FOG_ANALYTIC _FOG_VOLUMETRIC
+            #pragma multi_compile_fragment _ _FOG_VOLUMETRIC
             #pragma shader_feature_local_fragment _TRANSPARENT_RECEIVE_FOG
             #pragma multi_compile _ EVALUATE_SH_MIXED EVALUATE_SH_VERTEX
             #pragma multi_compile_fragment _ _EXPOSURE
@@ -108,7 +108,7 @@ Shader "Universal Render Pipeline/Baked Lit"
             #include "Packages/com.unity.render-pipelines.universal/Shaders/BakedLitForwardPass.hlsl"
             ENDHLSL
         }
-        
+
         // Fill GBuffer data to prevent "holes", just in case someone wants to reuse GBuffer for non-lighting effects.
         // Deferred lighting is stenciled out.
         Pass
@@ -130,7 +130,7 @@ Shader "Universal Render Pipeline/Baked Lit"
             // Shader Stages
             #pragma vertex BakedLitGBufferPassVertex
             #pragma fragment BakedLitGBufferPassFragment
-            
+
             // -------------------------------------
             // Material Keywords
             #pragma shader_feature_local _ _NORMALMAP
@@ -149,7 +149,7 @@ Shader "Universal Render Pipeline/Baked Lit"
             #pragma multi_compile_fragment _ _GBUFFER_NORMALS_OCT
             #pragma multi_compile_fragment _ SHADOWS_SHADOWMASK
             #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/RenderingLayers.hlsl"
-            
+
             //--------------------------------------
             // GPU Instancing
             #pragma multi_compile_instancing

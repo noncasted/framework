@@ -24,19 +24,14 @@ half4 CombinedShapeLightShared(in SurfaceData2D surfaceData, in InputData2D inpu
     half2 lightingUV = inputData.lightingUV;
 
 #if defined(UNITY_PRETRANSFORM_TO_DISPLAY_ORIENTATION)
-    // When this pass renders straight to the backbuffer (2D renderer with no intermediate color
-    // target), Vulkan swapchain pre-transform has rotated clip space, so lightingUV is a physical
-    // screen coordinate. The shape light textures are offscreen and so are still in the logical
-    // orientation - undo the rotation before sampling them. lightingUV comes from ComputeScreenPos()
-    // followed by the perspective divide, so this is the positionNDC overload. UUM-147359.
-    lightingUV = half2(RemovePretransformRotation(float2(lightingUV)));
+    lightingUV = half2(GetShapeLightUV(float2(lightingUV)));
 #endif
 
     if (alpha == 0.0)
         discard;
 
 #if USE_SHAPE_LIGHT_TYPE_0
-    half4 shapeLight0 = SAMPLE_TEXTURE2D(_ShapeLightTexture0, sampler_ShapeLightTexture0, lightingUV);
+    half4 shapeLight0 = SAMPLE_SHAPE_LIGHT_TEXTURE(0, lightingUV);
 
     if (any(_ShapeLightMaskFilter0))
     {
@@ -52,7 +47,7 @@ half4 CombinedShapeLightShared(in SurfaceData2D surfaceData, in InputData2D inpu
 #endif
 
 #if USE_SHAPE_LIGHT_TYPE_1
-    half4 shapeLight1 = SAMPLE_TEXTURE2D(_ShapeLightTexture1, sampler_ShapeLightTexture1, lightingUV);
+    half4 shapeLight1 = SAMPLE_SHAPE_LIGHT_TEXTURE(1, lightingUV);
 
     if (any(_ShapeLightMaskFilter1))
     {
@@ -68,7 +63,7 @@ half4 CombinedShapeLightShared(in SurfaceData2D surfaceData, in InputData2D inpu
 #endif
 
 #if USE_SHAPE_LIGHT_TYPE_2
-    half4 shapeLight2 = SAMPLE_TEXTURE2D(_ShapeLightTexture2, sampler_ShapeLightTexture2, lightingUV);
+    half4 shapeLight2 = SAMPLE_SHAPE_LIGHT_TEXTURE(2, lightingUV);
 
     if (any(_ShapeLightMaskFilter2))
     {
@@ -84,7 +79,7 @@ half4 CombinedShapeLightShared(in SurfaceData2D surfaceData, in InputData2D inpu
 #endif
 
 #if USE_SHAPE_LIGHT_TYPE_3
-    half4 shapeLight3 = SAMPLE_TEXTURE2D(_ShapeLightTexture3, sampler_ShapeLightTexture3, lightingUV);
+    half4 shapeLight3 = SAMPLE_SHAPE_LIGHT_TEXTURE(3, lightingUV);
 
     if (any(_ShapeLightMaskFilter3))
     {

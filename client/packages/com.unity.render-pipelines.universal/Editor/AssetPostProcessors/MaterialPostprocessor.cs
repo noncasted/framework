@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading;
 using UnityEditor.Callbacks;
 using UnityEditor.Rendering.Analytics;
 using UnityEditor.Rendering.Universal.Analytics;
@@ -44,42 +45,48 @@ namespace UnityEditor.Rendering.Universal
         {
             EditorApplication.update += () =>
             {
-                if (GraphicsSettings.currentRenderPipeline is not UniversalRenderPipelineAsset universalRenderPipeline)
-                    return;
-
                 if (Time.renderedFrameCount > 0)
-                {
-                    bool fileExist = true;
-                    // We check the file existence only once to avoid IO operations every frame.
-                    if (s_NeedToCheckProjSettingExistence)
-                    {
-                        fileExist = System.IO.File.Exists(UniversalProjectSettings.filePath);
-                        s_NeedToCheckProjSettingExistence = false;
-                    }
-
-                    //This method is called at opening and when URP package change (update of manifest.json)
-                    var curUpgradeVersion = UniversalProjectSettings.materialVersionForUpgrade;
-
-                    if (curUpgradeVersion != MaterialPostprocessor.k_Upgraders.Length)
-                    {
-                        string commandLineOptions = Environment.CommandLine;
-                        bool inTestSuite = commandLineOptions.Contains("-testResults");
-                        bool isTemplate = EditorApplication.isCreateFromTemplate;
-                        if (!inTestSuite && fileExist && !isTemplate)
-                        {
-                            EditorUtility.DisplayDialog("URP Material upgrade", "The Materials in your Project were created using an older version of the Universal Render Pipeline (URP)." +
-                                " Unity must upgrade them to be compatible with your current version of URP. \n" +
-                                " Unity will re-import all of the Materials in your project, save the upgraded Materials to disk, and check them out in source control if needed.\n" +
-                                " Please see the Material upgrade guide in the URP documentation for more information.", "OK");
-                        }
-
-                        ReimportAllMaterials();
-                    }
-
-                    if (MaterialPostprocessor.s_NeedsSavingAssets)
-                        MaterialPostprocessor.SaveAssetsToDisk();
-                }
+                    UpgradeMaterialsIfNeeded();
             };
+
+            if (Application.isBatchMode && Environment.CommandLine.Contains("-quit"))
+                SynchronizationContext.Current?.Post(_ => UpgradeMaterialsIfNeeded(), null);
+        }
+
+        static void UpgradeMaterialsIfNeeded()
+        {
+            if (GraphicsSettings.currentRenderPipeline is not UniversalRenderPipelineAsset universalRenderPipeline)
+                return;
+
+            bool fileExist = true;
+            // We check the file existence only once to avoid IO operations every frame.
+            if (s_NeedToCheckProjSettingExistence)
+            {
+                fileExist = System.IO.File.Exists(UniversalProjectSettings.filePath);
+                s_NeedToCheckProjSettingExistence = false;
+            }
+
+            //This method is called at opening and when URP package change (update of manifest.json)
+            var curUpgradeVersion = UniversalProjectSettings.materialVersionForUpgrade;
+
+            if (curUpgradeVersion != MaterialPostprocessor.k_Upgraders.Length)
+            {
+                string commandLineOptions = Environment.CommandLine;
+                bool inTestSuite = commandLineOptions.Contains("-testResults");
+                bool isTemplate = EditorApplication.isCreateFromTemplate;
+                if (!inTestSuite && fileExist && !isTemplate && !Application.isBatchMode)
+                {
+                    EditorUtility.DisplayDialog("URP Material upgrade", "The Materials in your Project were created using an older version of the Universal Render Pipeline (URP)." +
+                        " Unity must upgrade them to be compatible with your current version of URP. \n" +
+                        " Unity will re-import all of the Materials in your project, save the upgraded Materials to disk, and check them out in source control if needed.\n" +
+                        " Please see the Material upgrade guide in the URP documentation for more information.", "OK");
+                }
+
+                ReimportAllMaterials();
+            }
+
+            if (MaterialPostprocessor.s_NeedsSavingAssets)
+                MaterialPostprocessor.SaveAssetsToDisk();
         }
     }
 
@@ -89,7 +96,7 @@ namespace UnityEditor.Rendering.Universal
         internal static List<string> s_ImportedAssetThatNeedSaving = new List<string>();
         internal static bool s_NeedsSavingAssets = false;
 
-        internal static readonly Action<Material, ShaderID>[] k_Upgraders = { UpgradeV1, UpgradeV2, UpgradeV3, UpgradeV4, UpgradeV5, UpgradeV6, UpgradeV7, UpgradeV8, UpgradeV9, UpgradeV10, UpgradeV11 };
+        internal static readonly Action<Material, ShaderID>[] k_Upgraders = { UpgradeV1, UpgradeV2, UpgradeV3, UpgradeV4, UpgradeV5, UpgradeV6, UpgradeV7, UpgradeV8, UpgradeV9, UpgradeV10, UpgradeV11, UpgradeV12 };
 
         static internal void SaveAssetsToDisk()
         {
@@ -118,7 +125,7 @@ namespace UnityEditor.Rendering.Universal
         }
 
         [RunAfterClass(typeof(UniversalRenderPipelineGlobalSettingsPostprocessor))]
-        static void OnPostprocessAllAssets(string[] importedAssets, string[] deletedAssets, string[] movedAssets, string[] movedFromAssetPaths)
+        internal static void OnPostprocessAllAssets(string[] importedAssets, string[] deletedAssets, string[] movedAssets, string[] movedFromAssetPaths)
         {
             string upgradeLog = "";
             var upgradeCount = 0;
@@ -134,6 +141,9 @@ namespace UnityEditor.Rendering.Universal
                 // this skips any materials that only target other render pipelines, are user shaders,
                 // or are shaders we don't care to version
                 var material = (Material)AssetDatabase.LoadAssetAtPath(asset, typeof(Material));
+                if (material == null)
+                    continue;
+
                 var shaderID = GetShaderID(material.shader);
                 if (shaderID == ShaderID.Unknown)
                     continue;
@@ -455,6 +465,43 @@ namespace UnityEditor.Rendering.Universal
                     material.globalIlluminationFlags |= MaterialGlobalIlluminationFlags.RealtimeDirectEmission;
 
                 Unity.Rendering.Universal.ShaderUtils.UpdateMaterial(material, MaterialUpdateType.ModifiedMaterial, shaderID);
+            }
+        }
+
+        // Scale emission value by 1/PI to keep the same look after Lambertian normalization.
+        static void UpgradeV12(Material material, ShaderID shaderID)
+        {
+            if (GraphicsSettings.currentRenderPipeline is not UniversalRenderPipelineAsset)
+                return;
+
+            if (!IsEmissionPreExposed(shaderID) || !material.HasProperty(Property.EmissionColor))
+                return;
+
+            const float invPi = 1.0f / Mathf.PI;
+            Color emissiveColor = material.GetColor(Property.EmissionColor);
+            material.SetColor(Property.EmissionColor, new Color(emissiveColor.r * invPi, emissiveColor.g * invPi, emissiveColor.b * invPi, emissiveColor.a));
+
+            if (material.HasProperty(Property.EmissionIntensity))
+                material.SetFloat(Property.EmissionIntensity, material.GetFloat(Property.EmissionIntensity) * invPi);
+        }
+
+        static bool IsEmissionPreExposed(ShaderID shaderID)
+        {
+            // Unlit shaders do not apply pre-exposure to their output, so their emission keeps the same look without scaling.            
+            switch (shaderID)
+            {
+                case ShaderID.Lit:
+                case ShaderID.ComplexLit:
+                case ShaderID.SimpleLit:
+                case ShaderID.ParticlesLit:
+                case ShaderID.ParticlesSimpleLit:
+                case ShaderID.SG_Lit:
+                case ShaderID.SG_Decal:
+                case ShaderID.SG_TerrainLit:
+                case ShaderID.SG_SixWaySmokeLit:
+                    return true;
+                default:
+                    return false;
             }
         }
     }

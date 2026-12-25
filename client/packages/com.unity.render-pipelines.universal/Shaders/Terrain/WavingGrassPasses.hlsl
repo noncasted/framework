@@ -63,6 +63,7 @@ void InitializeInputData(GrassVertexOutput input, out InputData inputData)
     viewDirWS = SafeNormalize(viewDirWS);
 
     inputData.normalWS = NormalizeNormalPerPixel(input.normal, UseNormalMap());
+    inputData.geometricNormalWS = input.normal.xyz;
     inputData.viewDirectionWS = viewDirWS;
 
 #if USE_VERTEX_SHADOW_COORD_INTERPOLATOR
@@ -230,12 +231,13 @@ half4 LitPassFragmentGrass(GrassVertexOutput input) : SV_Target
     SETUP_DEBUG_TEXTURE_DATA_FOR_TEX(inputData, input.uv, _MainTex);
 
 #ifdef TERRAIN_GBUFFER
-    URP_LIGHT_ACCUM4 color = URP_LIGHT_ACCUM4(inputData.bakedGI * surfaceData.albedo + surfaceData.emission, surfaceData.alpha);
+    half3 lambertBrdf = surfaceData.albedo * INV_PI;
+    URP_LIGHT_ACCUM4 color = URP_LIGHT_ACCUM4(lambertBrdf * inputData.bakedGI + surfaceData.emission, surfaceData.alpha);
     return PackGBuffersSurfaceData(surfaceData, inputData, ClampExposed(inputData.preExposureMultiplier * color.rgb), ReceiveShadows());
 #else
     URP_LIGHT_ACCUM4 color = UniversalFragmentBlinnPhong(inputData, surfaceData,
         UseSpecGlossMap() || UseSpecularColor(), UseAlphaPremultiply(),
-        ReceiveShadows(), IsSurfaceTypeTransparent(), input.normal.xyz);
+        ReceiveShadows(), IsSurfaceTypeTransparent());
     color.rgb = ClampExposed(inputData.preExposureMultiplier * BlendDistanceFog(color.rgb, input.clipPos));
     return half4(color.rgb, OutputAlpha(surfaceData.alpha, IsSurfaceTypeTransparent(_Surface)));
 #endif

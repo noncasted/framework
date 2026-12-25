@@ -1,8 +1,8 @@
 
 #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/LODCrossFade.hlsl"
-#include "Packages/com.unity.render-pipelines.universal/Shaders/Utils/SurfaceType.hlsl"
+#include "Packages/com.unity.render-pipelines.universal/Shaders/Utils/ReceiveShadows.hlsl"
 
-void InitializeInputData(Varyings input, SurfaceDescription surfaceDescription, out InputData inputData)
+void InitializeInputData(Varyings input, SurfaceDescription surfaceDescription, out InputData inputData, bool isSurfaceTypeTransparent)
 {
     inputData = (InputData)0;
 
@@ -28,16 +28,13 @@ void InitializeInputData(Varyings input, SurfaceDescription surfaceDescription, 
     inputData.normalWS = NormalizeNormalPerPixel(inputData.normalWS);
     inputData.viewDirectionWS = GetWorldSpaceNormalizeViewDir(input.positionWS);
 
-    inputData.shadowCoord = MainLightShadowsAvailable() ? TransformWorldToShadowCoord(inputData.positionWS, IsSurfaceTypeTransparent(), input.normalWS) : float4(0, 0, 0, 0);
+    inputData.shadowCoord = MainLightShadowsAvailable() ? TransformWorldToShadowCoord(inputData.positionWS, isSurfaceTypeTransparent, input.normalWS) : float4(0, 0, 0, 0);
 
     inputData.vertexLighting = input.fogFactorAndVertexLight.yzw;
 
     inputData.normalizedScreenSpaceUV = GetNormalizedScreenSpaceUV(input.positionCS);
 
     #if defined(DEBUG_DISPLAY)
-    #if USE_DYNAMICLIGHTMAP_UV_INTERPOLATOR
-    inputData.dynamicLightmapUV = input.dynamicLightmapUV.xy;
-    #endif
     #if USE_LIGHTMAP_UV_INTERPOLATOR
     inputData.staticLightmapUV = input.staticLightmapUV;
     #endif
@@ -61,9 +58,6 @@ void InitializeBakedGIData(Varyings input, inout InputData inputData)
     #endif
     #if USE_VERTEX_SH_INTERPOLATOR
     giParams.vertexSH = input.sh;
-    #endif
-    #if USE_DYNAMICLIGHTMAP_UV_INTERPOLATOR
-    giParams.dynamicLightmapUV = input.dynamicLightmapUV.xy;
     #endif
     #ifdef USE_APV_PROBE_OCCLUSION
     giParams.vertexProbeOcclusion = input.probeOcclusion;
@@ -93,6 +87,12 @@ GBufferFragOutput frag(PackedVaryings packedInput)
     UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(unpacked);
     SurfaceDescription surfaceDescription = BuildSurfaceDescription(unpacked);
 
+    #if defined(_SURFACE_TYPE_TRANSPARENT)
+        bool isSurfaceTypeTransparent = true;
+    #else
+        bool isSurfaceTypeTransparent = false;
+    #endif
+
     #if defined(_ALPHATEST_ON)
         half alpha = surfaceDescription.Alpha;
         clip(alpha - surfaceDescription.AlphaClipThreshold);
@@ -105,7 +105,7 @@ GBufferFragOutput frag(PackedVaryings packedInput)
     LODFadeCrossFade(unpacked.positionCS);
 
     InputData inputData;
-    InitializeInputData(unpacked, surfaceDescription, inputData);
+    InitializeInputData(unpacked, surfaceDescription, inputData, isSurfaceTypeTransparent);
     #ifdef VARYINGS_NEED_TEXCOORD0
         SETUP_DEBUG_TEXTURE_DATA(inputData, unpacked.texCoord0);
     #else
@@ -137,7 +137,7 @@ GBufferFragOutput frag(PackedVaryings packedInput)
     BRDFData brdfData;
     InitializeBRDFData(surfaceDescription.BaseColor, metallic, specular, surfaceDescription.Smoothness, alpha, brdfData);
 
-    Light mainLight = GetMainLight(inputData.shadowCoord, inputData.positionWS, inputData.shadowMask);
+    Light mainLight = GetMainLight(inputData.shadowCoord, inputData.positionWS, unpacked.normalWS, inputData.positionCS.xy, inputData.shadowMask, ReceiveShadows(), isSurfaceTypeTransparent);
     MixRealtimeAndBakedGI(mainLight, inputData.normalWS, inputData.bakedGI);
     URP_LIGHT_ACCUM3 color = GlobalIllumination(brdfData, (BRDFData)0, 0,
                                             inputData.bakedGI, surfaceDescription.Occlusion, inputData.positionWS,

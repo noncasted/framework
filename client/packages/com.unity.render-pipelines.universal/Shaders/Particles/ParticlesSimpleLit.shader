@@ -20,6 +20,12 @@ Shader "Universal Render Pipeline/Particles/Simple Lit"
 
         [HDR] _EmissionColor("Color", Color) = (0,0,0)
         _EmissionMap("Emission", 2D) = "white" {}
+        [ToggleUI] _UseEmissionIntensity("Use Emission Intensity", Float) = 0.0
+        // Used only to serialize the LDR and HDR emissive color in the material UI,
+        // in the shader only the _EmissionColor should be used
+        [HideInInspector] _EmissionColorLDR("Color LDR", Color) = (1,1,1,1)
+        _EmissionIntensity("Emission Intensity", Float) = 1.0
+        _EmissionIntensityUnit("EmissionIntensity Unit", Int) = 0  // 0=Nits, 1=EV100
 
         _SmoothnessSource("Smoothness Source", Float) = 0.0
         _SpecularHighlights("Specular Highlights", Float) = 1.0
@@ -135,19 +141,22 @@ Shader "Universal Render Pipeline/Particles/Simple Lit"
             // -------------------------------------
             // Universal Pipeline keywords
             #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE _MAIN_LIGHT_SHADOWS_SCREEN
+            #pragma multi_compile _ _SHADOW_RECEIVER_NORMAL_BIAS
             #pragma multi_compile _ _ADDITIONAL_LIGHTS_VERTEX
             #pragma multi_compile_fragment _ _ADDITIONAL_LIGHTS
             #pragma multi_compile _ _LIGHT_FALLOFF_QUADRATIC
             #pragma multi_compile_fragment _ _ADDITIONAL_LIGHT_SHADOWS
             #pragma multi_compile_fragment _ _SHADOWS_SOFT _SHADOWS_SOFT_LOW _SHADOWS_SOFT_MEDIUM _SHADOWS_SOFT_HIGH
+            #pragma multi_compile_fragment _ _MAIN_LIGHT_SHADOWS_SOFT_KERNEL_RADIUS
+            #pragma multi_compile_fragment _ _ADDITIONAL_LIGHT_SHADOWS_SOFT_KERNEL_RADIUS
+            #pragma multi_compile_fragment _ _SHADOWS_PCSS
             #pragma multi_compile_fragment _ _SCREEN_SPACE_OCCLUSION
             #pragma multi_compile_fragment _ _DEPTH_AS_INPUT_ATTACHMENT _DEPTH_AS_INPUT_ATTACHMENT_MSAA
             #pragma multi_compile_fragment _ _LIGHT_COOKIES
-            #pragma multi_compile_fragment _ _VOLUMETRIC_FOG
-            #pragma multi_compile_fragment _FOG_ANALYTIC _FOG_VOLUMETRIC
+            #pragma multi_compile_fragment _ _FOG_VOLUMETRIC
             #pragma shader_feature_local_fragment _TRANSPARENT_RECEIVE_FOG
             #pragma multi_compile_fragment _ _CLUSTER_LIGHT_LOOP
-			#pragma multi_compile _ _LIGHT_LAYERS
+            #pragma multi_compile _ _LIGHT_LAYERS
             #pragma multi_compile _ EVALUATE_SH_MIXED EVALUATE_SH_VERTEX
             #pragma multi_compile _ _EXPOSURE
 #if defined(UNITY_PLATFORM_META_QUEST)
@@ -228,9 +237,11 @@ Shader "Universal Render Pipeline/Particles/Simple Lit"
             // -------------------------------------
             // Universal Pipeline keywords
             #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE _MAIN_LIGHT_SHADOWS_SCREEN
+            #pragma multi_compile _ _SHADOW_RECEIVER_NORMAL_BIAS
             //#pragma multi_compile _ _ADDITIONAL_LIGHTS_VERTEX _ADDITIONAL_LIGHTS
             //#pragma multi_compile_fragment _ _ADDITIONAL_LIGHT_SHADOWS
             #pragma multi_compile_fragment _ _SHADOWS_SOFT _SHADOWS_SOFT_LOW _SHADOWS_SOFT_MEDIUM _SHADOWS_SOFT_HIGH
+            #pragma multi_compile_fragment _ _MAIN_LIGHT_SHADOWS_SOFT_KERNEL_RADIUS
             #pragma multi_compile_fragment _ _GBUFFER_NORMALS_OCT
             #pragma multi_compile_fragment _ _RENDER_PASS_ENABLED
             #pragma multi_compile _ EVALUATE_SH_MIXED EVALUATE_SH_VERTEX
@@ -316,8 +327,10 @@ Shader "Universal Render Pipeline/Particles/Simple Lit"
             ZTest LEqual
             ColorMask 0
             Cull[_Cull]
+            ZClip [_ZClip]
 
             HLSLPROGRAM
+            #define _SHADOW_CASTER_ZCLIP 1
             #pragma target 2.0
 
             // -------------------------------------
@@ -334,6 +347,7 @@ Shader "Universal Render Pipeline/Particles/Simple Lit"
             // -------------------------------------
             // Universal Pipeline keywords
             #pragma multi_compile_vertex _ _CASTING_PUNCTUAL_LIGHT_SHADOW
+            #pragma multi_compile_vertex _ _SHADOW_RECEIVER_NORMAL_BIAS
 
             // -------------------------------------
             // Unity defined keywords
@@ -381,6 +395,7 @@ Shader "Universal Render Pipeline/Particles/Simple Lit"
             #pragma multi_compile_instancing
             #pragma instancing_options procedural:ParticleInstancingSetup
             #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DOTS.hlsl"
+            #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/RenderingLayers.hlsl"
 
             // -------------------------------------
             // Includes

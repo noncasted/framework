@@ -1,4 +1,7 @@
 using System;
+#if SCREEN_SPACE_CONTACT_SHADOWS
+using UnityEditor.Rendering;
+#endif
 using UnityEditor.Rendering.Universal;
 using UnityEditor.Rendering.Universal.ShaderGUI;
 using UnityEngine;
@@ -12,6 +15,15 @@ namespace UnityEditor
         public MaterialProperty workflowMode;
 
         MaterialProperty[] properties;
+#if SCREEN_SPACE_CONTACT_SHADOWS
+        ContactShadowOffsetGUI.ContactShadowOffsetProperties contactShadowOffsetProperties;
+
+        public override void FillAdditionalFoldouts(MaterialHeaderScopeList materialScopesList)
+        {
+            if (contactShadowOffsetProperties.isValid)
+                materialScopesList.RegisterHeaderScope(ContactShadowOffsetGUI.Styles.header, (uint)Expandable.ContactShadowOffset, _ => ContactShadowOffsetGUI.DoContactShadowOffsetArea(contactShadowOffsetProperties, materialEditor));
+        }
+#endif
 
         // Hidden when the material exposes no surface options.
         protected override void DrawRenderFaceDropdown()
@@ -34,6 +46,9 @@ namespace UnityEditor
 
             base.FindProperties(properties);
             workflowMode = BaseShaderGUI.FindProperty(Property.SpecularWorkflowMode, properties, false);
+#if SCREEN_SPACE_CONTACT_SHADOWS
+            contactShadowOffsetProperties = new ContactShadowOffsetGUI.ContactShadowOffsetProperties(properties);
+#endif
         }
 
         public static void UpdateMaterial(Material material, MaterialUpdateType updateType)
@@ -52,6 +67,9 @@ namespace UnityEditor
 
             BaseShaderGUI.UpdateScreenSpaceReflectionsKeyword(material);
             BaseShaderGUI.UpdateScreenSpaceReflectionContributeTransparentPassState(material);
+#if SCREEN_SPACE_CONTACT_SHADOWS
+            ContactShadowOffsetGUI.UpdatePassState(material);
+#endif
         }
 
         public override void ValidateMaterial(Material material)

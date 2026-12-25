@@ -51,6 +51,8 @@ namespace UnityEditor.Rendering.Universal
         };
         public override void BeforeConvert()
         {
+            base.BeforeConvert();
+
             // Converters should already be set to null on domain reload,
             // but we're doing it here just in case anything somehow lingers.
             effectConverters = null;
@@ -140,6 +142,7 @@ namespace UnityEditor.Rendering.Universal
             }
 
             postConversionDestroyables.Clear();
+            base.AfterConvert();
         }
 
 #region Conversion_Entry_Points
@@ -273,12 +276,19 @@ namespace UnityEditor.Rendering.Universal
             {
                 var oldVolumeOrigin = PrefabUtility.GetCorrespondingObjectFromSource(oldVolume);
 
+                if (PrefabUtility.IsPartOfImmutablePrefab(oldVolumeOrigin))
+                {
+                    errorString.AppendLine(
+                        "PPv2 PostProcessVolume failed to be converted because its Prefab source is read-only.");
+                    return false;
+                }
+
                 if (!ConvertVolumeComponent(oldVolumeOrigin, errorString))
                 {
                     return false;
                 }
 
-                PrefabUtility.SavePrefabAsset(oldVolumeOrigin.gameObject);
+                PrefabUtility.SavePrefabAsset(oldVolumeOrigin.transform.root.gameObject);
 
                 newVolumeInstance = oldVolume.GetComponent<Volume>();
 

@@ -11,10 +11,17 @@ namespace UnityEditor.Rendering.Universal.ShaderGUI
 
         private LitGUI.LitProperties litProperties;
         private LitDetailGUI.LitProperties litDetailProperties;
+#if SCREEN_SPACE_CONTACT_SHADOWS
+        private ContactShadowOffsetGUI.ContactShadowOffsetProperties contactShadowOffsetProperties;
+#endif
 
         public override void FillAdditionalFoldouts(MaterialHeaderScopeList materialScopesList)
         {
             materialScopesList.RegisterHeaderScope(LitDetailGUI.Styles.detailInputs, Expandable.Details, _ => LitDetailGUI.DoDetailArea(litDetailProperties, materialEditor));
+#if SCREEN_SPACE_CONTACT_SHADOWS
+            if (contactShadowOffsetProperties.isValid)
+                materialScopesList.RegisterHeaderScope(ContactShadowOffsetGUI.Styles.header, (uint)Expandable.ContactShadowOffset, _ => ContactShadowOffsetGUI.DoContactShadowOffsetArea(contactShadowOffsetProperties, materialEditor));
+#endif
         }
 
         // collect properties from the material properties
@@ -23,12 +30,16 @@ namespace UnityEditor.Rendering.Universal.ShaderGUI
             base.FindProperties(properties);
             litProperties = new LitGUI.LitProperties(properties);
             litDetailProperties = new LitDetailGUI.LitProperties(properties);
+#if SCREEN_SPACE_CONTACT_SHADOWS
+            contactShadowOffsetProperties = new ContactShadowOffsetGUI.ContactShadowOffsetProperties(properties);
+#endif
         }
 
         // material changed check
         public override void ValidateMaterial(Material material)
         {
             SetMaterialKeywords(material, LitGUI.SetMaterialKeywords, LitDetailGUI.SetMaterialKeywords);
+            UpdateEmissionColor(material);
         }
 
         // material main surface options

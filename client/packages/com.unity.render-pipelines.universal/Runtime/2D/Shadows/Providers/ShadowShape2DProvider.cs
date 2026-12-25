@@ -16,7 +16,17 @@ namespace UnityEngine.Rendering.Universal
         /// </summary>
         /// <param name="componentName">The name of component associated with the provider.</param>
         /// <returns>The string to be listed in the <c>ShadowCaster2D</c> Casting Option drop down.</returns>
-        public virtual GUIContent ProviderName(string componentName) { return new GUIContent(componentName, "Implemented by " + this.GetType().Name); }
+        [Obsolete("Override ProviderDisplayName instead. #from(7000.0)")]
+        public virtual GUIContent ProviderName(string componentName) { return new GUIContent(ProviderDisplayName(componentName), ProviderTooltip()); }
+
+        /// <summary>
+        /// Gets the name to be listed in the <c>ShadowCaster2D</c> Casting Option drop down.
+        /// </summary>
+        /// <param name="componentName">The name of component associated with the provider.</param>
+        /// <returns>The string to be listed in the <c>ShadowCaster2D</c> Casting Option drop down.</returns>
+        public virtual string ProviderDisplayName(string componentName) { return componentName; }
+
+        string ProviderTooltip() { return "Implemented by " + GetType().Name; }
 
 
         /// <summary>
@@ -82,7 +92,9 @@ namespace UnityEngine.Rendering.Universal
         public abstract bool IsRequiredComponentData(Component sourceComponent);
 
 
+#pragma warning disable CS0618 // Type or member is obsolete
         internal override GUIContent Internal_ProviderName(string componentName) { return ProviderName(componentName); }
+#pragma warning restore CS0618
         internal override bool Internal_IsRequiredComponentData(Component sourceComponent) { return IsRequiredComponentData(sourceComponent); }
 
         // Cached stable identifier hash for this provider's concrete type. Computed lazily on

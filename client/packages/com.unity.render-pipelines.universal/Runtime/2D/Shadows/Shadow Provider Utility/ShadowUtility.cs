@@ -76,7 +76,7 @@ namespace UnityEngine.Rendering.Universal
         }
 
         [BurstCompile]
-        unsafe static int GetNextShapeStart(int currentShape, int* inShapeStartingEdgePtr, int inShapeStartingEdgeLength, int maxValue)
+        internal unsafe static int GetNextShapeStart(int currentShape, int* inShapeStartingEdgePtr, int inShapeStartingEdgeLength, int maxValue)
         {
             return ((currentShape + 1 < inShapeStartingEdgeLength) && (inShapeStartingEdgePtr[currentShape + 1] >= 0)) ? inShapeStartingEdgePtr[currentShape + 1] : maxValue;
         }
@@ -378,33 +378,161 @@ namespace UnityEngine.Rendering.Universal
             }
         }
 
-        [BurstCompile]
-        static void GenerateInteriorMesh(ref NativeArray<ShadowMeshVertex> inVertices, ref NativeArray<int> inIndices, ref NativeArray<ShadowEdge> inEdges, out NativeArray<ShadowMeshVertex> outVertices, out NativeArray<int> outIndices, out int outStartIndex, out int outIndexCount)
+#if USING_2DCOMMON
+        // An edge can be part of a fill ring only if both ends are real vertices and it is not a point.
+        static bool IsFillableEdge(ShadowEdge edge, int vertexCount)
         {
-            int inEdgeCount = inEdges.Length;
+            return edge.v0 >= 0 && edge.v0 < vertexCount && edge.v1 >= 0 && edge.v1 < vertexCount && edge.v0 != edge.v1;
+        }
 
-            // Do tessellation
-            NativeArray<int2> tessInEdges = new NativeArray<int2>(inEdgeCount, Allocator.Persistent, NativeArrayOptions.UninitializedMemory);
-            NativeArray<float2> tessInVertices = new NativeArray<float2>(inEdgeCount, Allocator.Persistent, NativeArrayOptions.UninitializedMemory);
-
-            for (int i = 0; i < inEdgeCount; i++)
+        // Returns the tessellator point for a vertex, adding the point the first time the vertex is seen.
+        static int AddFillPoint(int vertex, ref NativeArray<ShadowMeshVertex> inVertices, ref NativeArray<int> remap, ref NativeArray<float2> points, ref int pointCount)
+        {
+            if (remap[vertex] < 0)
             {
-                int2 edge = new int2(inEdges[i].v0, inEdges[i].v1);
-                tessInEdges[i] = edge;
-
-                int index = edge.x;
-                tessInVertices[index] = new float2(inVertices[index].position.x, inVertices[index].position.y);
+                points[pointCount] = new float2(inVertices[vertex].position.x, inVertices[vertex].position.y);
+                remap[vertex] = pointCount++;
             }
+            return remap[vertex];
+        }
+#endif
 
-            NativeArray<int> tessOutIndices = new NativeArray<int>(tessInVertices.Length * 8, Allocator.Persistent, NativeArrayOptions.UninitializedMemory);
-            NativeArray<float2> tessOutVertices = new NativeArray<float2>(tessInVertices.Length * 4, Allocator.Persistent, NativeArrayOptions.UninitializedMemory);
-            NativeArray<int2> tessOutEdges = new NativeArray<int2>(tessInEdges.Length * 4, Allocator.Persistent, NativeArrayOptions.UninitializedMemory);
+        // Fills the inside of the closed rings in inEdges. Only a closed ring has an inside, so open chains,
+        // such as an open EdgeCollider2D, get no fill (UUM-163355). Rings are found by following the edges
+        // from vertex to vertex, not by their order in inEdges, so a ring given as out-of-order lines is filled.
+        [BurstCompile]
+        internal static void GenerateInteriorMesh(ref NativeArray<ShadowMeshVertex> inVertices, ref NativeArray<int> inIndices, ref NativeArray<ShadowEdge> inEdges, out NativeArray<ShadowMeshVertex> outVertices, out NativeArray<int> outIndices, out int outStartIndex, out int outIndexCount)
+        {
+            NativeArray<float2> tessOutVertices = default;
+            NativeArray<int> tessOutIndices = default;
             int tessOutVertexCount = 0;
             int tessOutIndexCount = 0;
 
 #if USING_2DCOMMON
-            int tessOutEdgeCount = 0;
-            UnityEngine.U2D.Common.UTess.ModuleHandle.Tessellate(Allocator.Temp, tessInVertices, tessInEdges, ref tessOutVertices, out tessOutVertexCount, ref tessOutIndices, out tessOutIndexCount, ref tessOutEdges, out tessOutEdgeCount, false);
+            int inEdgeCount = inEdges.Length;
+            int inVertexCount = inVertices.Length;
+
+            int maxVertex = -1;
+            for (int i = 0; i < inEdgeCount; i++)
+            {
+                if (IsFillableEdge(inEdges[i], inVertexCount))
+                    maxVertex = math.max(maxVertex, math.max(inEdges[i].v0, inEdges[i].v1));
+            }
+
+            if (maxVertex >= 0)
+            {
+                int vertexSlots = maxVertex + 1;
+
+                // The edges leaving each vertex, as a linked list in ascending edge order. nextOutEdge[v] is the
+                // first edge out of v that no walk has taken yet.
+                var nextOutEdge = new NativeArray<int>(vertexSlots, Allocator.Temp, NativeArrayOptions.UninitializedMemory);
+                var nextInList = new NativeArray<int>(inEdgeCount, Allocator.Temp, NativeArrayOptions.UninitializedMemory);
+                for (int v = 0; v < vertexSlots; v++)
+                    nextOutEdge[v] = -1;
+                for (int i = inEdgeCount - 1; i >= 0; i--)
+                {
+                    if (!IsFillableEdge(inEdges[i], inVertexCount))
+                        continue;
+                    int v0 = inEdges[i].v0;
+                    nextInList[i] = nextOutEdge[v0];
+                    nextOutEdge[v0] = i;
+                }
+
+                // walkPosition[v] is where the current walk left vertex v, or -1 if v is not on the walk.
+                var edgeTaken = new NativeArray<bool>(inEdgeCount, Allocator.Temp);
+                var walkPosition = new NativeArray<int>(vertexSlots, Allocator.Temp, NativeArrayOptions.UninitializedMemory);
+                var walk = new NativeArray<int>(inEdgeCount, Allocator.Temp, NativeArrayOptions.UninitializedMemory);
+                var ringEdges = new NativeArray<int>(inEdgeCount, Allocator.Temp, NativeArrayOptions.UninitializedMemory);
+                for (int v = 0; v < vertexSlots; v++)
+                    walkPosition[v] = -1;
+                int ringEdgeCount = 0;
+
+                // Each edge is taken once and dropped at most once, so this is linear in the edge count.
+                for (int start = 0; start < inEdgeCount; start++)
+                {
+                    if (edgeTaken[start] || !IsFillableEdge(inEdges[start], inVertexCount))
+                        continue;
+
+                    // Every lower edge is taken, so the walk's first step is `start`.
+                    int head = inEdges[start].v0;
+                    int walkLength = 0;
+                    while (true)
+                    {
+                        int edge = nextOutEdge[head];
+                        if (edge >= 0)
+                        {
+                            nextOutEdge[head] = nextInList[edge];
+                            edgeTaken[edge] = true;
+                            walkPosition[head] = walkLength;
+                            walk[walkLength++] = edge;
+                            head = inEdges[edge].v1;
+
+                            // Back at a vertex the walk already left: the edges since then close a ring.
+                            int ringStart = walkPosition[head];
+                            if (ringStart >= 0)
+                            {
+                                if (walkLength - ringStart >= k_MinimumEdges)
+                                {
+                                    for (int k = ringStart; k < walkLength; k++)
+                                        ringEdges[ringEdgeCount++] = walk[k];
+                                }
+
+                                for (int k = ringStart; k < walkLength; k++)
+                                    walkPosition[inEdges[walk[k]].v0] = -1;
+                                walkLength = ringStart;
+                            }
+                        }
+                        else if (walkLength > 0)
+                        {
+                            // Dead end, so the last edge is not on a ring. Step back and try the next way out.
+                            head = inEdges[walk[--walkLength]].v0;
+                            walkPosition[head] = -1;
+                        }
+                        else
+                        {
+                            break;
+                        }
+                    }
+                }
+
+                if (ringEdgeCount > 0)
+                {
+                    // Every ring vertex starts a ring edge, so there are at most ringEdgeCount points. For rings
+                    // laid out as (s, s+1) ... (last, s), as ClipEdges writes them, the vertex numbers are kept.
+                    var remap = new NativeArray<int>(vertexSlots, Allocator.Temp, NativeArrayOptions.UninitializedMemory);
+                    var tessInVertices = new NativeArray<float2>(ringEdgeCount, Allocator.Temp, NativeArrayOptions.UninitializedMemory);
+                    var tessInEdges = new NativeArray<int2>(ringEdgeCount, Allocator.Temp, NativeArrayOptions.UninitializedMemory);
+                    for (int v = 0; v < vertexSlots; v++)
+                        remap[v] = -1;
+
+                    int pointCount = 0;
+                    for (int i = 0; i < ringEdgeCount; i++)
+                    {
+                        ShadowEdge edge = inEdges[ringEdges[i]];
+                        int p0 = AddFillPoint(edge.v0, ref inVertices, ref remap, ref tessInVertices, ref pointCount);
+                        int p1 = AddFillPoint(edge.v1, ref inVertices, ref remap, ref tessInVertices, ref pointCount);
+                        tessInEdges[i] = new int2(p0, p1);
+                    }
+
+                    tessOutVertices = new NativeArray<float2>(pointCount * 4, Allocator.Persistent, NativeArrayOptions.UninitializedMemory);
+                    tessOutIndices = new NativeArray<int>(pointCount * 8, Allocator.Persistent, NativeArrayOptions.UninitializedMemory);
+                    var tessOutEdges = new NativeArray<int2>(ringEdgeCount * 4, Allocator.Temp, NativeArrayOptions.UninitializedMemory);
+
+                    UnityEngine.U2D.Common.UTess.ModuleHandle.Tessellate(Allocator.Temp, tessInVertices.GetSubArray(0, pointCount), tessInEdges, ref tessOutVertices, out tessOutVertexCount, ref tessOutIndices, out tessOutIndexCount, ref tessOutEdges, out _, false);
+
+                    tessOutEdges.Dispose();
+                    tessInEdges.Dispose();
+                    tessInVertices.Dispose();
+                    remap.Dispose();
+                }
+
+                ringEdges.Dispose();
+                walk.Dispose();
+                walkPosition.Dispose();
+                edgeTaken.Dispose();
+                nextInList.Dispose();
+                nextOutEdge.Dispose();
+            }
 #endif
 
             int indexOffset = inIndices.Length;
@@ -449,11 +577,10 @@ namespace UnityEngine.Rendering.Universal
             outStartIndex = indexOffset;
             outIndexCount = tessOutIndexCount;
 
-            tessInEdges.Dispose();
-            tessInVertices.Dispose();
-            tessOutIndices.Dispose();
-            tessOutVertices.Dispose();
-            tessOutEdges.Dispose();
+            if (tessOutIndices.IsCreated)
+                tessOutIndices.Dispose();
+            if (tessOutVertices.IsCreated)
+                tessOutVertices.Dispose();
         }
 
         // NON-BURST WRAPPER - Mesh operations are not Burst compatible
@@ -500,7 +627,7 @@ namespace UnityEngine.Rendering.Universal
 
         // BURST-COMPATIBLE internal function - Triangle version
         [BurstCompile]
-        static void GenerateShadowGeometry_Internal_FromTriangles(
+        internal static void GenerateShadowGeometry_Internal_FromTriangles(
             ref NativeArray<float3> inVertices,
             ref NativeArray<ShadowEdge> inEdges,
             ref NativeArray<int> inShapeStartingEdge,
@@ -548,7 +675,7 @@ namespace UnityEngine.Rendering.Universal
 
         // BURST-COMPATIBLE internal function - Line version
         [BurstCompile]
-        static void GenerateShadowGeometry_Internal_FromLines(
+        internal static void GenerateShadowGeometry_Internal_FromLines(
             ref NativeArray<float3> inVertices,
             ref NativeArray<ShadowEdge> inEdges,
             ref NativeArray<int> inShapeStartingEdge,
@@ -916,7 +1043,7 @@ namespace UnityEngine.Rendering.Universal
         }
 
         [BurstCompile]
-        static int GetClosedPathCount(ref NativeArray<int> inShapeStartingEdge, ref NativeArray<bool> inShapeIsClosedArray)
+        internal static int GetClosedPathCount(ref NativeArray<int> inShapeStartingEdge, ref NativeArray<bool> inShapeIsClosedArray)
         {
             int count = 0;
             for (int i = 0; i < inShapeStartingEdge.Length; i++)
@@ -931,7 +1058,7 @@ namespace UnityEngine.Rendering.Universal
         }
 
         [BurstCompile]
-        static void GetPathInfo(ref NativeArray<ShadowEdge> inEdges, ref NativeArray<int> inShapeStartingEdge, ref NativeArray<bool> inShapeIsClosedArray, out int closedPathArrayCount, out int closedPathsCount, out int openPathArrayCount, out int openPathsCount)
+        internal static void GetPathInfo(ref NativeArray<ShadowEdge> inEdges, ref NativeArray<int> inShapeStartingEdge, ref NativeArray<bool> inShapeIsClosedArray, out int closedPathArrayCount, out int closedPathsCount, out int openPathArrayCount, out int openPathsCount)
         {
             closedPathArrayCount = 0;
             openPathArrayCount = 0;

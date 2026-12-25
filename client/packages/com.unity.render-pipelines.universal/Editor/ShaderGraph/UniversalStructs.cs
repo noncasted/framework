@@ -26,7 +26,6 @@ namespace UnityEditor.Rendering.Universal.ShaderGraph
                 StructFields.Varyings.color,
                 StructFields.Varyings.screenPosition,
                 UniversalStructFields.Varyings.staticLightmapUV,
-                UniversalStructFields.Varyings.dynamicLightmapUV,
                 UniversalStructFields.Varyings.sh,
                 UniversalStructFields.Varyings.probeOcclusion,
                 UniversalStructFields.Varyings.fogFactorAndVertexLight,

@@ -38,6 +38,10 @@ half _ClearCoatSmoothness;
 half _DetailAlbedoMapScale;
 half _DetailNormalMapScale;
 half _Blend;
+half _ContactShadowOffsetScaleMode;
+float _ContactShadowOffsetSmallAmount;
+float _ContactShadowOffsetLargeAmount;
+float _ContactShadowOffsetCenter;
 UNITY_TEXTURE_STREAMING_DEBUG_VARS;
 CBUFFER_END
 
@@ -61,6 +65,10 @@ UNITY_DOTS_INSTANCING_START(MaterialPropertyMetadata)
     UNITY_DOTS_INSTANCED_PROP(float , _DetailAlbedoMapScale)
     UNITY_DOTS_INSTANCED_PROP(float , _DetailNormalMapScale)
     UNITY_DOTS_INSTANCED_PROP(float , _Blend)
+    UNITY_DOTS_INSTANCED_PROP(float , _ContactShadowOffsetScaleMode)
+    UNITY_DOTS_INSTANCED_PROP(float , _ContactShadowOffsetSmallAmount)
+    UNITY_DOTS_INSTANCED_PROP(float , _ContactShadowOffsetLargeAmount)
+    UNITY_DOTS_INSTANCED_PROP(float , _ContactShadowOffsetCenter)
 UNITY_DOTS_INSTANCING_END(MaterialPropertyMetadata)
 
 // Here, we want to avoid overriding a property like e.g. _BaseColor with something like this:
@@ -87,6 +95,10 @@ static float  unity_DOTS_Sampled_ClearCoatSmoothness;
 static float  unity_DOTS_Sampled_DetailAlbedoMapScale;
 static float  unity_DOTS_Sampled_DetailNormalMapScale;
 static float  unity_DOTS_Sampled_Blend;
+static float  unity_DOTS_Sampled_ContactShadowOffsetScaleMode;
+static float  unity_DOTS_Sampled_ContactShadowOffsetSmallAmount;
+static float  unity_DOTS_Sampled_ContactShadowOffsetLargeAmount;
+static float  unity_DOTS_Sampled_ContactShadowOffsetCenter;
 
 void SetupDOTSLitMaterialPropertyCaches()
 {
@@ -104,6 +116,10 @@ void SetupDOTSLitMaterialPropertyCaches()
     unity_DOTS_Sampled_DetailAlbedoMapScale = UNITY_ACCESS_DOTS_INSTANCED_PROP_WITH_DEFAULT(float , _DetailAlbedoMapScale);
     unity_DOTS_Sampled_DetailNormalMapScale = UNITY_ACCESS_DOTS_INSTANCED_PROP_WITH_DEFAULT(float , _DetailNormalMapScale);
     unity_DOTS_Sampled_Blend                = UNITY_ACCESS_DOTS_INSTANCED_PROP_WITH_DEFAULT(float , _Blend);
+    unity_DOTS_Sampled_ContactShadowOffsetScaleMode   = UNITY_ACCESS_DOTS_INSTANCED_PROP_WITH_DEFAULT(float , _ContactShadowOffsetScaleMode);
+    unity_DOTS_Sampled_ContactShadowOffsetSmallAmount = UNITY_ACCESS_DOTS_INSTANCED_PROP_WITH_DEFAULT(float , _ContactShadowOffsetSmallAmount);
+    unity_DOTS_Sampled_ContactShadowOffsetLargeAmount = UNITY_ACCESS_DOTS_INSTANCED_PROP_WITH_DEFAULT(float , _ContactShadowOffsetLargeAmount);
+    unity_DOTS_Sampled_ContactShadowOffsetCenter      = UNITY_ACCESS_DOTS_INSTANCED_PROP_WITH_DEFAULT(float , _ContactShadowOffsetCenter);
 }
 
 #undef UNITY_SETUP_DOTS_MATERIAL_PROPERTY_CACHES
@@ -123,6 +139,10 @@ void SetupDOTSLitMaterialPropertyCaches()
 #define _DetailAlbedoMapScale   unity_DOTS_Sampled_DetailAlbedoMapScale
 #define _DetailNormalMapScale   unity_DOTS_Sampled_DetailNormalMapScale
 #define _Blend                  unity_DOTS_Sampled_Blend
+#define _ContactShadowOffsetScaleMode   unity_DOTS_Sampled_ContactShadowOffsetScaleMode
+#define _ContactShadowOffsetSmallAmount unity_DOTS_Sampled_ContactShadowOffsetSmallAmount
+#define _ContactShadowOffsetLargeAmount unity_DOTS_Sampled_ContactShadowOffsetLargeAmount
+#define _ContactShadowOffsetCenter      unity_DOTS_Sampled_ContactShadowOffsetCenter
 
 #endif
 
@@ -137,6 +157,7 @@ TEXTURE2D(_DetailNormalMap);    SAMPLER(sampler_DetailNormalMap);
 TEXTURE2D(_MetallicGlossMap);   SAMPLER(sampler_MetallicGlossMap);
 TEXTURE2D(_SpecGlossMap);       SAMPLER(sampler_SpecGlossMap);
 TEXTURE2D(_ClearCoatMap);       SAMPLER(sampler_ClearCoatMap);
+TEXTURE2D(_ContactShadowOffsetMap); SAMPLER(sampler_ContactShadowOffsetMap);
 UNITY_TEXTURE_STREAMING_DEBUG_VARS_FOR_TEX(_BaseMap);
 
 // Simple getters for the material properties above. All raw material input (constant buffer

@@ -175,7 +175,8 @@ GBufferFragOutput ParticlesLitGBufferFragment(VaryingsParticle input)
     InitializeInputData(input, surfaceData.normalTS, inputData);
     SETUP_DEBUG_TEXTURE_DATA_FOR_TEX(inputData, input.texcoord, _BaseMap);
 
-    URP_LIGHT_ACCUM4 color = URP_LIGHT_ACCUM4(inputData.bakedGI * surfaceData.albedo + surfaceData.emission, surfaceData.alpha);
+    half3 lambertBrdf = surfaceData.albedo * INV_PI;
+    URP_LIGHT_ACCUM4 color = URP_LIGHT_ACCUM4(lambertBrdf * inputData.bakedGI + surfaceData.emission, surfaceData.alpha);
 
     return PackGBuffersSurfaceData(surfaceData, inputData, ClampExposed(inputData.preExposureMultiplier * color.rgb), ReceiveShadows());
 

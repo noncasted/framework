@@ -13,187 +13,133 @@ namespace UnityEngine.Rendering.Universal
     {
         static class ShaderIDs
         {
-            public static readonly int _FogAnisotropy = Shader.PropertyToID("_FogAnisotropy");
-            public static readonly int _CornetteShanksConstant = Shader.PropertyToID("_CornetteShanksConstant");
-            public static readonly int _HalfVoxelArcLength = Shader.PropertyToID("_HalfVoxelArcLength");
+            public static readonly int _PhaseIntegrals = Shader.PropertyToID("_PhaseIntegrals");
             public static readonly int _MainLightColorVolumetric = Shader.PropertyToID("_MainLightColorVolumetric");
             public static readonly int _MainLightDirection = Shader.PropertyToID("_MainLightDirection");
-            public static readonly int _MainLightVolumetricShadowParams = Shader.PropertyToID("_MainLightVolumetricShadowParams");
-            public static readonly int _AdditionalLightsVolumetricParams = Shader.PropertyToID("_AdditionalLightsVolumetricParams");
-            public static readonly int _MaxZMaskTexture = Shader.PropertyToID("_MaxZMaskTexture");
-            public static readonly int _VBufferUnitDepthTexelSpacing = Shader.PropertyToID("_VBufferUnitDepthTexelSpacing");
-            public static readonly int _VBufferVoxelSize = Shader.PropertyToID("_VBufferVoxelSize");
-            public static readonly int _VolumetricLightingExtinctionCutoff = Shader.PropertyToID("_VolumetricLightingExtinctionCutoff");
-            public static readonly int _VolumetricAmbientProbe = Shader.PropertyToID("_VolumetricAmbientProbe");
-
-            // Reprojection
-            public static readonly int _VBufferHistory = Shader.PropertyToID("_VBufferHistory");
-            public static readonly int _VBufferFeedback = Shader.PropertyToID("_VBufferFeedback");
-            public static readonly int _VBufferSampleOffset = Shader.PropertyToID("_VBufferSampleOffset");
-            public static readonly int _VBufferHistoryIsValid = Shader.PropertyToID("_VBufferHistoryIsValid");
-            public static readonly int _VBufferHistoryViewportScale = Shader.PropertyToID("_VBufferHistoryViewportScale");
-            public static readonly int _VBufferHistoryViewportLimit = Shader.PropertyToID("_VBufferHistoryViewportLimit");
-            public static readonly int _VBufferPrevDistanceEncodingParams = Shader.PropertyToID("_VBufferPrevDistanceEncodingParams");
-            public static readonly int _VBufferPrevDistanceDecodingParams = Shader.PropertyToID("_VBufferPrevDistanceDecodingParams");
-            public static readonly int _PrevCamPosWS = Shader.PropertyToID("_PrevCamPosWS");
-            public static readonly int _VBufferPrevViewProjMatrix = Shader.PropertyToID("_VBufferPrevViewProjMatrix");
-
-            public static readonly int _AdditionalLightsCount = Shader.PropertyToID("_AdditionalLightsCount");
-            public static readonly int AdditionalLights = Shader.PropertyToID("AdditionalLights");
-            public static readonly int urp_ZBinBuffer = Shader.PropertyToID("urp_ZBinBuffer");
-            public static readonly int urp_TileBuffer = Shader.PropertyToID("urp_TileBuffer");
-            public static readonly int urp_ZBins = Shader.PropertyToID("urp_ZBins");
-            public static readonly int urp_Tiles = Shader.PropertyToID("urp_Tiles");
-            public static readonly int _FPParams0 = Shader.PropertyToID("_FPParams0");
-            public static readonly int _FPParams1 = Shader.PropertyToID("_FPParams1");
-            public static readonly int _FPParams2 = Shader.PropertyToID("_FPParams2");
-            public static readonly int _WorldSpaceCameraPos = Shader.PropertyToID("_WorldSpaceCameraPos");
-            public static readonly int unity_MatrixV = Shader.PropertyToID("unity_MatrixV");
-
-            // Light cookies
-            public static readonly int _MainLightCookieTexture = Shader.PropertyToID("_MainLightCookieTexture");
-            public static readonly int _AdditionalLightsCookieAtlasTexture = Shader.PropertyToID("_AdditionalLightsCookieAtlasTexture");
-            public static readonly int _MainLightWorldToLight = Shader.PropertyToID("_MainLightWorldToLight");
-            public static readonly int _MainLightCookieTextureFormat = Shader.PropertyToID("_MainLightCookieTextureFormat");
-            public static readonly int _AdditionalLightsCookieAtlasTextureFormat = Shader.PropertyToID("_AdditionalLightsCookieAtlasTextureFormat");
-            public static readonly int LightCookies = Shader.PropertyToID("LightCookies");
+            public static readonly int _MainShadowMultiplier = Shader.PropertyToID("_MainShadowMultiplier");
+            public static readonly int _MainShadowMoments = Shader.PropertyToID("_MainShadowMoments");
+            public static readonly int _MomentsAtlasToSlice = Shader.PropertyToID("_MomentsAtlasToSlice");
+            public static readonly int _NumCascades = Shader.PropertyToID("_NumCascades");
+            public static readonly int _ShadowTapParams = Shader.PropertyToID("_ShadowTapParams");
+            public static readonly int _LocalTaps = Shader.PropertyToID("_LocalTaps");
+            public static readonly int _PhaseAmbientSH = Shader.PropertyToID("_PhaseAmbientSH");
+            public static readonly int _FogAlbedo = Shader.PropertyToID("_FogAlbedo");
         }
 
-        const float kLightCookieFormatNone = -1f;
-        const int kZeroLightCBVec4sPerLight = 5;
+        // Must match PHASE_INTEGRAL_TABLE_SIZE in VolumetricLighting.compute.
+        const int kPhaseIntegralTableSize = 256;
+        const int kPhaseIntegralSubsteps = 16;
 
         ComputeShader m_Shader;
         int m_Kernel;
         LocalKeyword m_DisableTexture2DXArrayKeyword;
-        LocalKeyword m_EnableReprojectionKeyword;
-        LocalKeyword m_MainLightShadowsKeyword;
-        LocalKeyword m_MainLightShadowCascadesKeyword;
         LocalKeyword m_SupportLocalLightsKeyword;
         LocalKeyword m_SupportLocalLightsShadowsKeyword;
-        RTHandle m_MainLightCookieRTHandle;
-        Texture m_MainLightCookieSrc;
-        // Zero-filled stand-ins
-        GraphicsBuffer m_ZeroLightCB;
-        int m_ZeroLightCBMaxLights;
+        LocalKeyword m_LightFalloffQuadraticKeyword;
+        RTHandle m_BlackTextureArrayRTHandle;
+        Texture2DArray m_BlackTextureArray;
+        GraphicsBuffer m_EmptyLocalTaps;
 
-        static readonly System.Collections.Generic.Dictionary<EntityId, int> s_FrameCounters = new();
-        // 7 hexagonal-close-packed XY offsets (within (-0.5, 0.5)^2, rotated 15° to maximise XY coverage) and 7 Z
-        // offsets paired so adjacent frames roughly cover the full slice extent.
-        static readonly Vector2[] s_XySeq = ComputeHexagonalClosePackedSpheres7();
-        static readonly float[] s_ZSeq = { 7f / 14f, 3f / 14f, 11f / 14f, 5f / 14f, 9f / 14f, 1f / 14f, 13f / 14f };
+        readonly Vector4[] m_PhaseIntegralTable = new Vector4[kPhaseIntegralTableSize / 2];
+        float m_PhaseIntegralTableAnisotropy = float.NaN;
 
         class VolumetricLightingPassData
         {
             // Shader
             public ComputeShader cs;
             public int kernel;
-            public bool enableReprojection;
 
             // Keywords
             public LocalKeyword disableTexture2DXArrayKeyword;
-            public LocalKeyword enableReprojectionKeyword;
-            public LocalKeyword mainLightShadowsKeyword;
-            public LocalKeyword mainLightShadowCascadesKeyword;
             public LocalKeyword supportLocalLightsKeyword;
             public LocalKeyword supportLocalLightsShadowsKeyword;
+            public LocalKeyword lightFalloffQuadraticKeyword;
             public bool depthIsArray;
-            public bool applyLocalLights;
-            public UniversalShadowData shadowData;
 
             // Textures
-            public TextureHandle depthTexture;
             public TextureHandle maxZMaskTexture;
-            public TextureHandle vbufferDensity;
-            public TextureHandle vbuffer;
+            public TextureHandle fogColumnDensity;
+            public bool fogColumnDensityVoxelized;
+            public bool globalFogVoxelized;
+            public TextureHandle volumetricFogDensityTexture;
+            public TextureHandle fogColumns;
 
-            // Reprojection textures (valid when enableReprojection)
-            public TextureHandle historyBuffer;
-            public TextureHandle feedbackBuffer;
+            // Main light moment shadows (valid when mainShadowMomentsNumCascades > 0)
+            public TextureHandle mainShadowMoments;
+            public Vector4[] mainShadowMomentsAtlasToSlice;
+            public int mainShadowMomentsNumCascades;
+            public Vector4 mainLightShadowTapParams;
+
+            // The local light shadow and cookie taps per column, from LocalLightTapsPass (valid when numLocalTaps > 0)
+            public BufferHandle localTaps;
+            public int numLocalTaps;
+            public int localTapMaxLights;
+            public int localTapMaxTaps;
+            public GraphicsBuffer emptyLocalTaps;
 
             // Camera
             public Vector4 cameraPositionWS;
             public float cameraNearPlane;
             public Matrix4x4 coordToViewDirWS;
-            public Matrix4x4 viewMatrix;
 
-            // VBuffer geometry
-            public int vbufferW, vbufferH;
-            public int sliceCount;
-            public Vector4 vbufferViewportSize;
-            public float voxelSize;
-            public float unitDepthTexelSpacing;
+            // Fog column geometry
+            public int numColumnsX, numColumnsY;
+            public int numKnots;
+            public int numDensitySamples;
+            public Vector4 fogColumnViewportSize;
             public Vector4 decodingParams;
             public Vector4 encodingParams;
-            public float halfVoxelArcLength;
 
             // Fog
             public float fogAnisotropy;
-            public float cornetteShanksConstant;
-            public float extinctionCutoff;
-            public readonly Vector4[] ambientProbe = new Vector4[7];
+            public Vector4[] phaseIntegralTable;
+            public Vector4 volumetricFogAlbedo;
+            public float volumetricFogDensity;
+            public float volumetricFogAmbientMultiplier;
+            public VolumetricFogDensityMode densityMode;
+            public float baseHeight;
+            public Vector2 exponents;
+            public readonly Vector4[] phaseAmbientSH = new Vector4[7];
 
-            // Additional lights
-            public GraphicsBuffer additionalLightsCB;
-            public int additionalLightsCBSizeBytes;
-            public int additionalLightsCount;
+            // Lights
             public NativeArray<VisibleLight> visibleLights;
             public int mainLightIndex;
             public ForwardLights forwardLights;
-            public GraphicsBuffer zBinsBuffer;
-            public GraphicsBuffer tileMasksBuffer;
-            public Vector4 fpParams0, fpParams1, fpParams2;
 
-            // Light cookies
-            public LightCookieManager cookieManager;
-            public bool sampleCookies;
-            public TextureHandle mainCookieTexture;
-            public Matrix4x4 mainCookieWorldToLight;
-            public float mainCookieFormat;
-            public TextureHandle additionalCookieAtlas;
-            public float additionalCookieFormat;
-
-            // Quadratic (Built-in compatible) light falloff
-            public LocalKeyword lightFalloffQuadraticKeyword;
+            public bool applyLocalLights;
             public bool useQuadraticFalloff;
-
-            // Zero-filled stand-in
-            public GraphicsBuffer zeroLightCB;
-            public int zeroLightCBSizeBytes;
-            public int zeroCookieCBSizeBytes;
-
-            // Reprojection constants
-            public Vector4 sampleOffset; // xy = HCP jitter, z = slice jitter, w = frame index
-            public uint historyIsValid;
-            public Vector4 historyViewportScale; // (vbufferW / historyW, vbufferH / historyH, sliceCount / historyD)
-            public Vector4 historyViewportLimit; // ((vbufferW - 0.5) / historyW, ...)
-            public Vector4 prevEncodingParams;
-            public Vector4 prevDecodingParams;
-            public Vector4 prevCamPosWS;
-            public Matrix4x4 prevViewProj;
+            public UniversalShadowData shadowData;
+            public bool sampleLocalShadows;
+            public GraphicsBuffer additionalLightsCB;
+            public int additionalLightsCBSizeBytes;
+            public GraphicsBuffer tileMasksBuffer;
+            public BufferHandle sliceZBins;
         }
 
         public VolumetricLightingPass()
         {
             GraphicsSettings.TryGetRenderPipelineSettings<VolumetricFogResources>(out var resources);
+
             m_Shader = resources.volumetricLightingCS;
             if (m_Shader == null)
                 return;
 
             m_Kernel = m_Shader.FindKernel("VolumetricLighting");
             m_DisableTexture2DXArrayKeyword = new LocalKeyword(m_Shader, ShaderKeywordStrings.DisableTexture2DXArray);
-            m_EnableReprojectionKeyword = new LocalKeyword(m_Shader, "ENABLE_REPROJECTION");
-            m_MainLightShadowsKeyword = new LocalKeyword(m_Shader, ShaderKeywordStrings.MainLightShadows);
-            m_MainLightShadowCascadesKeyword = new LocalKeyword(m_Shader, ShaderKeywordStrings.MainLightShadowCascades);
             m_SupportLocalLightsKeyword = new LocalKeyword(m_Shader, "SUPPORT_LOCAL_LIGHTS");
             m_SupportLocalLightsShadowsKeyword = new LocalKeyword(m_Shader, "SUPPORT_LOCAL_LIGHTS_SHADOWS");
+            m_LightFalloffQuadraticKeyword = new LocalKeyword(m_Shader, ShaderKeywordStrings.LightFalloffQuadratic);
+            m_EmptyLocalTaps = new GraphicsBuffer(GraphicsBuffer.Target.Structured, 1, sizeof(uint));
         }
 
         public void Dispose()
         {
-            m_ZeroLightCB?.Dispose();
-            m_ZeroLightCB = null;
-            m_MainLightCookieRTHandle?.Release();
-            m_MainLightCookieRTHandle = null;
+            m_BlackTextureArrayRTHandle?.Release();
+            m_BlackTextureArrayRTHandle = null;
+            CoreUtils.Destroy(m_BlackTextureArray);
+            m_BlackTextureArray = null;
+            m_EmptyLocalTaps?.Dispose();
+            m_EmptyLocalTaps = null;
         }
 
         public override void RecordRenderGraph(RenderGraph renderGraph, ContextContainer frameData)
@@ -201,159 +147,117 @@ namespace UnityEngine.Rendering.Universal
             if (m_Shader == null)
                 return;
 
-            var resourceData = frameData.Get<UniversalResourceData>();
             var cameraData = frameData.Get<UniversalCameraData>();
             var lightData = frameData.Get<UniversalLightData>();
             var fogData = frameData.GetOrCreate<VolumetricFogFrameData>();
 
-            if (!fogData.vbufferDensity.IsValid())
+            if (!fogData.fogColumnDensity.IsValid())
                 return;
 
             var maxZMaskTexture = fogData.maxZMaskTexture;
-            if (!resourceData.cameraDepthTexture.IsValid() || !maxZMaskTexture.IsValid())
+            if (!maxZMaskTexture.IsValid())
                 return;
 
-            ref readonly var vBufferParams = ref fogData.vBufferParams;
+            ref readonly var fogColumnParams = ref fogData.fogColumnParams;
 
             Camera camera = cameraData.camera;
             bool depthIsArray = cameraData.cameraTargetDescriptor.dimension == TextureDimension.Tex2DArray;
-
-            EntityId cameraId = camera.GetEntityId();
-            s_FrameCounters.TryGetValue(cameraId, out int frameIndex);
-            s_FrameCounters[cameraId] = frameIndex + 1;
-
-            // Reprojection setup
-            bool cameraSupportsReprojection = camera.cameraType == CameraType.Game
-                || (camera.cameraType == CameraType.SceneView && CoreUtils.AreAnimatedMaterialsEnabled(camera));
-            bool reprojectionRequested = fogData.enableReprojection && cameraSupportsReprojection;
-            VolumetricFogHistory historyForRead = null;
-            VolumetricFogHistory historyForWrite = null;
-            if (reprojectionRequested && cameraData.historyManager != null)
-            {
-                cameraData.historyManager.RequestAccess<VolumetricFogHistory>();
-                historyForWrite = cameraData.historyManager.GetHistoryForWrite<VolumetricFogHistory>();
-                if (historyForWrite != null)
-                {
-                    bool ok = historyForWrite.Update(vBufferParams.vbufferW, vBufferParams.vbufferH, vBufferParams.sliceCount);
-                    if (!ok)
-                        historyForWrite = null;
-                }
-                historyForRead = cameraData.historyManager.GetHistoryForRead<VolumetricFogHistory>();
-            }
-            bool reprojectionActive = historyForWrite != null;
-
-            bool applyLocalLights = fogData.lightFilter != VolumetricFogLightFilter.DirectionalOnly
-                                    && RenderingUtils.usePersistentConstantBuffer
-                                    && ((UniversalRenderer)cameraData.renderer).usesClusterLightLoop;
 
             using (var builder = renderGraph.AddComputePass<VolumetricLightingPassData>("Volumetric Lighting", out var passData))
             {
                 passData.cs = m_Shader;
                 passData.kernel = m_Kernel;
-                passData.enableReprojection = reprojectionActive;
 
                 passData.disableTexture2DXArrayKeyword = m_DisableTexture2DXArrayKeyword;
-                passData.enableReprojectionKeyword = m_EnableReprojectionKeyword;
-                passData.mainLightShadowsKeyword = m_MainLightShadowsKeyword;
-                passData.mainLightShadowCascadesKeyword = m_MainLightShadowCascadesKeyword;
                 passData.supportLocalLightsKeyword = m_SupportLocalLightsKeyword;
                 passData.supportLocalLightsShadowsKeyword = m_SupportLocalLightsShadowsKeyword;
+                passData.lightFalloffQuadraticKeyword = m_LightFalloffQuadraticKeyword;
                 passData.depthIsArray = depthIsArray;
-                passData.applyLocalLights = applyLocalLights;
-                passData.shadowData = frameData.Get<UniversalShadowData>();
 
-                passData.vbufferW = vBufferParams.vbufferW;
-                passData.vbufferH = vBufferParams.vbufferH;
-                passData.sliceCount = vBufferParams.sliceCount;
-                passData.coordToViewDirWS = vBufferParams.coordToViewDirWS;
-                passData.decodingParams = vBufferParams.decodingParams;
-                passData.encodingParams = vBufferParams.encodingParams;
-                passData.vbufferViewportSize = vBufferParams.viewportSize;
-                passData.halfVoxelArcLength = vBufferParams.halfVoxelArcLength;
+                // Main light shadow taps
+                {
+                    Vector4 decoding = fogColumnParams.decodingParams;
+                    float nearDepth = decoding.z + decoding.x;
+                    float tapsEnd = Mathf.Clamp(cameraData.maxShadowDistance, nearDepth + 1e-3f, fogColumnParams.farDepth);
+                    float tapScale = Mathf.Log((tapsEnd - nearDepth) / decoding.x + 1.0f, 2) / Mathf.Max(1, fogData.numMainShadowSamples);
+                    passData.mainLightShadowTapParams = new Vector4(tapScale, 1.0f / tapScale, Mathf.Pow(2.0f, tapScale), tapsEnd);
+                }
+
+                passData.numColumnsX = fogColumnParams.numColumnsX;
+                passData.numColumnsY = fogColumnParams.numColumnsY;
+                passData.numKnots = fogColumnParams.numKnots;
+                passData.numDensitySamples = fogColumnParams.numDensitySamples;
+                passData.coordToViewDirWS = fogColumnParams.coordToViewDirWS;
+                passData.decodingParams = fogColumnParams.decodingParams;
+                passData.encodingParams = fogColumnParams.encodingParams;
+                passData.fogColumnViewportSize = fogColumnParams.viewportSize;
 
                 passData.visibleLights = lightData.visibleLights;
                 passData.mainLightIndex = lightData.mainLightIndex;
 
                 var forwardLights = ((UniversalRenderer)cameraData.renderer).forwardLights;
                 passData.forwardLights = forwardLights;
-                passData.zBinsBuffer = forwardLights.zBinsBuffer;
-                passData.tileMasksBuffer = forwardLights.tileMasksBuffer;
-                {
-                    var pixelSize = cameraData.pixelRect.size;
-                    passData.fpParams0 = new Vector4(forwardLights.zBinScale, forwardLights.zBinOffset, forwardLights.lightCount, forwardLights.directionalLightCount);
-                    passData.fpParams1 = new Vector4(pixelSize.x / forwardLights.actualTileWidth, pixelSize.y / forwardLights.actualTileWidth, forwardLights.tileResolution.x, forwardLights.wordsPerTile);
-                    passData.fpParams2 = new Vector4(forwardLights.binCount, forwardLights.tileResolution.x * forwardLights.tileResolution.y, forwardLights.tileResolution.y, 0);
-                }
 
+                passData.applyLocalLights = fogData.applyLocalLights;
+                passData.useQuadraticFalloff = fogData.applyLocalLights && UniversalRenderPipeline.IsQuadraticFalloffEnabled();
+                passData.shadowData = frameData.Get<UniversalShadowData>();
+                passData.sampleLocalShadows = fogData.sampleLocalShadows;
                 passData.additionalLightsCB = forwardLights.additionalLightsConstantBuffer;
                 passData.additionalLightsCBSizeBytes = forwardLights.additionalLightsConstantBufferSizeBytes;
-                passData.additionalLightsCount = applyLocalLights ? lightData.additionalLightsCount : 0;
-                passData.cookieManager = forwardLights.lightCookieManager;
-                passData.sampleCookies = fogData.enableLightCookies;
+                passData.tileMasksBuffer = forwardLights.tileMasksBuffer;
+                passData.sliceZBins = fogData.sliceZBins;
+                if (passData.sliceZBins.IsValid())
+                    builder.UseBuffer(passData.sliceZBins, AccessFlags.Read);
 
-                // Zero stand-in for the AdditionalLights and LightCookies cbuffers, bound when the owning system's
-                // buffer is unavailable.
-                {
-                    int maxLights = UniversalRenderPipeline.maxVisibleAdditionalLights;
-                    int additionalLightsVec4 = kZeroLightCBVec4sPerLight * maxLights;
-                    int cookieVec4 = maxLights * 6 + CoreUtils.DivRoundUp(maxLights, 32);
-                    if (m_ZeroLightCB == null || m_ZeroLightCBMaxLights != maxLights)
-                    {
-                        m_ZeroLightCB?.Dispose();
-                        m_ZeroLightCB = new GraphicsBuffer(GraphicsBuffer.Target.Constant, cookieVec4, 16);
-                        m_ZeroLightCB.SetData(new Vector4[cookieVec4]);
-                        m_ZeroLightCBMaxLights = maxLights;
-                    }
-                    passData.zeroLightCB = m_ZeroLightCB;
-                    passData.zeroLightCBSizeBytes = additionalLightsVec4 * 16;
-                    passData.zeroCookieCBSizeBytes = cookieVec4 * 16;
-                }
-
-                // Cookie textures
-                {
-                    var whiteTexture = renderGraph.defaultResources.whiteTexture;
-
-                    Texture mainCookie = null;
-                    passData.mainCookieWorldToLight = Matrix4x4.identity;
-                    passData.mainCookieFormat = kLightCookieFormatNone;
-                    if (forwardLights.lightCookieManager != null && passData.mainLightIndex >= 0)
-                    {
-                        var mainLight = passData.visibleLights[passData.mainLightIndex];
-                        forwardLights.lightCookieManager.GetMainLightCookieData(ref mainLight,
-                            out mainCookie, out passData.mainCookieWorldToLight, out passData.mainCookieFormat);
-                    }
-
-                    if (mainCookie != null)
-                    {
-                        if (m_MainLightCookieRTHandle == null || m_MainLightCookieSrc != mainCookie)
-                        {
-                            m_MainLightCookieRTHandle?.Release();
-                            m_MainLightCookieRTHandle = RTHandles.Alloc(mainCookie);
-                            m_MainLightCookieSrc = mainCookie;
-                        }
-                        passData.mainCookieTexture = renderGraph.ImportTexture(m_MainLightCookieRTHandle);
-                    }
-                    else
-                    {
-                        passData.mainCookieTexture = whiteTexture;
-                    }
-
-                    var cookieAtlas = forwardLights.lightCookieManager?.AdditionalLightsCookieAtlasTexture;
-                    passData.additionalCookieAtlas = cookieAtlas != null ? renderGraph.ImportTexture(cookieAtlas) : whiteTexture;
-                    passData.additionalCookieFormat = forwardLights.lightCookieManager?.additionalLightsCookieAtlasFormat ?? kLightCookieFormatNone;
-
-                    builder.UseTexture(passData.mainCookieTexture, AccessFlags.Read);
-                    builder.UseTexture(passData.additionalCookieAtlas, AccessFlags.Read);
-                }
-
-                // Quadratic (Built-in compatible) light falloff
-                {
-                    passData.lightFalloffQuadraticKeyword = new LocalKeyword(m_Shader, ShaderKeywordStrings.LightFalloffQuadratic);
-                    passData.useQuadraticFalloff = applyLocalLights && UniversalRenderPipeline.IsQuadraticFalloffEnabled();
-                }
+                passData.localTaps = fogData.localTaps;
+                passData.numLocalTaps = fogData.numLocalTaps;
+                passData.localTapMaxLights = fogData.localTapMaxLights;
+                passData.localTapMaxTaps = fogData.localTapMaxTaps;
+                if (passData.localTaps.IsValid())
+                    builder.UseBuffer(passData.localTaps, AccessFlags.Read);
+                passData.emptyLocalTaps = m_EmptyLocalTaps;
 
                 passData.fogAnisotropy = fogData.fogAnisotropy;
-                passData.extinctionCutoff = fogData.extinctionCutoff;
+                passData.volumetricFogAlbedo = fogData.volumetricFogAlbedo;
+                passData.volumetricFogDensity = fogData.volumetricFogDensity;
+                passData.volumetricFogAmbientMultiplier = fogData.volumetricFogAmbientMultiplier;
+                passData.densityMode = fogData.volumetricFogDensityMode;
+                passData.baseHeight = fogData.volumetricFogBaseHeight;
+                passData.exponents = fogData.volumetricFogExponents;
+
+                // Integral look-up table of the Cornette-Shanks phase function
+                {
+                    float g = fogData.fogAnisotropy;
+                    if (g != m_PhaseIntegralTableAnisotropy)
+                    {
+                        m_PhaseIntegralTableAnisotropy = g;
+                        double phaseConstant = 3.0 / (8.0 * Math.PI) * (1.0 - g * g) / (2.0 + g * g);
+                        double entrySpacing = Math.PI / (kPhaseIntegralTableSize - 1);
+                        double substep = entrySpacing / kPhaseIntegralSubsteps;
+                        double phaseIntegral = 0.0;
+                        for (int i = 0; i < kPhaseIntegralTableSize - 1; ++i)
+                        {
+                            // Simpson's rule between entries i and i + 1
+                            double phaseSum = 0.0;
+                            for (int j = 0; j <= kPhaseIntegralSubsteps; ++j)
+                            {
+                                double theta = -0.5 * Math.PI + i * entrySpacing + j * substep;
+                                double cosScattering = -Math.Sin(theta);
+                                double phase = phaseConstant * (1.0 + cosScattering * cosScattering)
+                                    / Math.Pow(Math.Max(1.0 + g * g - 2.0 * g * cosScattering, 1e-12), 1.5);
+                                double weight = (j == 0 || j == kPhaseIntegralSubsteps) ? 1.0 : (j % 2 == 1 ? 4.0 : 2.0);
+                                phaseSum += weight * phase;
+                            }
+
+                            // Two segments per vector, each as the integral at its start and its increase to its end
+                            double segmentIntegral = phaseSum * substep / 3.0;
+                            m_PhaseIntegralTable[i / 2][2 * (i % 2)] = (float)phaseIntegral;
+                            m_PhaseIntegralTable[i / 2][2 * (i % 2) + 1] = (float)segmentIntegral;
+                            phaseIntegral += segmentIntegral;
+                        }
+                    }
+                    passData.phaseIntegralTable = m_PhaseIntegralTable;
+                }
 
                 // Convolve the sky ambient probe with the Cornette-Shanks phase
                 {
@@ -367,6 +271,7 @@ namespace UnityEngine.Rendering.Universal
                     // Undo this before convolving with the phase function.
                     float fC0 = 0.2820947918f, fC1 = 0.3257350079f;
                     float fC2 = 0.2731371076f, fC3 = 0.0788478913f, fC4 = 0.1365685538f;
+                    sh *= SupportedRenderingFeatures.active.divideBakedOutputByPI ? 1.0f : 1.0f / Mathf.PI;
                     for (int c = 0; c < 3; c++)
                     {
                         sh[c, 0] /= fC0;
@@ -429,96 +334,59 @@ namespace UnityEngine.Rendering.Universal
                     // ---------------------------------------------
                     for (int c = 0; c < 3; c++)
                     {
-                        passData.ambientProbe[c] = new Vector4(sh[c, 3], sh[c, 1], sh[c, 2], sh[c, 0] - sh[c, 6]);
-                        passData.ambientProbe[3 + c] = new Vector4(sh[c, 4], sh[c, 5], sh[c, 6] * 3.0f, sh[c, 7]);
+                        passData.phaseAmbientSH[c] = new Vector4(sh[c, 3], sh[c, 1], sh[c, 2], sh[c, 0] - sh[c, 6]);
+                        passData.phaseAmbientSH[3 + c] = new Vector4(sh[c, 4], sh[c, 5], sh[c, 6] * 3.0f, sh[c, 7]);
                     }
-                    passData.ambientProbe[6] = new Vector4(sh[0, 8], sh[1, 8], sh[2, 8], 1.0f);
+                    passData.phaseAmbientSH[6] = new Vector4(sh[0, 8], sh[1, 8], sh[2, 8], 1.0f);
                 }
 
-                // (3 / (8π)) · (1 - g²) / (2 + g²) — direction-independent part of the Cornette-Shanks phase function.
-                // Avoids re-multiplying an extra constant per light.
-                {
-                    float g = fogData.fogAnisotropy;
-                    passData.cornetteShanksConstant = (3f / (8f * Mathf.PI)) * (1f - g * g) / (2f + g * g);
-                }
-                passData.voxelSize = vBufferParams.voxelSize;
-                passData.unitDepthTexelSpacing = vBufferParams.unitDepthTexelSpacing;
                 passData.cameraNearPlane = camera.nearClipPlane;
 
-                // Per-frame jitter offset
-                int sampleIndex = frameIndex % 7;
-                passData.sampleOffset = new Vector4(s_XySeq[sampleIndex].x, s_XySeq[sampleIndex].y, s_ZSeq[sampleIndex], frameIndex);
-
-                // History bookkeeping for the reprojection branch.
-                if (reprojectionActive)
-                {
-                    passData.feedbackBuffer = renderGraph.ImportTexture(historyForWrite.GetCurrentTexture());
-                    builder.UseTexture(passData.feedbackBuffer, AccessFlags.Write);
-
-                    var historyTex = historyForRead?.GetPreviousTexture() ?? historyForWrite.GetCurrentTexture();
-                    passData.historyBuffer = renderGraph.ImportTexture(historyTex);
-                    builder.UseTexture(passData.historyBuffer, AccessFlags.Read);
-
-                    // The history needs at least 2 valid frames before we can blend.
-                    bool valid = historyForRead != null && historyForRead.validFrames >= 2;
-                    passData.historyIsValid = valid ? 1u : 0u;
-
-                    passData.historyViewportScale = new Vector4(1f, 1f, 1f, 0f);
-                    passData.historyViewportLimit = new Vector4(
-                        1f - 0.5f / vBufferParams.vbufferW,
-                        1f - 0.5f / vBufferParams.vbufferH,
-                        1f - 0.5f / vBufferParams.sliceCount,
-                        0f);
-
-                    // Previous-frame log-depth params. Currently reuses the current-frame params, which is correct only
-                    // when cutoffDistance / sliceDistributionUniformity didn't change since last frame.
-                    passData.prevEncodingParams = vBufferParams.encodingParams;
-                    passData.prevDecodingParams = vBufferParams.decodingParams;
-
-                    // Pull previous view-projection / camera position from the per-camera motion tracker.
-                    Matrix4x4 prevVP = Matrix4x4.identity;
-                    Vector3 prevCamPos = camera.transform.position;
-                    if (camera.TryGetComponent<UniversalAdditionalCameraData>(out var additional))
-                    {
-                        var motionData = additional.motionVectorsPersistentData;
-                        prevVP = motionData.previousViewProjection;
-                        prevCamPos = motionData.previousWorldSpaceCameraPos;
-                    }
-                    passData.prevViewProj = prevVP;
-                    passData.prevCamPosWS = new Vector4(prevCamPos.x, prevCamPos.y, prevCamPos.z, 0f);
-                }
-
-
                 passData.cameraPositionWS = camera.transform.position;
-                passData.viewMatrix = cameraData.GetViewMatrix(0);
 
                 // Input textures
-                passData.depthTexture = resourceData.cameraDepthTexture;
-                builder.UseTexture(passData.depthTexture, AccessFlags.Read);
-
                 passData.maxZMaskTexture = maxZMaskTexture;
                 builder.UseTexture(passData.maxZMaskTexture, AccessFlags.Read);
 
-                if (resourceData.mainShadowsTexture.IsValid())
-                    builder.UseTexture(resourceData.mainShadowsTexture, AccessFlags.Read);
-                if (resourceData.additionalShadowsTexture.IsValid())
-                    builder.UseTexture(resourceData.additionalShadowsTexture, AccessFlags.Read);
+                passData.mainShadowMomentsAtlasToSlice = fogData.mainShadowMomentsAtlasToSlice;
+                passData.mainShadowMomentsNumCascades = fogData.mainShadowMomentsNumCascades;
+                passData.mainShadowMoments = fogData.mainShadowMoments;
+                if (!passData.mainShadowMoments.IsValid())
+                {
+                    if (m_BlackTextureArrayRTHandle == null)
+                    {
+                        m_BlackTextureArray = new Texture2DArray(1, 1, 1, TextureFormat.RGBA32, false)
+                        {
+                            name = "Volumetric Fog Black Texture2DArray",
+                            hideFlags = HideFlags.HideAndDontSave
+                        };
+                        m_BlackTextureArray.SetPixels32(new[] { new Color32(0, 0, 0, 0) }, 0);
+                        m_BlackTextureArray.Apply(false, true);
+                        m_BlackTextureArrayRTHandle = RTHandles.Alloc(m_BlackTextureArray);
+                    }
+                    passData.mainShadowMoments = renderGraph.ImportTexture(m_BlackTextureArrayRTHandle);
+                }
+                builder.UseTexture(passData.mainShadowMoments, AccessFlags.Read);
 
-                passData.vbufferDensity = fogData.vbufferDensity;
-                builder.UseTexture(passData.vbufferDensity, AccessFlags.Read);
+                passData.fogColumnDensity = fogData.fogColumnDensity;
+                builder.UseTexture(passData.fogColumnDensity, AccessFlags.Read);
+                passData.fogColumnDensityVoxelized = fogData.fogColumnDensityVoxelized;
+                passData.globalFogVoxelized = fogData.globalFogVoxelized;
+                passData.volumetricFogDensityTexture = fogData.volumetricFogDensityTextureHandle;
+                builder.UseTexture(passData.volumetricFogDensityTexture, AccessFlags.Read);
 
-                // Output v-buffer
-                passData.vbuffer = renderGraph.CreateTexture(new TextureDesc(vBufferParams.vbufferW, vBufferParams.vbufferH)
+                // Output fog columns
+                passData.fogColumns = renderGraph.CreateTexture(new TextureDesc(fogColumnParams.numColumnsX, fogColumnParams.numColumnsY)
                 {
                     format = GraphicsFormat.R16G16B16A16_SFloat,
                     dimension = TextureDimension.Tex3D,
-                    slices = vBufferParams.sliceCount,
+                    slices = fogColumnParams.numKnots,
                     enableRandomWrite = true,
-                    name = "VBuffer Lighting"
+                    name = "Fog Column Lighting"
                 });
-                builder.UseTexture(passData.vbuffer, AccessFlags.ReadWrite);
-                // Bind the v-buffer globally for the apply pass and transparent surfaces.
-                builder.SetGlobalTextureAfterPass(passData.vbuffer, SharedIDs._VBuffer);
+                builder.UseTexture(passData.fogColumns, AccessFlags.ReadWrite);
+                // Bind the fog columns globally for the apply pass and transparent surfaces.
+                builder.SetGlobalTextureAfterPass(passData.fogColumns, SharedIDs._FogColumns);
 
                 builder.AllowGlobalStateModification(true);
 
@@ -528,21 +396,37 @@ namespace UnityEngine.Rendering.Universal
                     var cs = data.cs;
                     int kernel = data.kernel;
 
+                    // The shadow caster pass decides the keyword when it executes
+                    bool sampleLocalShadows = data.sampleLocalShadows && data.shadowData.isKeywordAdditionalLightShadowsEnabled;
                     cmd.SetKeyword(cs, data.disableTexture2DXArrayKeyword, !data.depthIsArray);
-                    cmd.SetKeyword(cs, data.enableReprojectionKeyword, data.enableReprojection);
-                    Debug.Assert(!data.shadowData.supportsMainLightShadows || data.shadowData.mainLightShadowCascadesCount > 0);
-                    cmd.SetKeyword(cs, data.mainLightShadowsKeyword,
-                        data.shadowData.supportsMainLightShadows && data.shadowData.mainLightShadowCascadesCount == 1);
-                    cmd.SetKeyword(cs, data.mainLightShadowCascadesKeyword,
-                        data.shadowData.supportsMainLightShadows && data.shadowData.mainLightShadowCascadesCount > 1);
-                    bool sampleLocalShadows = data.applyLocalLights && data.shadowData.isKeywordAdditionalLightShadowsEnabled;
                     cmd.SetKeyword(cs, data.supportLocalLightsKeyword, data.applyLocalLights && !sampleLocalShadows);
                     cmd.SetKeyword(cs, data.supportLocalLightsShadowsKeyword, sampleLocalShadows);
+                    cmd.SetKeyword(cs, data.lightFalloffQuadraticKeyword, data.useQuadraticFalloff);
 
-                    cmd.SetComputeMatrixParam(cs, SharedIDs._VBufferCoordToViewDirWS, data.coordToViewDirWS);
+                    if (data.applyLocalLights)
+                    {
+                        cmd.SetComputeConstantBufferParam(cs, SharedIDs.AdditionalLights, data.additionalLightsCB, 0, data.additionalLightsCBSizeBytes);
+                        // ForwardLights' setup pass fills the per-light volumetric params when it executes, ahead of this pass
+                        cmd.SetComputeVectorArrayParam(cs, SharedIDs._LocalLightParams, data.forwardLights.additionalLightsVolumetricParams);
+                        if (RenderingUtils.useStructuredBuffer)
+                            cmd.SetComputeBufferParam(cs, kernel, SharedIDs.urp_Tiles, data.tileMasksBuffer);
+                        else
+                            cmd.SetComputeConstantBufferParam(cs, SharedIDs.urp_TileBuffer, data.tileMasksBuffer, 0, UniversalRenderPipeline.maxTileWords * 4);
+                        // The Forward+ params come from URP's global shader variables.
+                        cmd.SetComputeBufferParam(cs, kernel, SharedIDs._SliceZBins, data.sliceZBins);
+                        cmd.SetComputeIntParam(cs, SharedIDs._NumLocalTaps, data.numLocalTaps);
+                        cmd.SetComputeIntParam(cs, SharedIDs._LocalTapMaxLights, data.localTapMaxLights);
+                        cmd.SetComputeIntParam(cs, SharedIDs._LocalTapMaxTaps, data.localTapMaxTaps);
+                    }
+                    if (data.localTaps.IsValid())
+                        cmd.SetComputeBufferParam(cs, kernel, ShaderIDs._LocalTaps, data.localTaps);
+                    else
+                        cmd.SetComputeBufferParam(cs, kernel, ShaderIDs._LocalTaps, data.emptyLocalTaps);
+
+                    cmd.SetComputeMatrixParam(cs, SharedIDs._FogColumnCoordToViewDirWS, data.coordToViewDirWS);
                     cmd.SetComputeVectorParam(cs, SharedIDs._DepthDecodingParams, data.decodingParams);
                     cmd.SetComputeVectorParam(cs, SharedIDs._DepthEncodingParams, data.encodingParams);
-                    cmd.SetComputeVectorParam(cs, SharedIDs._VBufferSize, data.vbufferViewportSize);
+                    cmd.SetComputeVectorParam(cs, SharedIDs._FogColumnGridSize, data.fogColumnViewportSize);
                     UniversalRenderPipeline.InitializeLightConstants_Common(data.visibleLights, data.mainLightIndex,
                         out var mainLightPos, out var mainLightCol, out _, out _, out _);
                     cmd.SetComputeVectorParam(cs, ShaderIDs._MainLightDirection, new Vector4(mainLightPos.x, mainLightPos.y, mainLightPos.z, 0f));
@@ -551,130 +435,41 @@ namespace UnityEngine.Rendering.Universal
                     Vector4 mainLightVolumetricParams = data.forwardLights.mainLightVolumetricParams;
                     cmd.SetComputeVectorParam(cs, ShaderIDs._MainLightColorVolumetric,
                         new Vector4(mainLightCol.x, mainLightCol.y, mainLightCol.z, 0f) * mainLightVolumetricParams.x);
-                    cmd.SetComputeVectorParam(cs, ShaderIDs._MainLightVolumetricShadowParams,
-                        new Vector4(mainLightVolumetricParams.y, 1f - mainLightVolumetricParams.y, 0f, 0f));
-                    if (data.applyLocalLights)
-                        cmd.SetComputeVectorArrayParam(cs, ShaderIDs._AdditionalLightsVolumetricParams, data.forwardLights.additionalLightsVolumetricParams);
-                    cmd.SetComputeFloatParam(cs, ShaderIDs._FogAnisotropy, data.fogAnisotropy);
-                    cmd.SetComputeFloatParam(cs, ShaderIDs._CornetteShanksConstant, data.cornetteShanksConstant);
-                    cmd.SetComputeFloatParam(cs, ShaderIDs._VolumetricLightingExtinctionCutoff, data.extinctionCutoff);
-                    cmd.SetComputeVectorArrayParam(cs, ShaderIDs._VolumetricAmbientProbe, data.ambientProbe);
-                    cmd.SetComputeFloatParam(cs, ShaderIDs._VBufferVoxelSize, data.voxelSize);
-                    cmd.SetComputeFloatParam(cs, ShaderIDs._VBufferUnitDepthTexelSpacing, data.unitDepthTexelSpacing);
-                    cmd.SetComputeIntParam(cs, SharedIDs._VBufferSliceCount, data.sliceCount);
-                    cmd.SetComputeFloatParam(cs, SharedIDs._VBufferRcpSliceCount, 1.0f / data.sliceCount);
+                    float shadowDimmer = data.mainShadowMomentsNumCascades == 0 ? 0f : mainLightVolumetricParams.y;
+                    cmd.SetComputeVectorParam(cs, ShaderIDs._MainShadowMultiplier,
+                        new Vector4(shadowDimmer, 1f - shadowDimmer, 0f, 0f));
+                    cmd.SetComputeTextureParam(cs, kernel, ShaderIDs._MainShadowMoments, data.mainShadowMoments);
+                    cmd.SetComputeVectorArrayParam(cs, ShaderIDs._MomentsAtlasToSlice, data.mainShadowMomentsAtlasToSlice);
+                    cmd.SetComputeIntParam(cs, ShaderIDs._NumCascades, data.mainShadowMomentsNumCascades);
+                    cmd.SetComputeVectorParam(cs, ShaderIDs._ShadowTapParams, data.mainLightShadowTapParams);
+                    cmd.SetComputeFloatParam(cs, SharedIDs._Anisotropy, data.fogAnisotropy);
+                    cmd.SetComputeVectorArrayParam(cs, ShaderIDs._PhaseIntegrals, data.phaseIntegralTable);
+                    cmd.SetComputeVectorArrayParam(cs, ShaderIDs._PhaseAmbientSH, data.phaseAmbientSH);
+                    cmd.SetComputeVectorParam(cs, ShaderIDs._FogAlbedo, data.volumetricFogAlbedo);
+                    cmd.SetComputeFloatParam(cs, SharedIDs._FogDensity, data.volumetricFogDensity);
+                    cmd.SetComputeFloatParam(cs, SharedIDs._FogAmbientMultiplier, data.volumetricFogAmbientMultiplier);
+                    cmd.SetComputeIntParam(cs, SharedIDs._FogDensityMode, (int)data.densityMode);
+                    cmd.SetComputeIntParam(cs, SharedIDs._FogVoxelized, data.globalFogVoxelized ? 1 : 0);
+                    cmd.SetComputeFloatParam(cs, SharedIDs._FogBaseHeight, data.baseHeight);
+                    cmd.SetComputeVectorParam(cs, SharedIDs._FogExponents, data.exponents);
+                    cmd.SetComputeIntParam(cs, SharedIDs._FogColumnNumKnots, data.numKnots);
+                    cmd.SetComputeIntParam(cs, SharedIDs._NumDensitySamples, data.numDensitySamples);
+                    cmd.SetComputeIntParam(cs, SharedIDs._DensityVoxelized, data.fogColumnDensityVoxelized ? 1 : 0);
                     cmd.SetComputeFloatParam(cs, SharedIDs._CameraNearPlane, data.cameraNearPlane);
-                    cmd.SetComputeFloatParam(cs, ShaderIDs._HalfVoxelArcLength, data.halfVoxelArcLength);
                     cmd.SetComputeVectorParam(cs, SharedIDs._CameraPositionWS, data.cameraPositionWS);
-                    cmd.SetComputeVectorParam(cs, ShaderIDs._VBufferSampleOffset, data.sampleOffset);
 
-                    cmd.SetComputeTextureParam(cs, kernel, SharedIDs._CameraDepthTexture, data.depthTexture);
-                    cmd.SetComputeTextureParam(cs, kernel, ShaderIDs._MaxZMaskTexture, data.maxZMaskTexture);
-                    cmd.SetComputeTextureParam(cs, kernel, SharedIDs._VBufferDensity, data.vbufferDensity);
-                    cmd.SetComputeTextureParam(cs, kernel, SharedIDs._VBuffer, data.vbuffer);
+                    cmd.SetComputeTextureParam(cs, kernel, SharedIDs._MaxZMaskTexture, data.maxZMaskTexture);
+                    cmd.SetComputeTextureParam(cs, kernel, SharedIDs._DensitySamples, data.fogColumnDensity);
+                    cmd.SetComputeTextureParam(cs, kernel, SharedIDs._FogDensityTexture, data.volumetricFogDensityTexture);
+                    cmd.SetComputeTextureParam(cs, kernel, SharedIDs._FogColumns, data.fogColumns);
 
-                    // Bind URP's persistent AdditionalLights constant buffer, or the zero stand-in if ForwardLights
-                    // didn't provide one.
-                    {
-                        GraphicsBuffer additionalLightsCB = data.additionalLightsCB ?? data.zeroLightCB;
-                        int additionalLightsCBSizeBytes = data.additionalLightsCB != null ? data.additionalLightsCBSizeBytes : data.zeroLightCBSizeBytes;
-                        cmd.SetComputeConstantBufferParam(cs, ShaderIDs.AdditionalLights, additionalLightsCB, 0, additionalLightsCBSizeBytes);
-                        cmd.SetComputeVectorParam(cs, ShaderIDs._AdditionalLightsCount,
-                            new Vector4(data.additionalLightsCount, 0f, 0f, 0f));
-                    }
-
-                    if (data.zBinsBuffer != null && data.tileMasksBuffer != null)
-                    {
-                        if (RenderingUtils.useStructuredBuffer)
-                        {
-                            cmd.SetComputeBufferParam(cs, kernel, ShaderIDs.urp_ZBins, data.zBinsBuffer);
-                            cmd.SetComputeBufferParam(cs, kernel, ShaderIDs.urp_Tiles, data.tileMasksBuffer);
-                        }
-                        else
-                        {
-                            cmd.SetComputeConstantBufferParam(cs, ShaderIDs.urp_ZBinBuffer,
-                                data.zBinsBuffer, 0, UniversalRenderPipeline.maxZBinWords * 4);
-                            cmd.SetComputeConstantBufferParam(cs, ShaderIDs.urp_TileBuffer,
-                                data.tileMasksBuffer, 0, UniversalRenderPipeline.maxTileWords * 4);
-                        }
-
-                        cmd.SetComputeVectorParam(cs, ShaderIDs._FPParams0, data.fpParams0);
-                        cmd.SetComputeVectorParam(cs, ShaderIDs._FPParams1, data.fpParams1);
-                        cmd.SetComputeVectorParam(cs, ShaderIDs._FPParams2, data.fpParams2);
-                        cmd.SetComputeVectorParam(cs, ShaderIDs._WorldSpaceCameraPos, data.cameraPositionWS);
-                        cmd.SetComputeMatrixParam(cs, ShaderIDs.unity_MatrixV, data.viewMatrix);
-                    }
-
-                    // Light cookies
-                    var cookieManager = data.cookieManager;
-                    bool sampleCookies = data.sampleCookies && cookieManager != null && cookieManager.IsKeywordLightCookieEnabled;
-                    cmd.SetComputeTextureParam(cs, kernel, ShaderIDs._MainLightCookieTexture, data.mainCookieTexture);
-                    cmd.SetComputeTextureParam(cs, kernel, ShaderIDs._AdditionalLightsCookieAtlasTexture, data.additionalCookieAtlas);
-
-                    cmd.SetComputeMatrixParam(cs, ShaderIDs._MainLightWorldToLight, sampleCookies ? data.mainCookieWorldToLight : Matrix4x4.identity);
-                    cmd.SetComputeFloatParam(cs, ShaderIDs._MainLightCookieTextureFormat, sampleCookies ? data.mainCookieFormat : kLightCookieFormatNone);
-                    cmd.SetComputeFloatParam(cs, ShaderIDs._AdditionalLightsCookieAtlasTextureFormat, sampleCookies ? data.additionalCookieFormat : kLightCookieFormatNone);
-                    {
-                        GraphicsBuffer lightCookieCB = data.zeroLightCB;
-                        int lightCookieCBSizeBytes = data.zeroCookieCBSizeBytes;
-                        if (sampleCookies && cookieManager.AdditionalLightsCookieConstantBuffer != null)
-                        {
-                            lightCookieCB = cookieManager.AdditionalLightsCookieConstantBuffer;
-                            lightCookieCBSizeBytes = cookieManager.AdditionalLightsCookieConstantBufferSizeBytes;
-                        }
-                        cmd.SetComputeConstantBufferParam(cs, ShaderIDs.LightCookies, lightCookieCB, 0, lightCookieCBSizeBytes);
-                    }
-
-                    // Quadratic (Built-in compatible) light falloff
-                    cmd.SetKeyword(cs, data.lightFalloffQuadraticKeyword, data.useQuadraticFalloff);
-
-                    if (data.enableReprojection)
-                    {
-                        cmd.SetComputeIntParam(cs, ShaderIDs._VBufferHistoryIsValid, (int)data.historyIsValid);
-                        cmd.SetComputeVectorParam(cs, ShaderIDs._VBufferHistoryViewportScale, data.historyViewportScale);
-                        cmd.SetComputeVectorParam(cs, ShaderIDs._VBufferHistoryViewportLimit, data.historyViewportLimit);
-                        cmd.SetComputeVectorParam(cs, ShaderIDs._VBufferPrevDistanceEncodingParams, data.prevEncodingParams);
-                        cmd.SetComputeVectorParam(cs, ShaderIDs._VBufferPrevDistanceDecodingParams, data.prevDecodingParams);
-                        cmd.SetComputeVectorParam(cs, ShaderIDs._PrevCamPosWS, data.prevCamPosWS);
-                        cmd.SetComputeMatrixParam(cs, ShaderIDs._VBufferPrevViewProjMatrix, data.prevViewProj);
-                        cmd.SetComputeTextureParam(cs, kernel, ShaderIDs._VBufferHistory, data.historyBuffer);
-                        cmd.SetComputeTextureParam(cs, kernel, ShaderIDs._VBufferFeedback, data.feedbackBuffer);
-                    }
-
-                    int dispatchX = CoreUtils.DivRoundUp(data.vbufferW, 8);
-                    int dispatchY = CoreUtils.DivRoundUp(data.vbufferH, 8);
+                    int dispatchX = CoreUtils.DivRoundUp(data.numColumnsX, 8);
+                    int dispatchY = CoreUtils.DivRoundUp(data.numColumnsY, 8);
                     cmd.DispatchCompute(cs, kernel, dispatchX, dispatchY, 1);
                 });
 
-                fogData.vbuffer = passData.vbuffer;
+                fogData.fogColumns = passData.fogColumns;
             }
-        }
-
-        // 7 hexagonally close-packed disc samples within (-0.5, 0.5)^2, rotated 15° to maximise
-        // coverage along XY.
-        static Vector2[] ComputeHexagonalClosePackedSpheres7()
-        {
-            const float r = 0.17054068870105443882f;
-            float d = 2 * r;
-            float s = r * Mathf.Sqrt(3f);
-            var coords = new[]
-            {
-                new Vector2(0, 0),
-                new Vector2(-d, 0),
-                new Vector2(d, 0),
-                new Vector2(-r, -s),
-                new Vector2(r, s),
-                new Vector2(r, -s),
-                new Vector2(-r, s),
-            };
-            const float cos15 = 0.96592582628906828675f;
-            const float sin15 = 0.25881904510252076235f;
-            for (int i = 0; i < coords.Length; i++)
-            {
-                var c = coords[i];
-                coords[i] = new Vector2(c.x * cos15 - c.y * sin15, c.x * sin15 + c.y * cos15);
-            }
-            return coords;
         }
     }
 }

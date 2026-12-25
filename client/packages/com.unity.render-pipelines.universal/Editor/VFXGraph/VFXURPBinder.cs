@@ -298,8 +298,9 @@ namespace UnityEditor.VFX.URP
                 {
                     var (name, exp) = (input.Key,input.Value);
 
-                    if (!VFXSubTarget.kVFXShaderValueTypeMap.TryGetValue(VFXExpression.TypeToType(exp.valueType), out var shaderValueType))
-                        throw new Exception($"Unsupported property type for {name}: {exp.valueType}");
+                    var type = VFXExpression.TypeToType(exp.valueType);
+                    if (!VFXSubTarget.kVFXShaderValueTypeMap.TryGetValue(type, out var shaderValueType))
+                        throw new Exception($"Unsupported property type for {name}: {type}");
 
 					if (alreadyAddedField.Contains(name))
 						throw new Exception($"Name conflict detected in SurfaceDescriptionInputs: {name}");
@@ -327,7 +328,6 @@ namespace UnityEditor.VFX.URP
                 keywordsToDefines.Add((CoreKeywordDescriptors.UseLegacyLightmaps, 0));
                 keywordsToDefines.Add((CoreKeywordDescriptors.LightmapBicubicSampling, 0));
                 keywordsToDefines.Add((CoreKeywordDescriptors.LightmapShadowMixing, 0));
-                keywordsToDefines.Add((CoreKeywordDescriptors.DynamicLightmap, 0));
                 keywordsToDefines.Add((CoreKeywordDescriptors.SurfaceTypeTransparent, output.isBlendModeOpaque ? 0 : 1));
             }
             if (context is VFXAbstractComposedParticleOutput composedOutput)

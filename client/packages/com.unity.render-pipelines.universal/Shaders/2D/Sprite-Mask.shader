@@ -23,7 +23,6 @@ Shader "Universal Render Pipeline/2D/Sprite-Mask"
         }
 
         Cull Off
-        Lighting Off
         ZWrite Off
         Blend Off
         ColorMask 0
@@ -34,6 +33,7 @@ Shader "Universal Render Pipeline/2D/Sprite-Mask"
             HLSLPROGRAM
             #pragma vertex MaskRenderingVertex
             #pragma fragment MaskRenderingFragment
+            #pragma multi_compile_instancing
 
             #include "Packages/com.unity.render-pipelines.universal/Shaders/2D/Include/SpriteMaskShared.hlsl"
             ENDHLSL
@@ -44,6 +44,7 @@ Shader "Universal Render Pipeline/2D/Sprite-Mask"
             HLSLPROGRAM
             #pragma vertex MaskRenderingVertex
             #pragma fragment MaskRenderingFragment
+            #pragma multi_compile_instancing
 
             #include "Packages/com.unity.render-pipelines.universal/Shaders/2D/Include/SpriteMaskShared.hlsl"
             ENDHLSL
@@ -54,6 +55,7 @@ Shader "Universal Render Pipeline/2D/Sprite-Mask"
             HLSLPROGRAM
             #pragma vertex MaskRenderingVertex
             #pragma fragment MaskRenderingFragment
+            #pragma multi_compile_instancing
 
             #include "Packages/com.unity.render-pipelines.universal/Shaders/2D/Include/SpriteMaskShared.hlsl"
             ENDHLSL

@@ -33,6 +33,7 @@ namespace UnityEngine.Rendering.Universal
         const int k_ReflectionProbeChannelCount = k_ExposureMultiplierChannel + 1;
         NativeArray<Vector4> m_ReflectionProbeData;
         GraphicsBuffer m_ReflectionProbeBuffer;
+        bool m_ReflectionProbeBufferUploaded;
 
         // loose uniform fallback path
         Vector4[] m_BoxMax;
@@ -76,8 +77,6 @@ namespace UnityEngine.Rendering.Universal
             public static readonly int ProbePosition = Shader.PropertyToID("urp_ReflProbes_ProbePosition");
             public static readonly int MipScaleOffset = Shader.PropertyToID("urp_ReflProbes_MipScaleOffset");
             public static readonly int Rotation = Shader.PropertyToID("urp_ReflProbes_Rotation");
-
-            public static readonly int Count = Shader.PropertyToID("urp_ReflProbes_Count");
             public static readonly int Atlas = Shader.PropertyToID("urp_ReflProbes_Atlas");
             public static readonly int ExposureMultipliers = Shader.PropertyToID("urp_ReflProbes_ExposureMultipliers");
         }
@@ -95,7 +94,6 @@ namespace UnityEngine.Rendering.Universal
                 if (m_UseConstantBuffer)
                 {
                     DisposeReflectionProbeConstantBuffer();
-                    CreateReflectionProbeConstantBuffer();
                 }
                 else
                 {
@@ -151,17 +149,21 @@ namespace UnityEngine.Rendering.Universal
             m_NeedsUpdate = new List<EntityId>(m_MaxReflectionProbes);
             m_NeedsRemove = new List<EntityId>(m_MaxReflectionProbes);
 
-            if (m_UseConstantBuffer)
-                CreateReflectionProbeConstantBuffer();
-            else
+            // The constant buffer is allocated on first use, a Forward+ renderer that never runs the reflection
+            // probe atlas path does not pay for it.
+            if (!m_UseConstantBuffer)
                 CreateReflectionProbeLooseUniformArrays();
         }
 
-        void CreateReflectionProbeConstantBuffer()
+        void EnsureReflectionProbeConstantBuffer()
         {
+            if (m_ReflectionProbeData.IsCreated)
+                return;
+
             int length = m_MaxReflectionProbes * k_ReflectionProbeChannelCount;
 
             m_ReflectionProbeData = new NativeArray<Vector4>(length, Allocator.Persistent);
+            m_ReflectionProbeBufferUploaded = false;
 
             // GraphicsBuffer ctor will throw for zero length
             if (length > 0)
@@ -203,6 +205,11 @@ namespace UnityEngine.Rendering.Universal
             var probeCount = math.min(probes.Length, maxProbes);
             var frameIndex = Time.renderedFrameCount;
             var probeBeingRendered = cameraData.cameraType == CameraType.Reflection ? cameraData.camera.reflectionProbeRendered : null;
+
+            // Created on the first camera that runs the atlas path, even if it sees no probe, and bound for every such
+            // camera from then on.
+            if (m_UseConstantBuffer)
+                EnsureReflectionProbeConstantBuffer();
 
             // Populate list of probes we need to remove to avoid modifying dictionary while iterating.
             foreach (var (id, cachedProbe) in m_Cache)
@@ -377,49 +384,52 @@ namespace UnityEngine.Rendering.Universal
             int rotationOffset      = maxProbes * k_RotationChannel;
             int exposureOffset      = maxProbes * k_ExposureMultiplierChannel;
 
-            var skipCount = 0;
             bool useExposure = GraphicsSettings.TryGetRenderPipelineSettings<URPExposureSettings>(out var exposureSettings) && exposureSettings.UseExposure;
             for (var probeIndex = 0; probeIndex < probeCount; probeIndex++)
             {
                 var probe = probes[probeIndex];
                 var id = probe.reflectionProbe.GetEntityId();
-                var dataIndex = probeIndex - skipCount;
+
+                // A skipped probe keeps its slot, which the clusters index, with an inverted box of zero weight.
+                var boxMax        = new Vector4(-1, -1, -1, 1);
+                var boxMin        = new Vector4(1, 1, 1, 0);
+                var probePosition = new Vector4(0, 0, 0, -1);
+                var rotation      = new Vector4(0, 0, 0, 1);
+                var exposureMultiplier = Vector4.one; // identity — never 0, so reflections are never zeroed when exposure is disabled
+                var mipCount = 0;
 #pragma warning disable 618 // Todo(@daniel.andersen): Remove deprecated API usage
-                if (!m_Cache.TryGetValue(id, out var cachedProbe) || !probe.texture)
+                if (m_Cache.TryGetValue(id, out var cachedProbe) && probe.texture)
 #pragma warning restore 618
                 {
-                    skipCount++;
-                    continue;
+                    boxMax        = new Vector4(probe.bounds.max.x, probe.bounds.max.y, probe.bounds.max.z, probe.blendDistance);
+                    boxMin        = new Vector4(probe.bounds.min.x, probe.bounds.min.y, probe.bounds.min.z, probe.importance);
+                    probePosition = new Vector4(probe.localToWorldMatrix.m03, probe.localToWorldMatrix.m13, probe.localToWorldMatrix.m23, (probe.isBoxProjection ? 1 : -1) * (cachedProbe.mipCount));
+                    var rot       = Quaternion.Inverse(probe.reflectionProbe.transform.rotation);
+                    rotation      = new Vector4(rot.x, rot.y, rot.z, rot.w);
+                    if (useExposure)
+                        exposureMultiplier = new Vector4(Mathf.Pow(2, probe.reflectionProbe.exposureValue), 0, 0, 0);
+                    mipCount = cachedProbe.mipCount;
                 }
-
-                var boxMax        = new Vector4(probe.bounds.max.x, probe.bounds.max.y, probe.bounds.max.z, probe.blendDistance);
-                var boxMin        = new Vector4(probe.bounds.min.x, probe.bounds.min.y, probe.bounds.min.z, probe.importance);
-                var probePosition = new Vector4(probe.localToWorldMatrix.m03, probe.localToWorldMatrix.m13, probe.localToWorldMatrix.m23, (probe.isBoxProjection ? 1 : -1) * (cachedProbe.mipCount));
-                var rot           = Quaternion.Inverse(probe.reflectionProbe.transform.rotation);
-                var rotation      = new Vector4(rot.x, rot.y, rot.z, rot.w);
-                var exposureMultiplier = Vector4.one; // identity — never 0, so reflections are never zeroed when exposure is disabled
-                if (useExposure)
-                    exposureMultiplier = new Vector4(Mathf.Pow(2, probe.reflectionProbe.exposureValue), 0, 0, 0);
 
                 if (m_UseConstantBuffer)
                 {
-                    m_ReflectionProbeData[boxMaxOffset + dataIndex] = boxMax;
-                    m_ReflectionProbeData[boxMinOffset + dataIndex] = boxMin;
-                    m_ReflectionProbeData[probePositionOffset + dataIndex] = probePosition;
-                    for (var i = 0; i < cachedProbe.mipCount; i++)
-                        m_ReflectionProbeData[mipScaleOffset + dataIndex * k_MaxMipCount + i] = GetScaleOffset(cachedProbe.levels[i], cachedProbe.dataIndices[i], false, false);
-                    m_ReflectionProbeData[rotationOffset + dataIndex] = rotation;
-                    m_ReflectionProbeData[exposureOffset + dataIndex] = exposureMultiplier;
+                    m_ReflectionProbeData[boxMaxOffset + probeIndex] = boxMax;
+                    m_ReflectionProbeData[boxMinOffset + probeIndex] = boxMin;
+                    m_ReflectionProbeData[probePositionOffset + probeIndex] = probePosition;
+                    for (var i = 0; i < k_MaxMipCount; i++)
+                        m_ReflectionProbeData[mipScaleOffset + probeIndex * k_MaxMipCount + i] = i < mipCount ? GetScaleOffset(cachedProbe.levels[i], cachedProbe.dataIndices[i], false, false) : float4.zero;
+                    m_ReflectionProbeData[rotationOffset + probeIndex] = rotation;
+                    m_ReflectionProbeData[exposureOffset + probeIndex] = exposureMultiplier;
                 }
                 else
                 {
-                    m_BoxMax[dataIndex] = boxMax;
-                    m_BoxMin[dataIndex] = boxMin;
-                    m_ProbePosition[dataIndex] = probePosition;
-                    for (var i = 0; i < cachedProbe.mipCount; i++)
-                        m_MipScaleOffset[dataIndex * k_MaxMipCount + i] = GetScaleOffset(cachedProbe.levels[i], cachedProbe.dataIndices[i], false, false);
-                    m_Rotations[dataIndex] = rotation;
-                    m_ExposureMultipliers[dataIndex] = exposureMultiplier;
+                    m_BoxMax[probeIndex] = boxMax;
+                    m_BoxMin[probeIndex] = boxMin;
+                    m_ProbePosition[probeIndex] = probePosition;
+                    for (var i = 0; i < k_MaxMipCount; i++)
+                        m_MipScaleOffset[probeIndex * k_MaxMipCount + i] = i < mipCount ? GetScaleOffset(cachedProbe.levels[i], cachedProbe.dataIndices[i], false, false) : float4.zero;
+                    m_Rotations[probeIndex] = rotation;
+                    m_ExposureMultipliers[probeIndex] = exposureMultiplier;
                 }
             }
 
@@ -451,7 +461,15 @@ namespace UnityEngine.Rendering.Universal
                 {
                     if (m_ReflectionProbeBuffer != null)
                     {
-                        m_ReflectionProbeBuffer.SetData(m_ReflectionProbeData);
+                        // Without a visible probe nothing changed and the clusters hold no probe, so only the first
+                        // upload is needed.
+                        if (probeCount > 0 || !m_ReflectionProbeBufferUploaded)
+                        {
+                            m_ReflectionProbeBuffer.SetData(m_ReflectionProbeData);
+                            m_ReflectionProbeBufferUploaded = true;
+                        }
+
+                        // The buffer stays bound even when empty.
                         cmd.SetGlobalConstantBuffer(m_ReflectionProbeBuffer, ShaderProperties.ReflectionProbeBuffer, 0, m_ReflectionProbeData.Length * UnsafeUtility.SizeOf<Vector4>());
                     }
                 }
@@ -464,7 +482,6 @@ namespace UnityEngine.Rendering.Universal
                     cmd.SetGlobalVectorArray(ShaderProperties.Rotation, m_Rotations);
                     cmd.SetGlobalVectorArray(ShaderProperties.ExposureMultipliers, m_ExposureMultipliers);
                 }
-                cmd.SetGlobalFloat(ShaderProperties.Count, probeCount - skipCount);
                 cmd.SetGlobalTexture(ShaderProperties.Atlas, m_AtlasTexture0);
             }
 

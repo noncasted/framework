@@ -139,6 +139,13 @@ namespace UnityEditor.Rendering.Universal.ShaderGraph
             // correct SurfaceDescription variant without a runtime branch.
             public static BlockFieldDescriptor Light2DVolumetricColor = new BlockFieldDescriptor(SurfaceDescription.name, "Light2DVolumetricColor", "Volumetric Color", "SURFACEDESCRIPTION_LIGHT2DVOLUMETRICCOLOR",
                 new ColorControl(Color.white, false), ShaderStage.Fragment);
+
+#if SCREEN_SPACE_CONTACT_SHADOWS
+            // Positive toward the camera, clamped to the Max Small or Large Scale Offset of the Screen Space
+            // Contact Shadows volume override.
+            public static BlockFieldDescriptor ContactShadowOffset = new BlockFieldDescriptor(SurfaceDescription.name, "ContactShadowOffset", "Contact Shadow Offset", "SURFACEDESCRIPTION_CONTACTSHADOWOFFSET",
+                new FloatControl(0.0f), ShaderStage.Fragment);
+#endif
         }
     }
 }

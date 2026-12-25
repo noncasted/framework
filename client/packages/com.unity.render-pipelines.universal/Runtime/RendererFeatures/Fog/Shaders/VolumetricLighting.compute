@@ -1,577 +1,642 @@
-// This kernel only dispatches while volumetric fog is active, so turn the keyword on unconditionally.
-#define _VOLUMETRIC_FOG
-
-#if defined(SUPPORT_LOCAL_LIGHTS_SHADOWS)
-    #define SUPPORT_LOCAL_LIGHTS
-    #define _ADDITIONAL_LIGHT_SHADOWS
-#endif
-
 #include "Packages/com.unity.render-pipelines.core/ShaderLibrary/Color.hlsl"
 #include "Packages/com.unity.render-pipelines.core/ShaderLibrary/SphericalHarmonics.hlsl"
 #include "Packages/com.unity.render-pipelines.core/ShaderLibrary/Filtering.hlsl"
-#include "Packages/com.unity.render-pipelines.core/ShaderLibrary/GeometricTools.hlsl"
-#include "Packages/com.unity.render-pipelines.core/ShaderLibrary/Random.hlsl"
-#include "Packages/com.unity.render-pipelines.core/ShaderLibrary/VolumeRendering.hlsl"
-#include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
-#include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/RealtimeLights.hlsl"
-#include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/VolumetricFog.hlsl"
+#include "Packages/com.unity.render-pipelines.universal/Runtime/RendererFeatures/Fog/Shaders/VolumetricLightingCommon.hlsl"
 
 #pragma only_renderers d3d11 playstation xboxone xboxseries vulkan metal switch switch2
 
 #pragma kernel VolumetricLighting
 
 #pragma multi_compile_local _ DISABLE_TEXTURE2D_X_ARRAY
-#pragma multi_compile_local _ ENABLE_REPROJECTION
 #pragma multi_compile_local _ SUPPORT_LOCAL_LIGHTS SUPPORT_LOCAL_LIGHTS_SHADOWS
-#pragma multi_compile_local _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE
 #pragma multi_compile _ _LIGHT_FALLOFF_QUADRATIC
-#pragma multi_compile _ _CLUSTER_LIGHT_LOOP
 #pragma multi_compile _ _LIGHT_COOKIES
 
-#define GROUP_SIZE 8
+#define PHASE_INTEGRAL_TABLE_SIZE 256
+#define LOCAL_LIGHTS_MAX_OPTICAL_DEPTH 7
 
 // ---------------------------------------------------------------------------
 // Constants
 // ---------------------------------------------------------------------------
 CBUFFER_START(VolumetricLightingConstants)
-    float4x4 _VBufferCoordToViewDirWS;
-    float4   _DepthDecodingParams;
     float4   _DepthEncodingParams;
-    float4   _VBufferSize; // (w, h, 1/w, 1/h)
-    float4   _MainLightDirection; // xyz = -light.forward (toward light)
-    float4   _MainLightColorVolumetric; // rgb = color * intensity * volumetric multiplier
-    float2   _MainLightVolumetricShadowParams; // x = multiplier on the main light's volumetric shadow (0 skips the shadow lookup), y = 1 - x
-    float4   _AdditionalLightsVolumetricParams[MAX_VISIBLE_LIGHTS]; // per punctual light, packed like the AdditionalLights constants: x = intensity multiplier, y = shadow multiplier, z = 1 - y
-    float    _FogAnisotropy; // Cornette-Shanks asymmetry: 0 isotropic, >0 forward, <0 backward.
-    float    _CornetteShanksConstant; // (3/8π)·(1−g²)/(2+g²), uploaded once per frame
-    float    _VBufferVoxelSize;
-    float    _VBufferUnitDepthTexelSpacing;
-    uint     _VBufferSliceCount;
-    float    _VBufferRcpSliceCount;
-    float    _CameraNearPlane;
-    float    _HalfVoxelArcLength; // half angular size of one voxel at 1m; used as minimum emission radius
-    float    _VolumetricLightingExtinctionCutoff; // skip the light loop when extinction <= this (1/m). 0 disables the cutoff.
-    float4   _VolumetricAmbientProbe[7]; // sky ambient probe, phase-convolved and packed for SampleSH9
-    float4   _CameraPositionWS; // xyz = world-space camera position
-    // Reprojection
-    float4   _VBufferSampleOffset; // xy = jitter in [-0.5, 0.5]^2, z = slice jitter in [0, 1], w = frame index
-    float4   _VBufferHistoryViewportScale; // history texture sub-rect scale (xyz)
-    float4   _VBufferHistoryViewportLimit; // last addressable texel center in history (xyz)
-    float4   _VBufferPrevDistanceEncodingParams;
-    float4   _VBufferPrevDistanceDecodingParams;
-    float4   _PrevCamPosWS; // previous frame's world-space camera position
-    float4x4 _VBufferPrevViewProjMatrix; // previous frame's view-projection (no jitter)
-    uint     _VBufferHistoryIsValid; // 0 on the bootstrap frame; 1 once history is usable
+    float4   _MainLightDirection;
+    float4   _MainLightColorVolumetric;
+    // x = multiplier on the main light's volumetric shadow (0 skips the shadow lookup), y = 1 - x
+    float4   _MainShadowMultiplier;
+    // x = log depth scale per tap, y = taps per unit of log depth scale, z = 2^x, w = the eye depth where the taps end
+    float4   _ShadowTapParams;
+    float4   _MomentsAtlasToSlice[4]; // per cascade. xy = scale, zw = offset
+    uint     _NumCascades;
+    float4   _LocalLightParams[MAX_VISIBLE_LIGHTS]; // per punctual light. x = intensity multiplier, y = shadow multiplier, z = 1 - y
+    float    _Anisotropy;
+    // Two segments between table entries in xy and zw, each as the integral at its start and its increase to its end
+    float4   _PhaseIntegrals[PHASE_INTEGRAL_TABLE_SIZE / 2];
+    uint     _NumDensitySamples;
+    uint     _DensityVoxelized;
+    float4   _PhaseAmbientSH[7]; // sky ambient probe, phase-convolved and packed for SampleSH9
+    float4   _FogAlbedo;
+    float    _FogDensity;
+    float    _FogAmbientMultiplier;
+    int      _FogDensityMode; // 0 = constant, 1 = height falloff, 2 = 3D texture
+    uint     _FogVoxelized;
+    float    _FogBaseHeight;
+    float2   _FogExponents; // x = 1/H, y = H
 CBUFFER_END
 
 // ---------------------------------------------------------------------------
 // Resources
 // ---------------------------------------------------------------------------
-TEXTURE2D_X_FLOAT(_CameraDepthTexture);
-TEXTURE2D_X(_MaxZMaskTexture);
-TEXTURE3D(_VBufferDensity); // RGB = scattering, A = extinction (from VolumeVoxelization)
-RW_TEXTURE3D(float4, _VBuffer);
-
-#ifdef ENABLE_REPROJECTION
-TEXTURE3D(_VBufferHistory); // previous frame's feedback (linearized RGB + optical depth, normalized by dt)
-RW_TEXTURE3D(float4, _VBufferFeedback); // this frame's blended value, written here for next frame
+TYPED_TEXTURE3D(uint, _DensitySamples);
+TEXTURE3D(_FogDensityTexture);
+RW_TEXTURE3D(float4, _FogColumns);
+TEXTURE2D_ARRAY(_MainShadowMoments);
+SAMPLER(sampler_MainShadowMoments);
+#if defined(SUPPORT_LOCAL_LIGHTS_TAPS)
+StructuredBuffer<uint> _LocalTaps;
 #endif
 
-SamplerState s_point_clamp_sampler;
-SamplerState s_linear_clamp_sampler;
-
 // ---------------------------------------------------------------------------
-// Helpers
+// Global fog
 // ---------------------------------------------------------------------------
 
-struct VolumetricRay
+// Return the Constant and Height mode fog's mean scattering (rgb) and extinction (a) over a segment, or 0 when the
+// fog is voxelized into the density samples instead
+float4 GlobalFogDensity(float rayDirY, float startHeight, float segmentLength)
 {
-    float3 originWS;
-    float3 centerDirWS;
-    float3 jitterDirWS;
-    float  geomDist;
-    float  maxDist;
-};
-
-// Per-light radiance split into the direction-dependent ("varying") part of the
-// Cornette-Shanks phase and the rest. The split lets reprojection blend history on the
-// phase-free part; without it, anisotropic lighting shimmers as the jittered ray rotates.
-struct VoxelLighting
-{
-    float3 radianceNoPhase;
-    float3 radianceComplete;
-};
-
-#ifdef ENABLE_REPROJECTION
-// Sample the previous-frame v-buffer at a world-space voxel center: reproject through the
-// previous view-projection, then biquadratic XY + linear Z filtering to match the apply pass.
-// Returns 0 when the projected sample falls outside the previous frustum.
-float4 SampleVBufferReprojected(float3 positionWS)
-{
-    float4 sampled = 0;
-
-    // Project the voxel center into the previous frame's clip space.
-    float4 prevH = mul(_VBufferPrevViewProjMatrix, float4(positionWS, 1.0));
-    if (prevH.w > 0)
+    float extinction = 0;
+    if (_FogVoxelized == 0)
     {
-    #if UNITY_UV_STARTS_AT_TOP
-        prevH.y = -prevH.y;
-    #endif
-
-        float2 prevNDC = prevH.xy / prevH.w * 0.5 + 0.5;
-        float  prevLinearDist = distance(positionWS, _PrevCamPosWS.xyz);
-
-        // Distance encoded along the previous frame's log-depth axis. w outside [0, 1] means the
-        // point was nearer than the previous near plane or past its far plane.
-        float w = EncodeLogarithmicDepthGeneralized(prevLinearDist, _VBufferPrevDistanceEncodingParams);
-
-        // Clip to the previous frustum and depth range: outside it the history edge texels are
-        // zero, and a linear sampler would leak that zero into the visible region.
-        if (all(prevNDC >= 0) && all(prevNDC <= 1) && w >= 0 && w <= 1)
-        {
-            // Biquadratic 4-tap reconstruction in XY. fc is the fractional texel-space coordinate.
-            float2 xy = prevNDC * _VBufferSize.xy;
-            float2 ic = floor(xy);
-            float2 fc = frac(xy);
-
-            float2 weights[2], offsets[2];
-            BiquadraticFilter(1 - fc, weights, offsets);
-
-            // History texture exactly matches the v-buffer dimensions, so rcpBufDim = 1 / vbufferSize.
-            float2 rcpBufDim = _VBufferHistoryViewportScale.xy * _VBufferSize.zw;
-
-            float2 texUv0 = (ic + float2(offsets[0].x, offsets[0].y)) * rcpBufDim;
-            float2 texUv1 = (ic + float2(offsets[1].x, offsets[0].y)) * rcpBufDim;
-            float2 texUv2 = (ic + float2(offsets[0].x, offsets[1].y)) * rcpBufDim;
-            float2 texUv3 = (ic + float2(offsets[1].x, offsets[1].y)) * rcpBufDim;
-            float  texW   = w * _VBufferHistoryViewportScale.z;
-            float3 limit  = _VBufferHistoryViewportLimit.xyz;
-
-            sampled = (weights[0].x * weights[0].y) * SAMPLE_TEXTURE3D_LOD(_VBufferHistory, s_linear_clamp_sampler, min(float3(texUv0, texW), limit), 0)
-                    + (weights[1].x * weights[0].y) * SAMPLE_TEXTURE3D_LOD(_VBufferHistory, s_linear_clamp_sampler, min(float3(texUv1, texW), limit), 0)
-                    + (weights[0].x * weights[1].y) * SAMPLE_TEXTURE3D_LOD(_VBufferHistory, s_linear_clamp_sampler, min(float3(texUv2, texW), limit), 0)
-                    + (weights[1].x * weights[1].y) * SAMPLE_TEXTURE3D_LOD(_VBufferHistory, s_linear_clamp_sampler, min(float3(texUv3, texW), limit), 0);
-        }
+        float opticalDepth = _FogDensity * segmentLength;
+        if (_FogDensityMode == VOLUMETRIC_FOG_DENSITY_MODE_HEIGHT)
+            opticalDepth = OpticalDepthHeightFog(_FogDensity, _FogBaseHeight, _FogExponents, rayDirY, startHeight, segmentLength);
+        extinction = opticalDepth * rcp(max(segmentLength, FLT_EPS));
     }
-
-    return sampled;
+    return float4(_FogAlbedo.rgb * extinction, extinction);
 }
-#endif // ENABLE_REPROJECTION
 
-// EMA weight (n-1)/n with n = 7: once converged, the running average equals the mean of the
-// last 7 samples.
-#define HISTORY_WEIGHT (6.0 / 7.0)
+// ---------------------------------------------------------------------------
+// Local lights
+// ---------------------------------------------------------------------------
+
+// Return ∫ phase dθ from -π/2 to theta
+float SamplePhaseIntegral(float theta)
+{
+    float x = max(theta + HALF_PI, 0) * ((PHASE_INTEGRAL_TABLE_SIZE - 1) * INV_PI);
+    uint i = min((uint)x, PHASE_INTEGRAL_TABLE_SIZE - 2);
+    float4 segments = _PhaseIntegrals[i >> 1];
+    float2 segment = (i & 1) != 0 ? segments.zw : segments.xy;
+    return segment.x + segment.y * saturate(x - i);
+}
 
 // ---------------------------------------------------------------------------
 // Main kernel
 // ---------------------------------------------------------------------------
 [numthreads(GROUP_SIZE, GROUP_SIZE, 1)]
-void VolumetricLighting(uint3 dispatchThreadId : SV_DispatchThreadID)
+void VolumetricLighting(uint3 dispatchThreadId : SV_DispatchThreadID, uint3 groupThreadId : SV_GroupThreadID, uint3 groupId : SV_GroupID)
 {
-    uint2 voxelCoord = dispatchThreadId.xy;
-
-    if (voxelCoord.x >= (uint)_VBufferSize.x || voxelCoord.y >= (uint)_VBufferSize.y)
+    uint2 coord = dispatchThreadId.xy;
+    if (coord.x >= (uint)_FogColumnGridSize.x || coord.y >= (uint)_FogColumnGridSize.y)
         return;
 
-    // View forward direction: the center voxel maps approximately to the camera forward axis.
-    float3 F = normalize(mul(-float4(0.5 * _VBufferSize.x, 0.5 * _VBufferSize.y, 1, 1), _VBufferCoordToViewDirWS).xyz);
-    // No camera up matrix is exposed, so pick a world axis to derive a perpendicular basis from F.
-    float3 U = abs(F.y) < 0.999 ? float3(0, 1, 0) : float3(1, 0, 0);
+    // Load the column's ray and knot schedule
+    FogColumn column = LoadFogColumn(coord);
+    float3 rayOriginWS = column.rayOriginWS;
+    float3 rayDirWS = column.rayDirWS;
+    float unitPlaneDist = column.unitPlaneDist;
+    float columnWidthPerDist = column.columnWidthPerDist;
+    FogColumnSchedule schedule = column.schedule;
 
-    // Compute a world-space ray direction such that ViewSpace(rayDirWS).z = 1.
-    float2 centerCoord = voxelCoord + float2(0.5, 0.5);
-    float3 rayDirWS = mul(-float4(centerCoord, 1, 1), _VBufferCoordToViewDirWS).xyz;
-    float  rcpLenRayDir = rsqrt(dot(rayDirWS, rayDirWS));
+    // Precompute the values that are constant along the ray
+    float3 ambientRadiance = SampleSH9(_PhaseAmbientSH, rayDirWS);
+    float mainLightPhase = CornetteShanksPhaseFunction(_Anisotropy, dot(_MainLightDirection.xyz, rayDirWS));
+    bool sampleMainLight = any(_MainLightColorVolumetric.rgb > 0);
+    bool sampleMainLightShadow = sampleMainLight && _MainShadowMultiplier.x > 0;
 
-    VolumetricRay ray;
-    ray.originWS    = _CameraPositionWS.xyz;
-    ray.centerDirWS = rayDirWS * rcpLenRayDir;
-
-    float FdotD = dot(F, ray.centerDirWS);
-
-    // With reprojection on, jitter the sample direction within the voxel face. The cycle of 7
-    // hexagonally-close-packed offsets makes the 7-frame EMA cover the full voxel volume.
-    // With reprojection off, use the voxel center.
-#ifdef ENABLE_REPROJECTION
-    float unitDistFaceSize = _VBufferUnitDepthTexelSpacing * FdotD * rcpLenRayDir;
-    float3 rightDirWS = cross(ray.centerDirWS, U);
-    float  rcpLenRightDir = rsqrt(max(dot(rightDirWS, rightDirWS), FLT_MIN));
-    float3 xDirDerivWS = rightDirWS * (rcpLenRightDir * unitDistFaceSize);
-    float3 yDirDerivWS = cross(xDirDerivWS, ray.centerDirWS);
-    float2 sampleOffset = _VBufferSampleOffset.xy;
-
-    ray.jitterDirWS = normalize(ray.centerDirWS + sampleOffset.x * xDirDerivWS
-                                                + sampleOffset.y * yDirDerivWS);
-#else
-    ray.jitterDirWS = ray.centerDirWS;
+#if defined(SUPPORT_LOCAL_LIGHTS_TAPS)
+    uint tapBase = LocalTapColumnBase(groupId.xy, groupThreadId.y * GROUP_SIZE + groupThreadId.x);
+    uint numTappedLights = _NumLocalTaps > 0 ? _LocalTaps[LocalTapWordIndex(0, tapBase)] : 0;
 #endif
 
-    // Start at the near plane along the ray actually used for ray-marching.
-    float tStart = _CameraNearPlane / dot(ray.jitterDirWS, F);
-
-    // Compute geometry distance from the depth buffer.
-#ifdef ENABLE_REPROJECTION
-    // Approximate the screen pixel that the jittered ray hits.
-    uint2 pixelCoord = (uint2)((voxelCoord + 0.5 + sampleOffset) * _VBufferVoxelSize);
-#else
-    uint2 pixelCoord = (uint2)((voxelCoord + 0.5) * _VBufferVoxelSize);
+    // Initialize the accumulators for traversing knots from near to far
+    float3 radiance = 0;
+    float opticalDepth = 0;
+    float transmittance = 1;
+    float d0 = _CameraNearPlane;
+    float t0 = column.tNear;
+    uint firstSample = 0;
+#if defined(SUPPORT_LOCAL_LIGHTS)
+    uint logSliceLo = ZBinLogSlice(d0, _FogColumnNumKnots, _DepthEncodingParams);
 #endif
-    ray.geomDist = FLT_INF;
-    ray.maxDist  = FLT_INF;
 
-    float deviceDepth = LOAD_TEXTURE2D_X(_CameraDepthTexture, pixelCoord).r;
-    if (deviceDepth != UNITY_RAW_FAR_CLIP_VALUE)
+    // Track the latest main light shadow tap, which can straddle steps
+    float tapEnd = _CameraNearPlane;
+    float tapVisibility = 1;
+
+    for (uint knot = 1; knot <= schedule.lastKnot; knot++)
     {
-        float linearDepth = LinearEyeDepth(deviceDepth, _ZBufferParams);
-        ray.geomDist = linearDepth * rcp(FdotD);
-
-        // Sample the MaxZ mask for the early-out distance.
-        float2 uv = (voxelCoord + 0.5) * _VBufferSize.zw;
-        float4 d = GATHER_RED_TEXTURE2D_X(_MaxZMaskTexture, s_point_clamp_sampler, uv) * rcp(FdotD);
-        ray.maxDist = max(Max3(d.x, d.y, d.z), d.w);
-    }
-
-    // Phase function setup. Cornette-Shanks splits into a constant part (anisotropy-only, applied
-    // once per voxel at accumulation) and a varying part (cosTheta-dependent, applied per light).
-    // With reprojection on, the split lets us blend history on the phase-free signal and reapply
-    // the current phase ratio at the end, removing shimmer for non-zero anisotropy. With
-    // reprojection off there's no history to blend, so we apply the full phase per light directly.
-    float cosThetaMain = dot(_MainLightDirection.xyz, ray.centerDirWS);
-    float mainPhase = CornetteShanksPhaseFunction(_FogAnisotropy, cosThetaMain);
-#ifdef ENABLE_REPROJECTION
-    float mainPhaseVarying = CornetteShanksPhasePartVarying(_FogAnisotropy, cosThetaMain);
+        // Find the step's far end
+        float d1 = FogKnotDepth(knot, schedule, _DepthDecodingParams);
+        float t1 = d1 * unitPlaneDist;
+#if defined(SUPPORT_LOCAL_LIGHTS)
+        uint logSliceHi = ZBinLogSlice(d1, _FogColumnNumKnots, _DepthEncodingParams);
 #endif
 
-    // Directional light.
-    float3 lightColor = _MainLightColorVolumetric.rgb;
+        // Find the step's density samples
+        uint nextFirstSample = _DensityVoxelized != 0 ? FogSamplesBeforeKnot(knot, _FogColumnNumKnots, _NumDensitySamples) : firstSample + 1;
+        uint numSamples = nextFirstSample - firstSample;
 
-    // Ray march through VBuffer slices.
-    float  de = _VBufferRcpSliceCount;
-    float  t0 = max(tStart, DecodeLogarithmicDepthGeneralized(0, _DepthDecodingParams));
-
-    float3 totalRadiance = 0;
-    float  opticalDepth  = 0;
-    uint   slice = 0;
-
-    // Per-pixel base offset for importance sampling. With reprojection on, perturb by the per-frame
-    // z fraction so successive frames sample a different sub-interval of each voxel and the 7-frame
-    // EMA covers the full slice. Without reprojection, the per-pixel hash alone keeps shading
-    // deterministic per camera position.
-    float perPixelRandomOffset = GenerateHashedRandomFloat(voxelCoord);
-#ifdef ENABLE_REPROJECTION
-    float rndVal = frac(perPixelRandomOffset + _VBufferSampleOffset.z);
-#else
-    float rndVal = perPixelRandomOffset;
-#endif
-
-    for (; slice < _VBufferSliceCount; slice++)
-    {
-        uint3 texCoord = uint3(voxelCoord, slice);
-
-        // Per-voxel density from the voxelization pass (global fog + local volumes).
-        float4 density = _VBufferDensity[texCoord];
-        float3 scattering = density.rgb;
-        float  extinction = density.a;
-
-        float e1 = slice * de + de; // (slice + 1) / sliceCount
-        float t1 = max(tStart, DecodeLogarithmicDepthGeneralized(e1, _DepthDecodingParams));
-        float tNext = t1;
-
-        // Clamp the voxel end to the opaque surface, but don't hard-stop (note the * 1.0001):
-        // with reprojection on, a hard stop flickers on near/far edges. A small light leak at depth
-        // discontinuities is preferable to a jittering edge.
-        bool hitsGeometry = (ray.geomDist >= t0) && (ray.geomDist < t1);
-        if (hitsGeometry)
-            t1 = max(t0 * 1.0001, ray.geomDist);
-
-        float dt = t1 - t0;
-        if (dt <= 0.0)
+        // The light this step scatters toward the camera is
+        //     ∫ T · σs · L · phase dt     ... over the step, from t0 to t1
+        // with T the transmittance from t0, σs the fog's scattering coefficient, L the light arriving and phase the
+        // fraction of it scattered toward the camera. Rather than sampling this product, we split it per light and move
+        // whatever is constant along the ray outside the integral:
+        //     main light:  color · phase · ∫ T · σs · shadow dt     ... parallel rays, so the phase is constant
+        //     ambient:     probe · ∫ T · σs · m dt                  ... the probe already holds the phase
+        // with m the ambient multiplier. Here we compute only the integrals, walking the step in segments where σs, m and
+        // the shadow are constant and integrating T over each one exactly. The factors outside them are applied below.
+        float stepTransmittance = 1;
+        float stepOpticalDepth = 0;
+        float3 scatteringIntegral = 0;
+        float3 ambientScatteringIntegral = 0;
+        float3 shadowedScatteringIntegral = 0;
         {
-            _VBuffer[texCoord] = 0;
-        #ifdef ENABLE_REPROJECTION
-            _VBufferFeedback[texCoord] = 0;
-        #endif
-            t0 = tNext;
-            continue;
-        }
-
-        float voxelOpticalDepth = extinction * dt;
-
-        // Voxel center along the *unjittered* ray: the reprojection anchor (when on) and the
-        // anchor for the per-light phase function. Tying the anisotropy direction to the voxel
-        // center rather than the jittered sample point keeps the integrated radiance temporally
-        // stable — the phase-free signal converges through the EMA and the re-applied phase ratio
-        // doesn't wobble.
-        float tCenter = DecodeLogarithmicDepthGeneralized(e1 - 0.5 * de, _DepthDecodingParams);
-        float3 centerWS = ray.originWS + tCenter * ray.centerDirWS;
-
-        if (extinction > _VolumetricLightingExtinctionCutoff)
-        {
-            float3 lightContrib = 0.0;
-            if (any(lightColor > 0))
+            float rcpNumSamples = rcp((float)numSamples);
+            uint stepSample = 0;
+            float4 sampleDensity;
+            float ambientMultiplier;
+            float sampleEnd;
             {
-                // Importance-sample the homogeneous medium for the directional light.
-                float tOffset, weight;
-                ImportanceSampleHomogeneousMedium(rndVal, extinction, dt, tOffset, weight);
-
-                // One sample position, shared by shadow, cookie and height-fog attenuation. Use the
-                // jittered ray so each frame's shadow lookup differs slightly and reprojection averages
-                // them into a smooth result.
-                float3 posSample = ray.originWS + (t0 + tOffset) * ray.jitterDirWS;
-
-                half shadow = 1.0;
-                // Cascaded directional shadow at the sample position. MainLightShadow handles the
-                // shadow-distance fade; white shadowMask + zero occlusion-probe channels make the baked
-                // term resolve to 1, so beyond max shadow distance the light is fully unoccluded,
-                // matching surface lighting.
-                #if defined(MAIN_LIGHT_CALCULATE_SHADOWS)
-                if (_MainLightVolumetricShadowParams.x > 0)
-                {
-                    // A volume sample has no surface normal, so the receiver normal bias cannot be applied here (the depth bias still applies).
-                    float4 shadowCoord = TransformWorldToShadowCoord(posSample, false);
-                    shadow = MainLightShadow(shadowCoord, posSample, half4(1, 1, 1, 1), half4(0, 0, 0, 0));
-                    // This is equivalent to lerp(1, shadow, x), but with the (1 - x) term precomputed on the CPU.
-                    shadow = half(shadow * _MainLightVolumetricShadowParams.x + _MainLightVolumetricShadowParams.y);
-                }
-                #endif
-
-                // Directional light cookie at the sample position.
-                real3 mainCookie = SampleMainLightCookie(posSample);
-
-                // Attenuate the directional light by the height-fog optical depth along its travel
-                // direction at the sample position. World up is the height axis.
-                float lightTransmittance = ComputeMainLightFogAttenuation(posSample, _MainLightDirection.xyz);
-
-                // Compute in-scattered radiance from the directional light, before phase.
-                lightContrib = weight * lightColor * mainCookie * shadow * lightTransmittance;
+                uint3 texel = uint3(coord, 2 * firstSample);
+                uint2 packedDensity = _DensityVoxelized != 0 ? uint2(_DensitySamples[texel], _DensitySamples[texel + uint3(0, 0, 1)]) : 0;
+                sampleDensity = UnpackFogColumnDensity(packedDensity);
+                ambientMultiplier = _DensityVoxelized != 0 ? UnpackFogColumnAmbientMultiplier(packedDensity) : _FogAmbientMultiplier;
+                sampleEnd = numSamples > 1 ? FogKnotDepth(knot - 1 + rcpNumSamples, schedule, _DepthDecodingParams) : d1;
             }
 
-            // Aggregate per-light contributions, split phase-free / complete so reprojection can
-            // blend the phase-free part across history. No scattering scaling here — see VoxelLighting.
-            VoxelLighting agg;
-            agg.radianceNoPhase  = lightContrib;
-        #ifdef ENABLE_REPROJECTION
-            agg.radianceComplete = lightContrib * mainPhaseVarying;
-        #else
-            agg.radianceComplete = lightContrib * mainPhase;
-        #endif
+            float segmentStart = d0;
+            [loop] while (segmentStart < d1)
+            {
+                float segmentEnd = d1;
 
-            // --- Local (point / spot) lights ---
-        #if defined(SUPPORT_LOCAL_LIGHTS)
-            // Set up InputData for LIGHT_LOOP_BEGIN (cluster iteration reads screen UV and position).
-            InputData inputData = (InputData)0;
-            inputData.normalizedScreenSpaceUV = (voxelCoord + 0.5) * _VBufferSize.zw;
-            inputData.positionWS = ray.originWS + t0 * ray.jitterDirWS;
-
-            uint additionalLightsCount = uint(_AdditionalLightsCount.x);
-            LIGHT_LOOP_BEGIN(additionalLightsCount)
-                // Light position + spot data up front: the spot cone is needed *before* importance
-                // sampling to clip the integration interval to the cone slice. Point lights take the
-                // spotAtten.z == 0 fast path and skip the clip.
-                float4 lightPositionWS = _AdditionalLightsPosition[lightIndex];
-                half4  spotAtten       = _AdditionalLightsAttenuation[lightIndex];
-                half4  spotDirection   = _AdditionalLightsSpotDir[lightIndex];
-
-                // position.w == 0 means directional — skip (only punctual lights here).
-                if (lightPositionWS.w < 0.5)
-                    continue;
-
-                float4 volumetricParams = _AdditionalLightsVolumetricParams[lightIndex];
-                if (volumetricParams.x <= 0)
-                    continue;
-
-                // Ray-cone clip for spot lights. URP packs (distanceX, distanceY, spotInvRange,
-                // spotAdd) into the per-light attenuation float4 — see InitializeLightConstants in
-                // UniversalRenderPipelineCore.cs and AngleAttenuation in RealtimeLights.hlsl. The
-                // spot fields are (1/(cosInner-cosOuter), -cosOuter/(cosInner-cosOuter)) for spots
-                // and (0, 1) for points; spotAtten.z == 0 is the discriminator.
-                //
-                // Without the clip, ImportanceSamplePunctualLight spreads samples across the full
-                // voxel (t0, t1). For a narrow cone covering only a sliver of the voxel, most
-                // samples land outside it where AngleAttenuation is 0, while the few inside carry a
-                // 1/PDF weight tuned to the full voxel — a variance amplifier that reads as flicker.
-                float tEntr = t0;
-                float tExit = t1;
-                if (spotAtten.z > 0)
+                // Advance to the density sample holding the segment's start, for σs and m
+                [loop] while (sampleEnd <= segmentStart && stepSample + 1 < numSamples)
                 {
-                    float cosOuter = -spotAtten.w * rcp(spotAtten.z);
-                    float sinOuter = sqrt(saturate(1.0 - cosOuter * cosOuter));
-                    // IntersectRayCone's cone equation is (h/r·x)^2 + (h/r·y)^2 - z^2 = 0: X/Y are
-                    // unit perpendicular vectors scaled by cot(halfAngle) = h/r, Z is the
-                    // apex-outward direction. URP stores spotDirection as -light.forward, so flip it.
-                    float cotOuter = cosOuter * rcp(max(sinOuter, FLT_MIN));
-                    float3 coneZ = -spotDirection.xyz;
-                    float3 anyPerp = abs(coneZ.y) < 0.999 ? float3(0, 1, 0) : float3(1, 0, 0);
-                    float3 coneAxisX = normalize(cross(coneZ, anyPerp)) * cotOuter;
-                    float3 coneAxisY = cross(coneAxisX, coneZ); // length cot(halfAngle) by construction
-
-                    bool hit = IntersectRayCone(ray.originWS, ray.jitterDirWS,
-                                                lightPositionWS.xyz, coneZ,
-                                                coneAxisX, coneAxisY,
-                                                t0, t1, tEntr, tExit);
-                    if (!hit)
-                        continue;
+                    stepSample++;
+                    sampleEnd = stepSample + 1 < numSamples
+                        ? FogKnotDepth(knot - 1 + (stepSample + 1) * rcpNumSamples, schedule, _DepthDecodingParams) : d1;
+                    uint3 texel = uint3(coord, 2 * (firstSample + stepSample));
+                    uint2 packedDensity = uint2(_DensitySamples[texel], _DensitySamples[texel + uint3(0, 0, 1)]);
+                    sampleDensity = UnpackFogColumnDensity(packedDensity);
+                    ambientMultiplier = UnpackFogColumnAmbientMultiplier(packedDensity);
                 }
+                segmentEnd = min(segmentEnd, sampleEnd);
 
-                // Emission radius: keep the effective light size at least the voxel arc length at
-                // this depth, avoiding aliasing and singularities near the source. Use tEntr (cone
-                // entry) not t0 so the radius shrinks correctly when the cone enters partway.
-                float lightSqRadius = _HalfVoxelArcLength * tEntr;
-
-                // Equiangular importance sampling concentrates samples near the light, restricted
-                // to the cone slice (tEntr, tExit) so 100% of the budget lands where the light
-                // can actually contribute.
-                float tSample, sampleDistSq, rcpPdf;
-                ImportanceSamplePunctualLight(rndVal, lightPositionWS.xyz, lightSqRadius,
-                                             ray.originWS, ray.jitterDirWS,
-                                             tEntr, tExit,
-                                             tSample, sampleDistSq, rcpPdf);
-
-                float3 samplePos = ray.originWS + tSample * ray.jitterDirWS;
-
-                // Get standard URP light data at the sample position.
-                Light light = GetAdditionalPerObjectLight(lightIndex, samplePos);
-                light.color *= volumetricParams.x;
-
-                // Emission-radius softening: URP's 1/d^2 scaled by d^2/(d^2+r^2) gives 1/(d^2+r^2).
-                float3 lightVector = lightPositionWS.xyz - samplePos;
-                float  distanceSqr = max(dot(lightVector, lightVector), HALF_MIN);
-                light.distanceAttenuation *= distanceSqr * rcp(distanceSqr + lightSqRadius);
-
-                // Realtime shadow at the sample position. Zero occlusion-probe channels (no baked
-                // occlusion in fog) make the baked term resolve to 1, leaving realtime shadow + fade.
-                #if defined(_ADDITIONAL_LIGHT_SHADOWS)
-                    if (volumetricParams.y > 0)
+                // Take the shadow from the tap holding the segment's start
+                float shadow = 1;
+                if (sampleMainLightShadow && segmentStart < _ShadowTapParams.w)
+                {
+                    // Fetch the next tap once the segment reaches the current one's end
+                    if (segmentStart >= tapEnd)
                     {
-                        half shadow = AdditionalLightShadow(lightIndex, samplePos, light.direction,
-                                                            half4(1, 1, 1, 1), half4(0, 0, 0, 0));
-                        // This is equivalent to lerp(1, shadow, y), but with the (1 - y) term precomputed on the CPU.
-                        light.shadowAttenuation = half(shadow * volumetricParams.y + volumetricParams.z);
+                        float tapStart = tapEnd;
+                        tapEnd = (tapStart - _DepthDecodingParams.z) * _ShadowTapParams.z + _DepthDecodingParams.z;
+                        float tapMiddle = 0.5 * (tapStart + tapEnd) * unitPlaneDist;
+                        float3 positionWS = rayOriginWS + tapMiddle * rayDirWS;
+                        float tapLength = (tapEnd - tapStart) * unitPlaneDist;
+                        float tapWidth = columnWidthPerDist * tapMiddle;
+
+                        // Pick the cascade, and transform the position from world space into the cascade's moment slice
+                        uint numCascades = _NumCascades;
+                        uint cascade = numCascades > 1 ? (uint)ComputeCascadeIndex(positionWS) : 0;
+                        float4x4 worldToShadow = _MainLightWorldToShadow[cascade];
+                        {
+                            float4 atlasToSlice = _MomentsAtlasToSlice[min(cascade, 3)];
+                            worldToShadow[0] = worldToShadow[0] * atlasToSlice.x + worldToShadow[3] * atlasToSlice.z;
+                            worldToShadow[1] = worldToShadow[1] * atlasToSlice.y + worldToShadow[3] * atlasToSlice.w;
+                        }
+                        float3 shadowCoord = mul(worldToShadow, float4(positionWS, 1)).xyz;
+
+                        // Solve the moments filtered over the footprint
+                        float visibility = 1;
+                        if (cascade < numCascades && shadowCoord.z > 0 && shadowCoord.z < 1)
+                        {
+                            // Compute the footprint's UV derivatives along and across the ray
+                            float2 uvDerivAlong;
+                            float2 uvDerivAcross;
+                            {
+                                float3 rayDirShadow = mul((float3x3)worldToShadow, rayDirWS);
+                                float uvPerMeter = length(worldToShadow[0].xyz);
+                                float2 along = rayDirShadow.xy * tapLength;
+                                float alongLength = length(along);
+                                float2 alongDir = alongLength > 1e-7 ? along * rcp(alongLength) : float2(1, 0);
+                                float widthUV = tapWidth * uvPerMeter;
+                                uvDerivAlong = alongDir * (alongLength + widthUV * abs(dot(rayDirWS, _MainLightDirection.xyz)));
+                                uvDerivAcross = float2(-alongDir.y, alongDir.x) * widthUV;
+                            }
+
+                            float4 moments = SAMPLE_TEXTURE2D_ARRAY_GRAD(_MainShadowMoments, sampler_MainShadowMoments, shadowCoord.xy,
+                                cascade, uvDerivAlong, uvDerivAcross);
+                            moments = ShadowMoments_Decode16MSM(moments);
+                            // Use biases tuned for 16-bit moments
+                            const float momentBias = 3e-5;
+                            const float lightLeakBias = 0.0;
+                        #if UNITY_REVERSED_Z
+                            float depth = 1 - shadowCoord.z;
+                        #else
+                            float depth = shadowCoord.z;
+                        #endif
+                            float3 z;
+                            float4 b;
+                            ShadowMoments_SolveMSM(moments, depth, momentBias, z, b);
+                            visibility = ShadowMoments_SolveDelta3MSM(z, b.xy, lightLeakBias);
+                        }
+
+                        // Apply the shadow strength and distance fade, then the volumetric multiplier as lerp(1, visibility, x)
+                        visibility = lerp(1, visibility, _MainLightShadowParams.x);
+                        float distanceSq = dot(positionWS - _CameraPositionWS.xyz, positionWS - _CameraPositionWS.xyz);
+                        visibility = lerp(visibility, 1, saturate(distanceSq * _MainLightShadowParams.z + _MainLightShadowParams.w));
+                        tapVisibility = visibility * _MainShadowMultiplier.x + _MainShadowMultiplier.y;
                     }
-                #endif
+                    segmentEnd = min(segmentEnd, tapEnd);
+                    shadow = tapVisibility;
+                }
 
-                // Cookie color (spot/point/directional handled inside SampleAdditionalLightCookie,
-                // reading the per-light data from URP's LightCookies constant buffer).
-                #if defined(_LIGHT_COOKIES)
-                    real3 localCookie = SampleAdditionalLightCookie(lightIndex, samplePos);
-                    light.color *= localCookie;
-                #endif
+                // Integrate T over the segment, exactly for its constant extinction
+                float4 density;
+                float segmentOpticalDepth;
+                float segmentTransmittance;
+                float segmentTransmittanceIntegral;
+                {
+                    float segmentLength = (segmentEnd - segmentStart) * unitPlaneDist;
+                    density = sampleDensity + GlobalFogDensity(rayDirWS.y, rayOriginWS.y + segmentStart * unitPlaneDist * rayDirWS.y, segmentLength);
+                    segmentOpticalDepth = density.a * segmentLength;
+                    segmentTransmittance = exp(-segmentOpticalDepth);
+                    float integralFromSegmentStart = segmentOpticalDepth < 0.01
+                        ? segmentLength * (1 - segmentOpticalDepth * (0.5 - segmentOpticalDepth * (1.0 / 6.0)))
+                        : (1 - segmentTransmittance) * rcp(density.a);
+                    segmentTransmittanceIntegral = stepTransmittance * integralFromSegmentStart;
+                }
 
-                // Anchor the phase direction to the *voxel center*, not the jittered sample point.
-                // The sample point moves with the per-frame jitter; using it would make the
-                // per-light phase (and the phase ratio re-applied after the EMA blend) wobble
-                // between frames, leaving noise reprojection can't remove. Worst near the light,
-                // where small sample-point shifts cause large angular changes.
-                float3 centerL = lightPositionWS.xyz - centerWS;
-                float  centerDistSq = max(dot(centerL, centerL), FLT_MIN);
-                float  localCosTheta = dot(centerL, ray.centerDirWS) * rsqrt(centerDistSq);
-            #ifdef ENABLE_REPROJECTION
-                float localPhaseVarying = CornetteShanksPhasePartVarying(_FogAnisotropy, localCosTheta);
-            #else
-                float localPhase = CornetteShanksPhaseFunction(_FogAnisotropy, localCosTheta);
-            #endif
+                // Multiply ∫ T dt by σs, m and the shadow, which are constant over the segment
+                float3 segmentScatteringIntegral = density.rgb * segmentTransmittanceIntegral;
+                scatteringIntegral += segmentScatteringIntegral;
+                ambientScatteringIntegral += segmentScatteringIntegral * ambientMultiplier;
+                shadowedScatteringIntegral += segmentScatteringIntegral * shadow;
 
-                // Transmittance from voxel start to sample, weighted by equiangular PDF.
-                float localWeight = TransmittanceHomogeneousMedium(extinction, tSample - t0) * rcpPdf;
+                stepOpticalDepth += segmentOpticalDepth;
+                stepTransmittance *= segmentTransmittance;
+                segmentStart = segmentEnd;
+            }
+        }
 
-                // Per-light phase-free contribution: light radiance only. Scattering is folded in
-                // at accumulation so the temporal blend stays well-defined under LinearizeRGBD.
-                float3 localContrib = localWeight * light.distanceAttenuation * light.shadowAttenuation * light.color;
-                agg.radianceNoPhase  += localContrib;
-            #ifdef ENABLE_REPROJECTION
-                agg.radianceComplete += localContrib * localPhaseVarying;
-            #else
-                agg.radianceComplete += localContrib * localPhase;
-            #endif
-            LIGHT_LOOP_END
-        #endif // defined(SUPPORT_LOCAL_LIGHTS)
+        // Turn the integrals into the step's radiance
+        float3 stepRadiance = ambientRadiance * ambientScatteringIntegral;
+        if (sampleMainLight)
+            stepRadiance += mainLightPhase * _MainLightColorVolumetric.rgb * shadowedScatteringIntegral;
 
-            // Transmittance from camera to the start of this voxel.
-            float transmittance = TransmittanceFromOpticalDepth(opticalDepth);
+#if defined(SUPPORT_LOCAL_LIGHTS)
+        // Add the local lights. Use the step's mean extinction for each light's transmittance from t0. The density's
+        // variation within the step is left to the light's mean σs.
+        float meanExtinction = stepOpticalDepth * rcp(t1 - t0);
 
-            // Ambient probe contribution: global GI lights the fog from all directions, so each
-            // voxel scatters a little of it toward the camera. _VolumetricAmbientProbe is the sky
-            // ambient probe convolved with the Cornette-Shanks phase function. Sampling it along
-            // the view ray gives the in-scattered radiance for this voxel.
-            float3 probeRadiance = SampleSH9(_VolumetricAmbientProbe, ray.centerDirWS) * TransmittanceIntegralHomogeneousMedium(extinction, dt);
-
-        #ifdef ENABLE_REPROJECTION
-            // --- Temporal reprojection on the phase-free channel ---
-            // 1. Linearize the (radiance, optical depth) tuple into perceptual log space so the EMA
-            //    isn't biased by the large dynamic-range swing between lit and unlit voxels.
-            // 2. Normalize by dt so voxels of different physical thickness (slices vary with
-            //    log-depth) blend on the same scale.
-            // 3. Reproject the previous frame at this voxel's centerWS, blend, and store the
-            //    feedback normalized so next frame's read just multiplies back by dt.
-            float4 voxelValue        = float4(agg.radianceNoPhase, voxelOpticalDepth);
-            float4 linearizedValue   = LinearizeRGBD(voxelValue);
-            float4 normalizedValue   = linearizedValue * rcp(dt);
-            float4 normalizedBlend   = normalizedValue;
-
-            float4 reprojValue = SampleVBufferReprojected(centerWS);
-            bool   reprojSuccess = (_VBufferHistoryIsValid != 0) && (reprojValue.a != 0);
-            if (reprojSuccess)
+        // Iterate the lights in the step's z-bins. Leave the range empty when the step scatters nothing, and past the
+        // optical depth limit, where the fog in front hides them.
+        SliceClusterIterator it = (SliceClusterIterator)0;
+        {
+            it.tileWordsOffset = column.tileWordsOffset;
+            it.logSliceLo = logSliceLo;
+            it.logSliceHi = logSliceHi;
+            uint minIndex = 0xFFFF;
+            uint maxIndex = 0;
+            bool lightsContribute = any(scatteringIntegral > 0) && opticalDepth < LOCAL_LIGHTS_MAX_OPTICAL_DEPTH;
+            for (uint logSlice = logSliceLo; logSlice <= logSliceHi && lightsContribute; logSlice++)
             {
-                // EMA: lerp(currentFrame, history, 6/7) — current-frame contributes 1/7 weight.
-                normalizedBlend = lerp(normalizedValue, reprojValue, HISTORY_WEIGHT);
+                uint header = _SliceZBins[logSlice * (1 + URP_FP_WORDS_PER_TILE)];
+                minIndex = min(minIndex, header & 0xFFFF);
+                maxIndex = max(maxIndex, header >> 16);
+            }
+            it.entityIndexNextMax = minIndex | (maxIndex << 16);
+        }
+
+#if defined(SUPPORT_LOCAL_LIGHTS_TAPS)
+        // Track the tapped light being walked. Lights arrive in index order, the same order the column's tapped
+        // lights are stored in.
+        uint tapSlot = 0;
+#endif
+        uint lightIndex;
+        [loop] while (SliceClusterNext(it, lightIndex))
+        {
+            // The light this light scatters toward the camera over the step is
+            //     color · ∫ T · σs · falloff · phase · spot · shadow dt
+            // with falloff its distance attenuation and spot its cone attenuation. Unlike the main light, every
+            // factor varies along the ray. Rather than sampling the product, we integrate each factor on its own
+            // and multiply the results, which holds as long as the factors don't vary together much:
+            //     color · ∫ falloff dt · mean phase · mean spot · σs · mean shadow · T(tMid)
+            // ∫ falloff dt is exact. σs is taken where the ray is nearest the light, since that's where most of the
+            // light comes from, the shadow is averaged weighted by the falloff, and T is taken at tMid, the middle
+            // of the angle the step spans.
+            //
+            // phase and spot depend on the angle θ seen from the light, so their means are taken over θ:
+            //
+            //                 light
+            //                   ●
+            //                   |\
+            //                   |θ\
+            //                 D |  \ d
+            //                   |   \
+            // ray --------------+----*------------>
+            //               tClosest t
+            //
+            // The step within the light's range and the spot's outer cone spans [θ₀, θ₃]. A table gives ∫ phase dθ
+            // between any two angles, and the spot is averaged over two Gauss-Legendre nodes.
+
+            // Skip disabled lights, and directional lights, which have position.w == 0
+            lightIndex += URP_FP_DIRECTIONAL_LIGHTS_COUNT;
+            float intensity = _LocalLightParams[lightIndex].x;
+            if (intensity <= 0)
+                continue;
+            float4 lightPositionWS = _AdditionalLightsPosition[lightIndex];
+            if (lightPositionWS.w < 0.5)
+                continue;
+
+            // Read the attenuation, packed as (1/range^2, fade, 1/(cosInner - cosOuter),
+            // -cosOuter/(cosInner - cosOuter)), with (0, 1) in zw for point lights
+            float4 atten = _AdditionalLightsAttenuation[lightIndex];
+            bool isSpot = atten.z > 0;
+
+            // Compute tClosest and D², softening the light to a sphere
+            float3 toLight;
+            float tClosest;
+            float DSq;
+            LightRayPerpendicular(column, lightPositionWS.xyz, toLight, tClosest, DSq);
+
+            // Clip [t0, t1] to the light's range
+            float tEntry = t0;
+            float tExit = t1;
+            {
+                float halfChordSq = rcp(atten.x) - DSq;
+                if (halfChordSq <= 0)
+                    continue;
+                float halfChord = sqrt(halfChordSq);
+                tEntry = max(tEntry, tClosest - halfChord);
+                tExit = min(tExit, tClosest + halfChord);
+                if (tEntry >= tExit)
+                    continue;
             }
 
-            // Store the feedback for next frame, clamped to HALF_MAX so one bad frame can't cascade
-            // NaNs through the history.
-            _VBufferFeedback[texCoord] = clamp(normalizedBlend, 0, HALF_MAX);
+            // Compute tan θ₀, tan θ₃ and θ₃ - θ₀
+            float rcpD = rsqrt(DSq);
+            float D = DSq * rcpD;
+            float tanTheta0 = (tEntry - tClosest) * rcpD;
+            float tanTheta3 = (tExit - tClosest) * rcpD;
+            float subtendedAngle;
+            {
+                // tan(a - b) = (tan a - tan b) / (1 + tan a · tan b), whose denominator turns negative past 90 degrees
+                float tanDenom = 1 + tanTheta0 * tanTheta3;
+                subtendedAngle = FastATanPos((tanTheta3 - tanTheta0) * rcp(abs(tanDenom)));
+                subtendedAngle = tanDenom < 0 ? PI - subtendedAngle : subtendedAngle;
+            }
 
-            // Back to physical units: undo the per-unit-distance normalization, then delinearize.
-            // The .rgb is the per-voxel phase-free radiance accumulation expects below.
-            float4 linearizedBlend = normalizedBlend * dt;
-            float3 blendedNoPhase = DelinearizeRGBD(linearizedBlend).rgb;
+            // Compute θ₀. For spot lights, also clip [θ₀, θ₃] to the outer cone and compute the mean spot over it.
+            float theta0 = FastATan(tanTheta0);
+            float meanSpot = 1;
+            if (isSpot)
+            {
+                float axisInPlane;
+                float axisTheta;
+                SpotAxisInRayPlane(column, -_AdditionalLightsSpotDir[lightIndex].xyz, toLight, tClosest, rcpD, axisInPlane, axisTheta);
 
-            // Reapply the current-frame phase ratio. SafeDiv guards 0/0 in voxels that received no
-            // light this frame. With g = 0 (isotropic) the ratio is 1 and this collapses to the
-            // phase-free value.
-            float3 phaseRatio = float3(
-                SafeDiv(agg.radianceComplete.r, agg.radianceNoPhase.r),
-                SafeDiv(agg.radianceComplete.g, agg.radianceNoPhase.g),
-                SafeDiv(agg.radianceComplete.b, agg.radianceNoPhase.b));
-            float3 voxelRadiance = blendedNoPhase * phaseRatio;
+                // Compute half the column's angular width seen from the light, at the segment's point nearest the
+                // light, with small-angle sine and cosine. The spot attenuation is filtered over this width, so the
+                // outer cone widens by it.
+                float sinHalfColumnAngle;
+                float cosHalfColumnAngle;
+                {
+                    float tNearest = clamp(tClosest, tEntry, tExit);
+                    float nearestOffset = tNearest - tClosest;
+                    sinHalfColumnAngle = min(0.5 * columnWidthPerDist * tNearest * rsqrt(DSq + nearestOffset * nearestOffset), 1);
+                    cosHalfColumnAngle = 1 - 0.5 * sinHalfColumnAngle * sinHalfColumnAngle;
+                }
 
-            // Fold in scattering and the constant part of the phase function, after blending.
-            totalRadiance += transmittance * scattering * (_CornetteShanksConstant * voxelRadiance + probeRadiance);
-        #else
-            // No reprojection: per-light evaluations already include the full phase, so
-            // radianceComplete is the in-scattered radiance with phase but without scattering.
-            // Multiply scattering at accumulation.
-            totalRadiance += transmittance * scattering * (agg.radianceComplete + probeRadiance);
-        #endif
+                // Clip the segment to the widened outer cone, updating tEntry, tExit, their tangents and subtendedAngle
+                {
+                    // Floor the cosine to keep the widened cone under 90 degrees, so that θ crosses it in one interval
+                    float cosOuter = -atten.w * rcp(atten.z);
+                    float sinOuter = sqrt(saturate(1 - cosOuter * cosOuter));
+                    float cosOuterWide = max(cosOuter * cosHalfColumnAngle - sinOuter * sinHalfColumnAngle, 0.01);
+
+                    // Skip the light when even the direction closest to the axis is outside the cone
+                    if (cosOuterWide >= axisInPlane)
+                        continue;
+
+                    float outerHalfWidth = FastACosPos(cosOuterWide * rcp(axisInPlane));
+                    float thetaEntry = theta0;
+                    float thetaExit = thetaEntry + subtendedAngle;
+                    theta0 = max(thetaEntry, axisTheta - outerHalfWidth);
+                    float theta3 = min(thetaExit, axisTheta + outerHalfWidth);
+                    if (theta0 >= theta3)
+                        continue;
+                    if (theta0 > thetaEntry)
+                    {
+                        tanTheta0 = tan(theta0);
+                        tEntry = tClosest + tanTheta0 * D;
+                    }
+                    if (theta3 < thetaExit)
+                    {
+                        tanTheta3 = tan(theta3);
+                        tExit = tClosest + tanTheta3 * D;
+                    }
+                    subtendedAngle = theta3 - theta0;
+                }
+
+                // Average the spot attenuation over the two Gauss-Legendre nodes of [θ₀, θ₃], at each box-filtered
+                // over the column's angular width
+                {
+                    float2 cosToAxis = axisInPlane * cos(theta0 + float2(0.21132487, 0.78867513) * subtendedAngle - axisTheta);
+                    float2 sinToAxis = sqrt(saturate(1 - cosToAxis * cosToAxis));
+                    // Offset the angle to the axis by minus and plus the half column angle, clamped to [0, pi]
+                    float2 cosNear = cosToAxis * cosHalfColumnAngle + sinToAxis * sinHalfColumnAngle;
+                    float2 cosFar = cosToAxis * cosHalfColumnAngle - sinToAxis * sinHalfColumnAngle;
+                    cosNear = lerp(cosNear, 1, step(cosHalfColumnAngle, cosToAxis));
+                    cosFar = lerp(cosFar, -1, step(cosToAxis, -cosHalfColumnAngle));
+                    float2 uNear = cosNear * atten.z + atten.w;
+                    float2 uFar = cosFar * atten.z + atten.w;
+                    float2 u = 0.5 * (uNear + uFar);
+                    float2 halfWidth = max(0.5 * (uNear - uFar), 1e-4);
+                    float2 lo = u - halfWidth;
+                    float2 hi = u + halfWidth;
+                    float2 antiderivativeLo = saturate(lo) * saturate(lo) * saturate(lo) * (1.0 / 3.0) + max(lo - 1, 0);
+                    float2 antiderivativeHi = saturate(hi) * saturate(hi) * saturate(hi) * (1.0 / 3.0) + max(hi - 1, 0);
+                    float2 spot = (antiderivativeHi - antiderivativeLo) * rcp(2 * halfWidth);
+                    meanSpot = 0.5 * (spot.x + spot.y);
+                }
+            }
+
+            // Compute tan((θ₀ + θ₃) / 2) and its offset along the ray from tClosest
+            float tanMid;
+            float midpointOffset;
+            {
+                // The tangent of a mean angle is (sin + sin) / (cos + cos)
+                float cos0 = rsqrt(1 + tanTheta0 * tanTheta0);
+                float cos3 = rsqrt(1 + tanTheta3 * tanTheta3);
+                tanMid = (tanTheta0 * cos0 + tanTheta3 * cos3) * rcp(cos0 + cos3);
+                midpointOffset = tanMid * D;
+            }
+
+            // Compute ∫ falloff dt, with the distance attenuation evaluated at the softened distance
+            float falloffIntegral;
+            {
+            #if defined(_LIGHT_FALLOFF_QUADRATIC)
+                // 1 / (1 + 25 k d^2) = softeningSq / (Dq^2 + (t - tClosest)^2), with Dq^2 = D^2 + softeningSq,
+                // integrates exactly to softeningSq * (the angle the segment subtends at distance Dq) / Dq.
+                // Only the range fade is taken at the midpoint.
+                float softeningSq = 0.04 * rcp(atten.x);
+                float rcpDq = rsqrt(DSq + softeningSq);
+                float angleQ;
+                {
+                    float tanEntry = (tEntry - tClosest) * rcpDq;
+                    float tanExit = (tExit - tClosest) * rcpDq;
+                    float tanDenom = 1 + tanEntry * tanExit;
+                    angleQ = FastATanPos((tanExit - tanEntry) * rcp(abs(tanDenom)));
+                    angleQ = tanDenom < 0 ? PI - angleQ : angleQ;
+                }
+                float rangeFade = saturate((1 - (DSq + midpointOffset * midpointOffset) * atten.x) * atten.y);
+                falloffIntegral = softeningSq * rangeFade * angleQ * rcpDq;
+            #else
+                // With k = 1 / range^2, (1 - (k d^2)^2)^2 / d^2 = 1 / d^2 - 2 k^2 d^2 + k^4 d^6. The first term integrates
+                // to (θ₃ - θ₀) / D. The rest is a polynomial in x = (t - tClosest) * sqrt(k), with an exact antiderivative.
+                float sqrtK = sqrt(atten.x);
+                float delta = DSq * atten.x;
+                float2 x = (float2(tEntry, tExit) - tClosest) * sqrtK;
+                float2 xSq = x * x;
+                float2 poly = x * (delta * (delta * delta - 2) + xSq * (delta * delta - 2.0 / 3.0 + xSq * (0.6 * delta + xSq * (1.0 / 7.0))));
+                falloffIntegral = max(subtendedAngle * rcpD + sqrtK * (poly.y - poly.x), 0);
+            #endif
+            }
+
+            // Compute the mean phase over [θ₀, θ₃]
+            float meanPhase;
+            if (subtendedAngle > 0.025)
+            {
+                meanPhase = max(SamplePhaseIntegral(theta0 + subtendedAngle) - SamplePhaseIntegral(theta0), 0) * rcp(subtendedAngle);
+            }
+            else
+            {
+                // Handle segments narrower than about two table entries, which the table can't resolve and across which
+                // the phase barely varies. Evaluate the phase at the angular midpoint, where cos(scattering angle) = -sin θ.
+                meanPhase = CornetteShanksPhaseFunction(_Anisotropy, -tanMid * rsqrt(1 + tanMid * tanMid));
+            }
+
+            // Average the shadow times the cookie over [θ₀, θ₃], from the column's taps
+            float3 meanShadowCookie = 1;
+#if defined(SUPPORT_LOCAL_LIGHTS_TAPS)
+            {
+                // Find the light's slot among the column's tapped lights
+                [loop] while (tapSlot < numTappedLights && (_LocalTaps[LocalTapWordIndex(1 + 2 * tapSlot, tapBase)] & 0xFF) < lightIndex)
+                {
+                    tapSlot++;
+                }
+                if (tapSlot < numTappedLights)
+                {
+                    uint slot = _LocalTaps[LocalTapWordIndex(1 + 2 * tapSlot, tapBase)];
+                    // Skip a light with no taps, which did not fit the column's words
+                    if ((slot & 0xFF) == lightIndex && ((slot >> 14) & 0x3F) != 0)
+                    {
+                        // Weight each tap by the angle of it the step covers, which is the falloff since
+                        // dθ = D dt / d², times the phase at the tap. Unweighted, a coarse step spanning a wide angle
+                        // would count a dim or back scattering part of the cookie as much as a bright one, and
+                        // disagree with a neighbouring column's fine steps. Use the nearest tap for a step past the taps.
+                        uint tapsWord = _LocalTaps[LocalTapWordIndex(2 + 2 * tapSlot, tapBase)];
+                        uint firstTap = LOCAL_TAP_FIRST_WORD + ((slot >> 8) & 0x3F);
+                        float numTaps = (float)((slot >> 14) & 0x3F);
+                        float2 tapPosition = clamp((float2(theta0, theta0 + subtendedAngle) - f16tof32(tapsWord & 0xFFFF)) * rcp(f16tof32(tapsWord >> 16)), 0, numTaps - 1e-3);
+                        uint tapLo = (uint)tapPosition.x;
+                        uint tapHi = (uint)tapPosition.y;
+                        float3 tapSum = 0;
+                        float weightSum = 0;
+                        [loop] for (uint tap = tapLo; tap <= tapHi; tap++)
+                        {
+                            uint tapWord = _LocalTaps[LocalTapWordIndex(firstTap + tap, tapBase)];
+                            // Floor the overlap so a step too narrow for rounding to resolve still counts its one tap
+                            float overlap = max(min(tapPosition.y, (float)(tap + 1)) - max(tapPosition.x, (float)tap), 1e-4);
+                            float weight = overlap * UnpackLocalTapWeight(tapWord >> 24);
+                            tapSum += float3((tapWord >> 16) & 0xFF, (tapWord >> 8) & 0xFF, tapWord & 0xFF) * weight;
+                            weightSum += weight;
+                        }
+                        meanShadowCookie = tapSum * rcp(weightSum * 255.0);
+                    }
+                }
+            }
+#endif
+
+            // Take σs where the ray is nearest the light
+            float3 scattering = GlobalFogDensity(rayDirWS.y, rayOriginWS.y + tEntry * rayDirWS.y, tExit - tEntry).rgb;
+            if (_DensityVoxelized != 0)
+            {
+                uint stepSample = 0;
+                if (numSamples > 1)
+                {
+                    float nearestDepth = clamp(tClosest, tEntry, tExit) * rcp(unitPlaneDist);
+                    float knotPosition = FogKnotPosition(saturate(EncodeLogarithmicDepthGeneralized(nearestDepth, _DepthEncodingParams)), schedule);
+                    stepSample = (uint)clamp((knotPosition - (knot - 1)) * numSamples, 0, numSamples - 1);
+                }
+                uint3 texel = uint3(coord, 2 * (firstSample + stepSample));
+                scattering += UnpackFogColumnDensity(uint2(_DensitySamples[texel], _DensitySamples[texel + uint3(0, 0, 1)])).rgb;
+            }
+
+            // Multiply the factors
+            {
+                float midTransmittance = TransmittanceFromOpticalDepth(meanExtinction * (tClosest + midpointOffset - t0));
+                float3 lightColor = _AdditionalLightsColor[lightIndex].rgb * intensity;
+                stepRadiance += (midTransmittance * falloffIntegral * meanPhase * meanSpot) * scattering * meanShadowCookie * lightColor;
+            }
         }
-        else
-        {
-        #ifdef ENABLE_REPROJECTION
-            _VBufferFeedback[texCoord] = 0;
-        #endif
-        }
+#endif // defined(SUPPORT_LOCAL_LIGHTS)
 
-        // Update optical depth (half before store, half after — centered).
-        opticalDepth += 0.5 * voxelOpticalDepth;
+        // Apply the transmittance from the camera to the step, the only factor the terms don't already hold
+        radiance += transmittance * stepRadiance;
 
-        // Store in perceptual space for correct trilinear filtering.
-        _VBuffer[texCoord] = max(0, LinearizeRGBD(float4(totalRadiance, opticalDepth)));
+        // Accumulate the step and store its knot, in perceptual space for filtering
+        opticalDepth += stepOpticalDepth;
+        transmittance *= stepTransmittance;
+        _FogColumns[uint3(coord, knot - 1)] = max(0, LinearizeRGBD(float4(radiance, opticalDepth)));
 
-        opticalDepth += 0.5 * voxelOpticalDepth;
-
-        // Early out if past the max geometry distance.
-        if (t0 * 0.99 > ray.maxDist)
-            break;
-
-        t0 = tNext;
+        // Advance to the next step
+        d0 = d1;
+        t0 = t1;
+#if defined(SUPPORT_LOCAL_LIGHTS)
+        logSliceLo = logSliceHi;
+#endif
+        firstSample = nextFirstSample;
     }
 
-    // Zero out remaining slices.
-    for (; slice < _VBufferSliceCount; slice++)
+    // Store the fog from the last step's end to infinity in the last knot
+    if (schedule.endsAtInfinity)
     {
-        uint3 texCoord = uint3(voxelCoord, slice);
-        _VBuffer[texCoord] = 0;
-    #ifdef ENABLE_REPROJECTION
-        _VBufferFeedback[texCoord] = 0;
-    #endif
+        // This is far-away fog, beyond any shadows. So the light L is constant along the rest of the
+        // ray. With σ the extinction and T(t) transmittance from t0 to t, the ray from t0 to infinity scatters
+        // albedo · L · ∫ σ(t) T(t) dt. That integral is 1 - T(∞).
+
+        // Cap the tail's optical depth at a value that stands in for infinity: exp(-64) is fully opaque, and 64 is
+        // well within half-float range
+        const float MAX_OPTICAL_DEPTH = 64.0;
+        float tailOpticalDepth = _FogDensity > 0 ? MAX_OPTICAL_DEPTH : 0.0;
+        if (_FogDensityMode != VOLUMETRIC_FOG_DENSITY_MODE_CONSTANT)
+        {
+            float endHeight = rayOriginWS.y + t0 * rayDirWS.y;
+            tailOpticalDepth = OpticalDepthHeightFog(_FogDensity, _FogBaseHeight, _FogExponents, rayDirWS.y, endHeight);
+            // Scale by the density texture's mean, read from its top mip
+            if (_FogDensityMode == VOLUMETRIC_FOG_DENSITY_MODE_TEXTURE)
+                tailOpticalDepth *= SAMPLE_TEXTURE3D_LOD(_FogDensityTexture, sampler_TrilinearRepeat, float3(0.5, 0.5, 0.5), 16).r;
+            tailOpticalDepth = min(tailOpticalDepth, MAX_OPTICAL_DEPTH);
+        }
+
+        // Accumulate the tail and store the last knot
+        float3 tailLight = ambientRadiance * _FogAmbientMultiplier + mainLightPhase * _MainLightColorVolumetric.rgb;
+        float tailOpacity = 1 - TransmittanceFromOpticalDepth(tailOpticalDepth);
+        radiance += transmittance * _FogAlbedo.rgb * tailLight * tailOpacity;
+        opticalDepth += tailOpticalDepth;
+        _FogColumns[uint3(coord, _FogColumnNumKnots - 1)] = max(0, LinearizeRGBD(float4(radiance, opticalDepth)));
     }
 }

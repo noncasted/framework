@@ -3,8 +3,10 @@ using System.Collections.Generic;
 using System.IO;
 using System.Reflection;
 using System.Text;
+using UnityEditor.Categorization;
 using UnityEditor.Rendering.Converter;
 using UnityEngine;
+using UnityEngine.Categorization;
 
 namespace UnityEditor.Rendering.Universal
 {
@@ -19,6 +21,13 @@ namespace UnityEditor.Rendering.Universal
             this.converterType = converterType;
             this.containerName = containerName;
         }
+    }
+
+    struct BatchConverterType : ICategorizable
+    {
+        public Type type { get; }
+
+        public BatchConverterType(Type type) => this.type = type;
     }
 
     /// <summary>
@@ -151,7 +160,7 @@ namespace UnityEditor.Rendering.Universal
             helpMessage.AppendLine($"\t{k_ContainerCommand} <name of container> \t \t \t The name of the container which will be batched (required).");
             helpMessage.AppendLine($"\t{k_TypesFilterCommand} <types to include or exclude> \t The list of converters types that will be either included or excluded from batching. These converters need to be part of the passed in container for them to run.");
             helpMessage.AppendLine($"\t{k_InclusiveFlag}|{k_ExclusiveFlag} \t \t \t Whether the list of converters specified with {k_TypesFilterCommand} will be included or excluded when batching.");
-            helpMessage.AppendLine($"\t{k_ScanToFileCommand} <file name> \t \t \t Only scan the selected converters and write the results as json to <file name> in the project's temporary folder. Nothing is converted.");
+            helpMessage.AppendLine($"\t{k_ScanToFileCommand} <file name> \t \t \t Only scan the selected converters and write the results as json to <file name>. A relative <file name> is resolved against the project folder. Nothing is converted.");
             helpMessage.AppendLine("\n");
 
             helpMessage.AppendLine("Notes");
@@ -173,30 +182,42 @@ namespace UnityEditor.Rendering.Universal
         }
 
         // Return all converters we will be running
-        internal static List<Type> FilterConverters(string containerName, List<string> convertedTypesFilter, bool isInclusive = false)
+        internal static IReadOnlyList<Type> FilterConverters(string containerName, List<string> convertedTypesFilter, bool isInclusive = false)
         {
-            var allConverters = TypeCache.GetTypesWithAttribute<BatchModeConverterClassInfo>();
-            var filteredList = new List<Type>(allConverters.Count);
             convertedTypesFilter ??= new List<string>();
+
+            var filteredConverters = new List<Type>();
 
             // early return
             if (isInclusive && convertedTypesFilter.Count == 0)
-                return filteredList; // nothing included in the list
+                return filteredConverters;
 
-            foreach (var converterType in allConverters)
+            using (UnityEngine.Pool.ListPool<BatchConverterType>.Get(out var filteredList))
             {
-                var converterInfo = converterType.GetCustomAttribute<BatchModeConverterClassInfo>();
-                if (containerName != converterInfo.containerName)
-                    continue;
+                var allConverters = TypeCache.GetTypesWithAttribute<BatchModeConverterClassInfo>();
+                foreach (var converterType in allConverters)
+                {
+                    var converterInfo = converterType.GetCustomAttribute<BatchModeConverterClassInfo>();
+                    if (containerName != converterInfo.containerName)
+                        continue;
 
-                var isTypeInFilteredList = convertedTypesFilter.Contains(converterInfo.converterType);
+                    var isTypeInFilteredList = convertedTypesFilter.Contains(converterInfo.converterType);
 
-                // add if inclusive and in the included list, add if exclusive and not in the excluded list
-                if (isInclusive == isTypeInFilteredList)
-                    filteredList.Add(converterType);
+                    // add if inclusive and in the included list, add if exclusive and not in the excluded list
+                    if (isInclusive == isTypeInFilteredList)
+                        filteredList.Add(new BatchConverterType(converterType));
+                }
+
+                // Sort using SortByCategory to match the Converter window behavior exactly
+                var sorted = filteredList.SortByCategory();
+
+                foreach (var category in sorted)
+                {
+                    foreach (var node in category.children)
+                        filteredConverters.Add(node.data.type);
+                }
+                return filteredConverters;
             }
-
-            return filteredList;
         }
 
         internal static Dictionary<string, List<string>> ParseArgs(string[] rawArgs)
@@ -325,12 +346,13 @@ namespace UnityEditor.Rendering.Universal
 
                     string scanStatus = null;
                     var scanFilePath = ScanToFile(FilterConverters(converter[0], filteredTypes, hasInclusive),
-                        scanFileName[0], status => scanStatus = status);
+                        GetCmdLineScanFilePath(scanFileName[0]), status => scanStatus = status);
 
                     ExitWhenDone(() => scanStatus != null, () =>
                     {
                         if (scanStatus == "Completed")
                         {
+                            Debug.Log($"ConverterCli: The scan results were written to {scanFilePath}");
                             EditorApplication.Exit(0);
                         }
                         else
@@ -393,7 +415,7 @@ namespace UnityEditor.Rendering.Universal
         /// </summary>
         /// <param name="converterTypes">The list of converters to run</param>
         /// <returns>False if there were errors.</returns>
-        internal static bool RunInBatchMode(List<Type> converterTypes, Action<string> onCompleted = null)
+        internal static bool RunInBatchMode(IReadOnlyList<Type> converterTypes, Action<string> onCompleted = null)
         {
             var convertersToExecute = CreateConverters(converterTypes, out var errors);
 
@@ -403,7 +425,7 @@ namespace UnityEditor.Rendering.Universal
         }
 
         // Instantiate the given converter types, reporting the ones we could not create
-        static List<IRenderPipelineConverter> CreateConverters(List<Type> converterTypes, out bool errors)
+        static List<IRenderPipelineConverter> CreateConverters(IReadOnlyList<Type> converterTypes, out bool errors)
         {
             List<IRenderPipelineConverter> converters = new();
 
@@ -441,7 +463,22 @@ namespace UnityEditor.Rendering.Universal
         // Some converters scan asynchronously, so the scan may still be running when this returns. onScanFinished is
         // invoked with "Completed", "Failed" if nothing could be scanned or the results could not be written, or
         // "Cancelled" if CancelScan was called before the converters finished.
-        internal static string ScanToFile(List<Type> converterTypes, string fileName, Action<string> onScanFinished = null)
+        // With synchronous set, the caller blocks the Editor, so converters must finish scanning before this returns.
+        internal static string ScanToFile(IReadOnlyList<Type> converterTypes, string fileName, Action<string> onScanFinished = null, bool synchronous = false)
+        {
+            var previousSynchronous = SearchServiceUtils.synchronous;
+            SearchServiceUtils.synchronous = synchronous;
+            try
+            {
+                return ScanToFileImpl(converterTypes, fileName, onScanFinished);
+            }
+            finally
+            {
+                SearchServiceUtils.synchronous = previousSynchronous;
+            }
+        }
+
+        static string ScanToFileImpl(IReadOnlyList<Type> converterTypes, string fileName, Action<string> onScanFinished)
         {
             if (s_CurrentScan != null)
                 throw new InvalidOperationException("A converter scan is already in progress.");
@@ -534,6 +571,13 @@ namespace UnityEditor.Rendering.Universal
                 CompleteScan(scan);
 
             return filePath;
+        }
+
+        // ScanToFile writes relative file names to Temp/, which Unity deletes when it exits, so from the command
+        // line they are resolved against the project root instead.
+        internal static string GetCmdLineScanFilePath(string fileName)
+        {
+            return Path.GetFullPath(Path.Combine(Path.GetDirectoryName(Application.dataPath), fileName));
         }
 
         internal static void CancelScan()
@@ -641,7 +685,20 @@ namespace UnityEditor.Rendering.Universal
                         if (!item.isEnabled)
                             continue;
 
-                        var status = converter.Convert(item, out var message);
+                        Status status;
+                        string message;
+                        try
+                        {
+                            status = converter.Convert(item, out message);
+                        }
+                        catch (Exception e)
+                        {
+                            // Runs after Scan returned, so an escaping exception would leave the batch hanging
+                            Debug.LogException(e);
+                            status = Status.Error;
+                            message = e.Message;
+                        }
+
                         switch (status)
                         {
                             case Status.Pending:
@@ -652,7 +709,9 @@ namespace UnityEditor.Rendering.Universal
                                 anyWarningsOrErrors = true;
                                 break;
                             case Status.Success:
-                                sb.AppendLine($"- {status}\t{converterType}\t{item.name}\t{item.info}");
+                                sb.AppendLine(string.IsNullOrEmpty(message)
+                                    ? $"- {status}\t{converterType}\t{item.name}\t{item.info}"
+                                    : $"- {status}\t{converterType}\t{item.name}\t{item.info}\t{message}");
                                 break;
                         }
                     }

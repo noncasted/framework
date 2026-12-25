@@ -38,12 +38,26 @@ Shader "Universal Render Pipeline/Complex Lit"
 
         [HDR] _EmissionColor("Color", Color) = (0,0,0)
         _EmissionMap("Emission", 2D) = "white" {}
+        [ToggleUI] _UseEmissionIntensity("Use Emission Intensity", Float) = 0.0
+        // Used only to serialize the LDR and HDR emissive color in the material UI,
+        // in the shader only the _EmissionColor should be used
+        [HideInInspector] _EmissionColorLDR("Color LDR", Color) = (1,1,1,1)
+        _EmissionIntensity("Emission Intensity", Float) = 1.0
+        _EmissionIntensityUnit("EmissionIntensity Unit", Int) = 0  // 0=Nits, 1=EV100
 
         _DetailMask("Detail Mask", 2D) = "white" {}
         _DetailAlbedoMapScale("Scale", Range(0.0, 2.0)) = 1.0
         _DetailAlbedoMap("Detail Albedo x2", 2D) = "linearGrey" {}
         _DetailNormalMapScale("Scale", Range(0.0, 2.0)) = 1.0
         [Normal] _DetailNormalMap("Normal Map", 2D) = "bump" {}
+
+        // Contact Shadow Offset
+        [ToggleUI] _ContactShadowOffset("Cast Offset Shadows", Float) = 0.0
+        [Enum(Small Scale, 0, Large Scale, 1)] _ContactShadowOffsetScaleMode("Scale", Float) = 0.0
+        _ContactShadowOffsetMap("Contact Shadow Offset", 2D) = "linearGrey" {}
+        _ContactShadowOffsetSmallAmount("Contact Shadow Offset (Small Scale)", Range(-0.12, 0.12)) = 0.0
+        _ContactShadowOffsetLargeAmount("Contact Shadow Offset (Large Scale)", Range(-6.0, 6.0)) = 0.0
+        _ContactShadowOffsetCenter("Contact Shadow Offset Center", Range(0.0, 1.0)) = 0.5
 
         [ToggleUI] _ClearCoat("Clear Coat", Float) = 0.0
         _ClearCoatMap("Clear Coat Map", 2D) = "white" {}
@@ -143,6 +157,7 @@ Shader "Universal Render Pipeline/Complex Lit"
             #pragma multi_compile _ META_QUEST_LIGHTUNROLL
 #endif
             #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE _MAIN_LIGHT_SHADOWS_SCREEN
+            #pragma multi_compile _ _SHADOW_RECEIVER_NORMAL_BIAS
             #pragma multi_compile _ _ADDITIONAL_LIGHTS_VERTEX
             #pragma multi_compile_fragment _ _ADDITIONAL_LIGHTS
             #pragma multi_compile _ _LIGHT_FALLOFF_QUADRATIC
@@ -159,13 +174,15 @@ Shader "Universal Render Pipeline/Complex Lit"
             #pragma multi_compile_fragment _ _REFLECTION_PROBE_ATLAS
             #pragma multi_compile_fragment _ _SCREEN_SPACE_REFLECTION
             #pragma multi_compile_fragment _ _SHADOWS_SOFT _SHADOWS_SOFT_LOW _SHADOWS_SOFT_MEDIUM _SHADOWS_SOFT_HIGH
+            #pragma multi_compile_fragment _ _MAIN_LIGHT_SHADOWS_SOFT_KERNEL_RADIUS
+            #pragma multi_compile_fragment _ _ADDITIONAL_LIGHT_SHADOWS_SOFT_KERNEL_RADIUS
+            #pragma multi_compile_fragment _ _SHADOWS_PCSS
             #pragma multi_compile_fragment _ _SCREEN_SPACE_OCCLUSION
             #pragma multi_compile_fragment _ _SCREEN_SPACE_IRRADIANCE
             #pragma multi_compile_fragment _ _DBUFFER_MRT1 _DBUFFER_MRT2 _DBUFFER_MRT3
             #pragma multi_compile_fragment _ _LIGHT_COOKIES
             #pragma multi_compile _ _EXPOSURE
-            #pragma multi_compile_fragment _ _VOLUMETRIC_FOG
-            #pragma multi_compile_fragment _FOG_ANALYTIC _FOG_VOLUMETRIC
+            #pragma multi_compile_fragment _ _FOG_VOLUMETRIC
             #pragma shader_feature_local_fragment _TRANSPARENT_RECEIVE_FOG
             #include_with_pragmas "Packages/com.unity.render-pipelines.core/ShaderLibrary/FoveatedRenderingKeywords.hlsl"
             #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/RenderingLayers.hlsl"
@@ -179,7 +196,6 @@ Shader "Universal Render Pipeline/Complex Lit"
             #pragma multi_compile _ LIGHTMAP_ON
             #pragma multi_compile_fragment _ LIGHTMAP_BICUBIC_SAMPLING
             #pragma multi_compile_fragment _ REFLECTION_PROBE_ROTATION
-            #pragma multi_compile _ DYNAMICLIGHTMAP_ON
             #pragma multi_compile _ USE_LEGACY_LIGHTMAPS
             #pragma multi_compile _ LOD_FADE_CROSSFADE
             #pragma multi_compile_fragment _ DEBUG_DISPLAY
@@ -213,8 +229,10 @@ Shader "Universal Render Pipeline/Complex Lit"
             ZTest LEqual
             ColorMask 0
             Cull[_Cull]
+            ZClip [_ZClip]
 
             HLSLPROGRAM
+            #define _SHADOW_CASTER_ZCLIP 1
             #pragma target 2.0
 
             // -------------------------------------
@@ -238,6 +256,7 @@ Shader "Universal Render Pipeline/Complex Lit"
 
             // This is used during shadow map generation to differentiate between directional and punctual light shadows, as they use different formulas to apply Normal Bias
             #pragma multi_compile_vertex _ _CASTING_PUNCTUAL_LIGHT_SHADOW
+            #pragma multi_compile_vertex _ _SHADOW_RECEIVER_NORMAL_BIAS
 
             // -------------------------------------
             // Includes
@@ -298,12 +317,14 @@ Shader "Universal Render Pipeline/Complex Lit"
             // -------------------------------------
             // Universal Pipeline keywords
             #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE _MAIN_LIGHT_SHADOWS_SCREEN
+            #pragma multi_compile _ _SHADOW_RECEIVER_NORMAL_BIAS
             //#pragma multi_compile _ _ADDITIONAL_LIGHTS_VERTEX _ADDITIONAL_LIGHTS
             //#pragma multi_compile _ _ADDITIONAL_LIGHT_SHADOWS
             #pragma multi_compile_fragment _ _REFLECTION_PROBE_BLENDING
             #pragma multi_compile_fragment _ _REFLECTION_PROBE_BOX_PROJECTION
             #pragma multi_compile_fragment _ _SCREEN_SPACE_REFLECTION
             #pragma multi_compile_fragment _ _SHADOWS_SOFT _SHADOWS_SOFT_LOW _SHADOWS_SOFT_MEDIUM _SHADOWS_SOFT_HIGH
+            #pragma multi_compile_fragment _ _MAIN_LIGHT_SHADOWS_SOFT_KERNEL_RADIUS
             #pragma multi_compile_fragment _ _DBUFFER_MRT1 _DBUFFER_MRT2 _DBUFFER_MRT3
             #pragma multi_compile_fragment _ _RENDER_PASS_ENABLED
             #pragma multi_compile_fragment _ _CLUSTER_LIGHT_LOOP
@@ -320,7 +341,6 @@ Shader "Universal Render Pipeline/Complex Lit"
             #pragma multi_compile _ LIGHTMAP_ON
             #pragma multi_compile_fragment _ LIGHTMAP_BICUBIC_SAMPLING
             #pragma multi_compile_fragment _ REFLECTION_PROBE_ROTATION
-            #pragma multi_compile _ DYNAMICLIGHTMAP_ON
             #pragma multi_compile _ USE_LEGACY_LIGHTMAPS
             #pragma multi_compile _ LOD_FADE_CROSSFADE
             #pragma multi_compile_fragment _ _GBUFFER_NORMALS_OCT
@@ -555,6 +575,51 @@ Shader "Universal Render Pipeline/Complex Lit"
 
             #include "Packages/com.unity.render-pipelines.universal/Shaders/LitInput.hlsl"
             #include_with_pragmas "Packages/com.unity.render-pipelines.universal/Shaders/Utils/ObjectMotionVectors.hlsl"
+            ENDHLSL
+        }
+
+        // Writes the material's offset of the depth that screen space contact shadows march against.
+        Pass
+        {
+            Name "ContactShadowOffset"
+            Tags
+            {
+                "LightMode" = "ContactShadowOffset"
+            }
+
+            // -------------------------------------
+            // Render State Commands
+            ZWrite Off
+            ZTest Equal
+            Cull[_Cull]
+
+            HLSLPROGRAM
+            #pragma target 2.0
+
+            // -------------------------------------
+            // Shader Stages
+            #pragma vertex ContactShadowOffsetVertex
+            #pragma fragment ContactShadowOffsetFragment
+
+            // -------------------------------------
+            // Material Keywords
+            #pragma shader_feature_local _ALPHATEST_ON
+            #pragma shader_feature_local _PARALLAXMAP
+            #pragma shader_feature_local_fragment _SMOOTHNESS_TEXTURE_ALBEDO_CHANNEL_A
+
+            // -------------------------------------
+            // Unity defined keywords
+            #pragma multi_compile _ LOD_FADE_CROSSFADE
+
+            //--------------------------------------
+            // GPU Instancing
+            #pragma multi_compile_instancing
+            #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DOTS.hlsl"
+
+            // -------------------------------------
+            // Includes
+            #include "Packages/com.unity.render-pipelines.universal/Shaders/LitInput.hlsl"
+            #include "Packages/com.unity.render-pipelines.universal/Shaders/ContactShadowOffsetPass.hlsl"
             ENDHLSL
         }
     }

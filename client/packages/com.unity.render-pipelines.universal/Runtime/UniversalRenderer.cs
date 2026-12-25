@@ -147,7 +147,26 @@ namespace UnityEngine.Rendering.Universal
         DepthOnlyPass m_DepthPrepass;
         DepthNormalOnlyPass m_DepthNormalPrepass;
         MotionVectorRenderPass m_MotionVectorPass;
-        ShadowPassGroup m_ShadowPassGroup;
+        // Shadow passes per stack camera (0 is the base camera, i + 1 is overlay i), only used with Quad Views shadow map caching in XR.
+        // Otherwise, every camera uses index 0.
+        readonly List<ShadowPassGroup> m_ShadowPassGroups = new List<ShadowPassGroup>();
+#if URP_SHADOW_CACHING
+        AdditionalLightShadowMapCache m_AdditionalLightShadowMapCache;
+
+        internal AdditionalLightShadowMapCache additionalLightShadowMapCache
+        {
+            get => m_AdditionalLightShadowMapCache;
+            set => m_AdditionalLightShadowMapCache = value;
+        }
+
+        MainLightShadowMapCache m_MainLightShadowMapCache;
+
+        internal MainLightShadowMapCache mainLightShadowMapCache
+        {
+            get => m_MainLightShadowMapCache;
+            set => m_MainLightShadowMapCache = value;
+        }
+#endif
         GBufferPass m_GBufferPass;
         DeferredPass m_DeferredPass;
         DrawObjectsPass m_RenderOpaqueForwardOnlyPass;
@@ -195,6 +214,9 @@ namespace UnityEngine.Rendering.Universal
         bool m_ShadowmapStencil;
         StencilState m_DefaultStencilState;
         LightCookieManager m_LightCookieManager;
+#if VOLUMETRIC_FOG
+        FogVolumeManager m_FogVolumeManager;
+#endif
         IntermediateTextureMode m_IntermediateTextureMode;
 
         // Materials used in URP Scriptable Render Passes
@@ -217,8 +239,9 @@ namespace UnityEngine.Rendering.Universal
         internal bool postProcessEnabled { get; set; }
 
         internal DeferredLights deferredLights { get => m_DeferredLights; }
-#if VOLUMETRIC_FOG
         internal ForwardLights forwardLights { get => m_ForwardLights; }
+#if VOLUMETRIC_FOG
+        internal FogVolumeManager fogVolumeManager { get => m_FogVolumeManager; }
 #endif
         internal LayerMask prepassLayerMask { get; set; }
         internal LayerMask opaqueLayerMask { get; set; }
@@ -321,8 +344,23 @@ namespace UnityEngine.Rendering.Universal
                     settings.atlas.resolution = asset.additionalLightsCookieResolution;
                 }
 
+#if VOLUMETRIC_FOG
+                foreach (var feature in rendererFeatures)
+                {
+                    if (feature is VolumetricFogRendererFeature)
+                    {
+                        settings.atlas.useMipMaps = true;
+                        break;
+                    }
+                }
+#endif
+
                 m_LightCookieManager = new LightCookieManager(ref settings);
             }
+
+#if VOLUMETRIC_FOG
+            m_FogVolumeManager = new FogVolumeManager();
+#endif
 
             this.stripShadowsOffVariants = data.stripShadowsOffVariants;
             this.stripAdditionalLightOffVariants = data.stripAdditionalLightOffVariants;
@@ -335,7 +373,7 @@ namespace UnityEngine.Rendering.Universal
 
             ForwardLights.InitParams forwardInitParams;
             forwardInitParams.lightCookieManager = m_LightCookieManager;
-            forwardInitParams.forwardPlus = data.renderingMode == RenderingMode.DeferredPlus || data.renderingMode == RenderingMode.ForwardPlus;
+            forwardInitParams.clustering = data.renderingMode == RenderingMode.DeferredPlus || data.renderingMode == RenderingMode.ForwardPlus;
             m_ForwardLights = new ForwardLights(forwardInitParams);
             //m_DeferredLights.LightCulling = data.lightCulling;
             this.m_RenderingMode = data.renderingMode;
@@ -368,7 +406,11 @@ namespace UnityEngine.Rendering.Universal
             }
 
             m_ExposurePass = new ExposurePass();
-            m_ShadowPassGroup = new ShadowPassGroup();
+            m_ShadowPassGroups.Add(new ShadowPassGroup());
+#if URP_SHADOW_CACHING
+            m_AdditionalLightShadowMapCache = new AdditionalLightShadowMapCache(ShadowMapCacheLightRegistry.lights);
+            m_MainLightShadowMapCache = new MainLightShadowMapCache(ShadowMapCacheLightRegistry.lights);
+#endif
 #if ENABLE_VR && ENABLE_XR_MODULE
             m_XROcclusionMeshPass = new XROcclusionMeshPass(RenderPassEvent.BeforeRenderingOpaques);
             // Schedule XR copydepth right after m_FinalBlitPass
@@ -509,13 +551,34 @@ namespace UnityEngine.Rendering.Universal
         protected override void Dispose(bool disposing)
         {
             m_ForwardLights.Cleanup();
+#if VOLUMETRIC_FOG
+            m_FogVolumeManager.Dispose();
+#endif
             m_GlobalShaderVariablesUploader?.Release();
+#if URP_SHADOW_CACHING
+            if (m_AdditionalLightShadowMapCache != null)
+            {
+                while (m_AdditionalLightShadowMapCache.isFrameOpen)
+                    m_AdditionalLightShadowMapCache.EndFrame();
+                m_AdditionalLightShadowMapCache.Dispose();
+                m_AdditionalLightShadowMapCache = null;
+            }
+
+            if (m_MainLightShadowMapCache != null)
+            {
+                while (m_MainLightShadowMapCache.isFrameOpen)
+                    m_MainLightShadowMapCache.EndFrame();
+                m_MainLightShadowMapCache.Dispose();
+                m_MainLightShadowMapCache = null;
+            }
+#endif
 
             m_FinalBlitPass?.Dispose();
             m_OffscreenUICoverPrepass?.Dispose();
             m_DrawOffscreenUIPass?.Dispose();
             m_DrawOverlayUIPass?.Dispose();
-            m_ShadowPassGroup.Dispose();
+            foreach (var shadowPassGroup in m_ShadowPassGroups)
+                shadowPassGroup.Dispose();
             m_CopyDepthPass?.Dispose();
 #if UNITY_EDITOR
             m_FinalDepthCopyPass?.Dispose();
@@ -559,7 +622,17 @@ namespace UnityEngine.Rendering.Universal
 
         internal override void ReleaseRenderTargets()
         {
-            m_ShadowPassGroup.ReleaseRenderTargets();
+            foreach (var shadowPassGroup in m_ShadowPassGroups)
+                shadowPassGroup.ReleaseRenderTargets();
+        }
+
+        ShadowPassGroup GetShadowPassGroup(UniversalCameraData cameraData, UniversalShadowData shadowData)
+        {
+            int stackCameraIndex = shadowData.shadowMapCachingEnabled ? cameraData.xrUniversal.stackCameraIndex : 0;
+            while (m_ShadowPassGroups.Count <= stackCameraIndex)
+                m_ShadowPassGroups.Add(new ShadowPassGroup());
+
+            return m_ShadowPassGroups[stackCameraIndex];
         }
 
         /// <summary>
@@ -714,7 +787,7 @@ namespace UnityEngine.Rendering.Universal
         // Over time, more settings should be folded into these structs so that the recording methods are fully
         // decoupled from scattered state.
 
-        // Aggregates decisions regarding which rendering stages will actually execute this frame. Derived from
+        // Aggregates decisions regarding which rendering stages will actually execute this frame, and their targets. Derived from
         // camera settings, culling masks, shadow distance, and technique requirements (e.g. depth priming).
         struct RenderStages
         {
@@ -723,6 +796,8 @@ namespace UnityEngine.Rendering.Universal
             internal bool drawOpaquePass;
             internal bool drawTransparentPass;
             internal bool drawDeferredLightingPass;
+
+            internal bool depthTextureProducedByPrepass;
         }
 
         // Aggregates texture and resource requirements declared by ScriptableRenderPasses and internal features.
@@ -905,7 +980,7 @@ namespace UnityEngine.Rendering.Universal
             bool requiresBlitForOffscreenCamera = applyPostProcessing || renderPassInputs.requiresColorTexture || requiresExplicitMsaaResolve || !cameraData.isDefaultViewport || requestedColorHistory;
 
             if (isOffscreenRender)
-                return requiresBlitForOffscreenCamera;
+                return requiresBlitForOffscreenCamera || isScaledRender;
 
             return requiresBlitForOffscreenCamera || isScaledRender || isScalableBufferManagerUsed || cameraData.isHdrEnabled ||
                 !isCompatibleBackbufferTextureDimension || isCapturing || cameraData.requireSrgbConversion;

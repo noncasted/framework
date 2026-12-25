@@ -11,8 +11,10 @@ half4 UniversalFragmentMetaLit(Varyings input) : SV_Target
 
     BRDFData brdfData = InitializeBRDFData(surfaceData, IsSpecularSetup(), UseAlphaPremultiply());
 
+    half3 diffuseAlbedo = brdfData.diffuse * PI;
+
     MetaInput metaInput;
-    metaInput.Albedo = brdfData.diffuse + brdfData.specular * brdfData.roughness * 0.5;
+    metaInput.Albedo = diffuseAlbedo + brdfData.specular * brdfData.roughness * 0.5;
     metaInput.Emission = surfaceData.emission;
     return UniversalFragmentMeta(input, metaInput);
 }

@@ -16,6 +16,7 @@ namespace UnityEditor.Rendering.Universal
     [CustomEditor(typeof(Camera))]
     [SupportedOnRenderPipeline(typeof(UniversalRenderPipelineAsset))]
     [CanEditMultipleObjects]
+    [URPHelpURL("urp/urp-cameras-landing")]
     class UniversalRenderPipelineCameraEditor : Editor
     {
         ReorderableList m_LayerList;
@@ -158,7 +159,7 @@ namespace UnityEditor.Rendering.Universal
                     }
 
                     errorContent = L10n.TextContentWithIcon("",
-                        $"The camera: {cam.name} is using a renderer of type {renderer.GetType().Name} which does not support Overlay cameras in it's current state.", CoreEditorStyles.iconFail, null);
+                        $"The camera: {cam.name} is using a renderer of type {renderer.GetType().Name} which does not support Overlay cameras in its current state.", CoreEditorStyles.iconFail, null);
                 }
                 else if (m_NotSupportedOverlayCameras.Contains(cam))
                 {
@@ -538,7 +539,7 @@ namespace UnityEditor.Rendering.Universal
                 {
                     if (m_NotSupportedOverlayCameras.Contains(selectedCameraInStack))
                     {
-                        var message = "This camera uses a renderer which does not support Overlays in it's current state.";
+                        var message = "This camera uses a renderer which does not support Overlays in its current state.";
                         EditorGUILayout.HelpBox(message, MessageType.Error);
                     }
                 }

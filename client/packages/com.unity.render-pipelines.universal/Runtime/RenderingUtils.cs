@@ -90,21 +90,28 @@ namespace UnityEngine.Rendering.Universal
             get
             {
                 // - On WebGL and GL older than 4.3, SSBOs are not supported
-                // - On GLES3 and Switch, SSBOs can be slower than UBOs/ConstantBuffers even when the data access is non-uniform across the warps
+                // - On GLES3, SSBOs can be slower than UBOs/ConstantBuffers even when the data access is non-uniform across the warps
                 var type = SystemInfo.graphicsDeviceType;
-                return type != GraphicsDeviceType.OpenGLES3 && type != GraphicsDeviceType.OpenGLCore && type != GraphicsDeviceType.Switch;
+                return type != GraphicsDeviceType.OpenGLES3 && type != GraphicsDeviceType.OpenGLCore;
             }
         }
 
         // Persistent CBUFFERs exist on C# side as Graphics/ComputeBuffer and are filled with SetData(), unlike transient CBUFFERs that have no real existence on C# side
+        // Must be kept in sync with URP_PERSISTENT_CONSTANT_BUFFERS_ACTIVE in GlobalShaderVariables.hlsl
         internal static bool usePersistentConstantBuffer
         {
             get
             {
-                // - On GLES3 non-WebGL, CBs are disabled (not even transient, see LIGHT_SHADOWS_NO_CBUFFER) due to Adreno perf issues with large CBs
-                // - On WebGL, CBs remains temporarily transient due to a graphics buffer bug
+                // - On GLES3 non-WebGL, CBs are disabled (not even transient, see URP_PERSISTENT_CONSTANT_BUFFERS_ACTIVE) due to Adreno perf issues with large CBs
+                // - WebGL reports as GLES3 but keeps its light data in CBs, so it uses the persistent CB path too
                 // - Everywhere else we use the persistent CB path for optimal performance at shader setup on native engine side.
-                return SystemInfo.graphicsDeviceType != GraphicsDeviceType.OpenGLES3;
+                // The shaders get UNITY_PLATFORM_WEBGL from the build target, so in the Editor this follows the active build target.
+#if UNITY_EDITOR
+                bool isWebGL = UnityEditor.EditorUserBuildSettings.activeBuildTarget == UnityEditor.BuildTarget.WebGL;
+#else
+                bool isWebGL = Application.platform == RuntimePlatform.WebGLPlayer;
+#endif
+                return SystemInfo.graphicsDeviceType != GraphicsDeviceType.OpenGLES3 || isWebGL;
             }
         }
 
@@ -119,18 +126,26 @@ namespace UnityEngine.Rendering.Universal
         /// </summary>
         /// <param name="requirements">The pass input requirements.</param>
         /// <param name="renderPassEvent">The event at which the pass runs. When only Depth (or Motion) is requested without Normal, a pass before or at BeforeRenderingOpaques gets a prepass instead of a depth copy, so it remains compatible.</param>
+        /// <param name="usesDeferredLighting">True when the renderer actually runs the Deferred (or Deferred+) path this frame (UniversalRenderer.usesDeferredLighting, not the requested mode).</param>
         /// <remarks>
         /// This method mirrors how the render pipeline fulfills pass input requirements. Keep it in sync with pipeline behavior:
         /// <list type="bullet">
         /// <item><b>Color:</b> The pipeline adds a copy color pass and exposes the result as a global texture. That store/load cannot stay on tile and triggers Tile-Only validation.</item>
         /// <item><b>Depth without Normal:</b> The pipeline fulfills depth-only by adding a depth copy pass when the pass runs after opaque. When the pass runs at or before BeforeRenderingOpaques, the pipeline adds a prepass instead, which is compatible.</item>
         /// <item><b>Motion without Normal:</b> Motion implies depth; same as Depth without Normal with respect to prepass vs copy and renderPassEvent.</item>
+        /// <item><b>Deferred:</b> The prepass always renders into the camera depth attachment (so the GBuffer pass can reuse it), never directly into the camera depth texture.
+        /// Any Depth, Normal or Motion requirement therefore results in a depth copy that samples the on-tile depth attachment, which triggers Tile-Only validation.</item>
         /// </list>
         /// When adding or changing requirements or pipeline behavior, update this method and the corresponding editor validation (e.g. FullScreenPassRendererFeatureEditor) so they stay consistent.
         /// </remarks>
-        internal static bool IsCompatibleWithTileOnlyMode(ScriptableRenderPassInput requirements, RenderPassEvent renderPassEvent)
+        internal static bool IsCompatibleWithTileOnlyMode(ScriptableRenderPassInput requirements, RenderPassEvent renderPassEvent, bool usesDeferredLighting)
         {
             if ((requirements & ScriptableRenderPassInput.Color) != ScriptableRenderPassInput.None)
+                return false;
+            // Deferred: the camera depth texture can only be produced by copying the depth attachment (see UniversalRenderer CalculateDepthCopySchedules),
+            // regardless of renderPassEvent or whether Normal is requested.
+            const ScriptableRenderPassInput k_DepthDependentInputs = ScriptableRenderPassInput.Depth | ScriptableRenderPassInput.Normal | ScriptableRenderPassInput.Motion;
+            if (usesDeferredLighting && (requirements & k_DepthDependentInputs) != ScriptableRenderPassInput.None)
                 return false;
             // Depth without Normal: pipeline uses a depth copy when the pass runs after opaque; when pass is before or at opaque, pipeline adds a prepass instead (compatible).
             if ((requirements & ScriptableRenderPassInput.Depth) != ScriptableRenderPassInput.None && (requirements & ScriptableRenderPassInput.Normal) == ScriptableRenderPassInput.None
@@ -214,12 +229,65 @@ namespace UnityEngine.Rendering.Universal
             cmd.SetGlobalVector(Shader.PropertyToID("_ScaleBiasRt"), scaleBiasRt);
         }
 
-        internal static void SetupOffscreenUIViewportParams(Material material, ref Rect pixelRect, bool isRenderToBackBufferTarget)
+        // Returns the size of the backbuffer the camera renders to, in pixels.
+        internal static Vector2Int GetScreenBackbufferSize(Camera camera)
+        {
+            // Screen.width/height only ever describe the main display, so cameras targeting a secondary
+            // display need to query that display instead.
+            //
+            // UUM-149562: on QNX and Embedded Linux the graphics backend still reports the main display's
+            // resolution for the backbuffer of a secondary display. Returning the secondary display's real
+            // resolution here would no longer match what the backend reports, the render pass would fail
+            // validation and the secondary display would stop rendering altogether. Falling back to the main
+            // display size keeps those platforms rendering as usual. Remove the platform exclusions
+            // above once the backend reports per-display backbuffer dimensions.
+#if ENABLE_MULTIPLE_DISPLAYS && !UNITY_QNX && !UNITY_EMBEDDED_LINUX
+            int targetDisplay = camera.targetDisplay;
+            var displays = Display.displays;
+            int displayQueryStartIndex = 1;
+#if UNITY_ANDROID_RENDERSERVICE && !UNITY_EDITOR
+            // Screen API behaves differently with URS, so use the value from target display for all indices
+            displayQueryStartIndex = 0;
+#endif
+            if (targetDisplay >= displayQueryStartIndex && targetDisplay < displays.Length)
+                return new Vector2Int(displays[targetDisplay].renderingWidth, displays[targetDisplay].renderingHeight);
+#endif
+            return new Vector2Int(Screen.width, Screen.height);
+        }
+
+        // The camera's _ZBufferParams, with the reversed-Z flip.
+        internal static Vector4 ComputeZBufferParams(Camera camera)
+        {
+            float far = camera.farClipPlane;
+            float invNear = Mathf.Approximately(camera.nearClipPlane, 0.0f) ? 0.0f : 1.0f / camera.nearClipPlane;
+            float invFar = Mathf.Approximately(far, 0.0f) ? 0.0f : 1.0f / far;
+
+            // From http://www.humus.name/temp/Linearize%20depth.txt
+            // But as depth component textures on OpenGL always return in 0..1 range (as in D3D), we have to use
+            // the same constants for both D3D and OpenGL here.
+            // D3D is this:
+            float zc0 = 1.0f - far * invNear;
+            float zc1 = far * invNear;
+
+            Vector4 zBufferParams = new Vector4(zc0, zc1, zc0 * invFar, zc1 * invFar);
+
+            if (SystemInfo.usesReversedZBuffer)
+            {
+                zBufferParams.y += zBufferParams.x;
+                zBufferParams.x = -zBufferParams.x;
+                zBufferParams.w += zBufferParams.z;
+                zBufferParams.z = -zBufferParams.z;
+            }
+
+            return zBufferParams;
+        }
+
+        internal static void SetupOffscreenUIViewportParams(UniversalCameraData cameraData, Material material, ref Rect pixelRect, bool isRenderToBackBufferTarget)
         {
             Vector4 offscreenUIViewportParams = new Vector4(0f, 0f, 1f, 1f);
             if (isRenderToBackBufferTarget)
             {
-                var rcpScreenSize = new Vector2(1f / Screen.width, 1f / Screen.height);
+                var rcpScreenSize = new Vector2(1f / cameraData.backbufferWidth, 1f / cameraData.backbufferHeight);
                 offscreenUIViewportParams = new Vector4(pixelRect.x * rcpScreenSize.x, pixelRect.y * rcpScreenSize.y, pixelRect.width * rcpScreenSize.x, pixelRect.height * rcpScreenSize.y);
             }
             material.SetVector(ShaderPropertyId.offscreenUIViewportParams, offscreenUIViewportParams);
@@ -268,6 +336,12 @@ namespace UnityEngine.Rendering.Universal
             cmd.DrawRendererList(rl);
         }
 
+        // Material alpha clipping relies on _AlphaToMaskAvailable to know whether AlphaToMask may be active.
+        internal static void SetAlphaToMaskAvailable(RasterCommandBuffer cmd, bool enabled)
+        {
+            cmd.SetGlobalFloat(ShaderPropertyId.alphaToMaskAvailable, enabled ? 1.0f : 0.0f);
+        }
+
         static readonly ShaderTagId[] s_ShaderTagValues = new ShaderTagId[1];
         static readonly RenderStateBlock[] s_RenderStateBlocks = new RenderStateBlock[1];
         // Create a RendererList using a RenderStateBlock override is quite common so we have this optimized utility function for it
@@ -284,6 +358,27 @@ namespace UnityEngine.Rendering.Universal
                 isPassTagName = false
             };
             rl = renderGraph.CreateRendererList(param);
+        }
+
+        internal static ulong GetSceneCullingMaskFromCamera(Camera camera)
+        {
+#if UNITY_EDITOR
+            if (camera.overrideSceneCullingMask != 0)
+                return camera.overrideSceneCullingMask;
+
+            if (camera.scene.IsValid())
+                return UnityEditor.SceneManagement.EditorSceneManager.GetSceneCullingMask(camera.scene);
+
+            switch (camera.cameraType)
+            {
+                case CameraType.SceneView:
+                    return UnityEditor.SceneManagement.SceneCullingMasks.MainStageSceneViewObjects;
+                default:
+                    return UnityEditor.SceneManagement.SceneCullingMasks.GameViewObjects;
+            }
+#else
+            return 0;
+#endif
         }
 
         // Caches render texture format support. SystemInfo.SupportsRenderTextureFormat allocates memory due to boxing.
@@ -728,7 +823,7 @@ namespace UnityEngine.Rendering.Universal
         /// </summary>
         internal static void AddStaleResourceToPoolOrRelease(TextureDesc desc, RTHandle handle)
         {
-            if (!UniversalRenderPipeline.s_RTHandlePool.AddResourceToPool(desc, handle, Time.frameCount))
+            if (!UniversalRenderPipeline.s_RTHandlePool.AddResourceToPool(desc, handle, UniversalRenderPipeline.resourcePoolFrameIndex))
                 RTHandles.Release(handle);
         }
 

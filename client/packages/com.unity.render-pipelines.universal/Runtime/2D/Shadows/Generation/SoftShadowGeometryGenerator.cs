@@ -628,8 +628,9 @@ namespace UnityEngine.Rendering.Universal
             return bounds;
         }
 
-        // Mirrors ShadowUtility.GenerateInteriorMesh's tessellation. Not a call to it: that function
-        // is Burst-typed to ShadowMeshVertex and appends into Legacy's buffers.
+        // Tessellates the fill like ShadowUtility.GenerateInteriorMesh, but is not a call to it: that
+        // function is Burst-typed to ShadowMeshVertex and appends into Legacy's buffers. The two differ
+        // on open chains. Legacy leaves an open chain unfilled (UUM-163355), but this one closes it.
         // Each ring is walked through its v0s with wraparound, exactly as EmitShape and OutlineBounds
         // walk it, so the fill closes an open ring the same way the projected outline does and never
         // reaches past the bounds. Vertices are remapped to a compact range because outline vertex

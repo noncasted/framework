@@ -117,6 +117,7 @@ void InitializeInputData(SpeedTreeVertexOutput input, half3 normalTS, out InputD
         inputData.viewDirectionWS = input.viewDirWS;
     #endif
     inputData.normalWS = NormalizeNormalPerPixel(inputData.normalWS, UseNormalMap());
+    inputData.geometricNormalWS = input.normalWS.xyz;
     inputData.viewDirectionWS = SafeNormalize(inputData.viewDirectionWS);
 
     #if USE_VERTEX_SHADOW_COORD_INTERPOLATOR
@@ -162,6 +163,9 @@ half4 SpeedTree7Frag(SpeedTreeVertexOutput input) : SV_Target
 
     #ifdef SPEEDTREE_ALPHATEST
         diffuse.a = AlphaDiscard(diffuse.a, _Cutoff);
+    #elif !defined(GBUFFER)
+        // UUM-155486: PowerVR Vulkan drops depth for alpha-to-coverage draws without a discard; this clip never fires
+        clip(diffuse.a);
     #endif
 
     LODFadeCrossFade(input.clipPos);
@@ -220,13 +224,14 @@ half4 SpeedTree7Frag(SpeedTreeVertexOutput input) : SV_Target
     surfaceData.normalTS = normalTs;
 
     #ifdef GBUFFER
-        URP_LIGHT_ACCUM4 color = URP_LIGHT_ACCUM4(inputData.bakedGI * diffuseColor.rgb, diffuse.a);
+        half3 lambertBrdf = diffuseColor.rgb * INV_PI;
+        URP_LIGHT_ACCUM4 color = URP_LIGHT_ACCUM4(lambertBrdf * inputData.bakedGI, diffuse.a);
         surfaceData.occlusion = 1.0;
         return PackGBuffersSurfaceData(surfaceData, inputData, ClampExposed(inputData.preExposureMultiplier * color.rgb), ReceiveShadows());
     #else
         URP_LIGHT_ACCUM4 color = UniversalFragmentBlinnPhong(inputData, surfaceData,
             UseSpecGlossMap() || UseSpecularColor(), UseAlphaPremultiply(),
-            ReceiveShadows(), IsSurfaceTypeTransparent(), input.normalWS.xyz);
+            ReceiveShadows(), IsSurfaceTypeTransparent());
         color.rgb = ClampExposed(inputData.preExposureMultiplier * BlendDistanceFog(color.rgb, input.clipPos));
         color.a = OutputAlpha(color.a, _Surface);
         return color;

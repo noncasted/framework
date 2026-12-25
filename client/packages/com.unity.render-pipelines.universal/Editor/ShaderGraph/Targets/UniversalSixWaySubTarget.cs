@@ -349,7 +349,7 @@ namespace UnityEditor.Rendering.Universal.ShaderGraph
                 if (((target.activeSubTarget as UniversalSixWaySubTarget)?.receiveFog ?? false) && (target.surfaceType == SurfaceType.Transparent || target.allowMaterialOverride))
                 {
                     result.defines.Add(CoreKeywordDescriptors.ReceiveFog, 1);
-                    result.keywords.Add(CoreKeywordDescriptors.FogMode);
+                    result.keywords.Add(CoreKeywordDescriptors.VolumetricFog);
                 }
 
                 CorePasses.AddTargetSurfaceControlsToPass(ref result, target);
@@ -444,7 +444,6 @@ namespace UnityEditor.Rendering.Universal.ShaderGraph
                 StructFields.Varyings.normalWS,
                 StructFields.Varyings.tangentWS,                        // needed for vertex lighting
                 UniversalStructFields.Varyings.staticLightmapUV,
-                UniversalStructFields.Varyings.dynamicLightmapUV,
                 UniversalStructFields.Varyings.sh,
                 UniversalStructFields.Varyings.probeOcclusion,
                 UniversalStructFields.Varyings.fogFactorAndVertexLight, // fog and vertex lighting, vert input is dependency
@@ -505,15 +504,18 @@ namespace UnityEditor.Rendering.Universal.ShaderGraph
             {
                 { CoreKeywordDescriptors.Exposure },
                 { CoreKeywordDescriptors.MainLightShadows },
+                { CoreKeywordDescriptors.ShadowReceiverNormalBias },
                 { CoreKeywordDescriptors.AdditionalLights },
                 { CoreKeywordDescriptors.LightFalloffQuadratic },
                 { CoreKeywordDescriptors.AdditionalLightShadows },
                 { CoreKeywordDescriptors.ShadowsSoft },
+                { CoreKeywordDescriptors.MainLightShadowsSoftKernelRadius },
+                { CoreKeywordDescriptors.AdditionalLightShadowsSoftKernelRadius },
+                { CoreKeywordDescriptors.ShadowsPCSS },
                 { CoreKeywordDescriptors.ShadowsShadowmask },
                 { CoreKeywordDescriptors.LightLayers },
                 { CoreKeywordDescriptors.DebugDisplay },
                 { CoreKeywordDescriptors.LightCookies },
-                { CoreKeywordDescriptors.VolumetricFog },
                 { CoreKeywordDescriptors.ClusterLightLoop },
             };
 

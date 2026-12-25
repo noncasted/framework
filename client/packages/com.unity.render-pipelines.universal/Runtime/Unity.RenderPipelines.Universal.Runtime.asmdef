@@ -15,7 +15,10 @@
         "GUID:c49c619b6af2be941af9bcbca2641964",
         "GUID:b5b1bcf1950c2204f8e3959f64726eab",
         "GUID:e5b1192ba6705cb48be174012f9f35f8",
-        "Unity.Collections"
+        "GUID:65f885ff41204234be23cc2446e7bb85",
+        "Unity.Collections",
+        "GUID:c3f223ed3c3b43aba1dbb7a1aa52dc47",
+        "Unity.RenderPipelines.Core.ShadowMapCache.Runtime"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],
@@ -69,6 +72,16 @@
             "name": "com.unity.modules.terrain",
             "expression": "1.0.0",
             "define": "ENABLE_TERRAIN_MODULE"
+        },
+        {
+            "name": "com.unity.modules.uielements",
+            "expression": "1.0.0",
+            "define": "ENABLE_UIELEMENTS_MODULE"
+        },
+        {
+            "name": "com.unity.modules.uielementscontrols",
+            "expression": "1.0.0",
+            "define": "ENABLE_UIELEMENTS_CONTROLS_MODULE"
         }
     ],
     "noEngineReferences": false

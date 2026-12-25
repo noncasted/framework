@@ -16,6 +16,9 @@
     #endif
 #endif
 
+// DYNAMICLIGHTMAP_ON (Enlighten realtime GI) is deprecated: Unity no longer enables it and URP shaders
+// no longer declare it. The fallback and the dynamic lightmap UV flags below are kept only so custom
+// shaders that still declare the keyword keep compiling.
 #if !defined(DYNAMICLIGHTMAP_ON_KEYWORD_DECLARED)
     #if !defined(DYNAMICLIGHTMAP_ON)
         static const bool DYNAMICLIGHTMAP_ON = 0;
@@ -96,9 +99,10 @@ bool LightmapAvailable()
     return LIGHTMAP_ON;
 }
 
+// Deprecated: Enlighten realtime GI is removed, so a dynamic lightmap is never available.
 bool DynamicLightmapAvailable()
 {
-    return DYNAMICLIGHTMAP_ON;
+    return false;
 }
 
 bool DirectionalLightmapAvailable()
@@ -124,8 +128,8 @@ float2 TransformLightmapUV(float2 lightmapUV, float4 lightmapScaleOffset)
 #define LIGHTMAP_SAMPLE_EXTRA_ARGS staticLightmapUV
 #endif
 
-// Sample baked and/or realtime lightmap. Non-Direction and Directional if available.
-half3 SampleLightmap(float2 staticLightmapUV, float2 dynamicLightmapUV, half3 normalWS)
+// Sample baked lightmap. Non-Direction and Directional if available.
+half3 SampleLightmap(float2 staticLightmapUV, half3 normalWS)
 {
     // The shader library sample lightmap functions transform the lightmap uv coords to apply bias and scale.
     // However, universal pipeline already transformed those coords in vertex. We pass half4(1, 1, 0, 0) and
@@ -149,34 +153,14 @@ half3 SampleLightmap(float2 staticLightmapUV, float2 dynamicLightmapUV, half3 no
         }
     }
 
-    // unity_DynamicLightmap is always a Texture2D, but in the DOTS texture-array path
-    // SampleDirectional/SingleLightmap are Texture2DArray-typed. Dynamic lightmaps are not
-    // supported with GPU-driven rendering, so skip them when the array path is active.
-#if !defined(UNITY_DOTS_INSTANCING_ENABLED) || defined(USE_LEGACY_LIGHTMAPS)
-    if (DynamicLightmapAvailable())
-    {
-        if (DirectionalLightmapAvailable())
-        {
-            diffuseLighting += SampleDirectionalLightmap(TEXTURE2D_ARGS(unity_DynamicLightmap, samplerunity_DynamicLightmap),
-                TEXTURE2D_ARGS(unity_DynamicDirectionality, samplerunity_DynamicLightmap),
-                dynamicLightmapUV, transformCoords, normalWS, false);
-        }
-        else
-        {
-            diffuseLighting += SampleSingleLightmap(TEXTURE2D_ARGS(unity_DynamicLightmap, samplerunity_DynamicLightmap),
-                dynamicLightmapUV, transformCoords, false);
-        }
-    }
-#endif
-
     return diffuseLighting;
 }
 
-// Legacy version of SampleLightmap where Realtime GI is not supported.
-half3 SampleLightmap(float2 staticLightmapUV, half3 normalWS)
+// Deprecated: dynamicLightmapUV is ignored because Enlighten realtime GI is removed.
+// Use SampleLightmap(staticLightmapUV, normalWS) instead.
+half3 SampleLightmap(float2 staticLightmapUV, float2 dynamicLightmapUV, half3 normalWS)
 {
-    float2 dummyDynamicLightmapUV = float2(0,0);
-    return SampleLightmap(staticLightmapUV, dummyDynamicLightmapUV, normalWS);
+    return SampleLightmap(staticLightmapUV, normalWS);
 }
 
 // Deprecated macros, kept for shaders that still use them: use the USE_* interpolator flags

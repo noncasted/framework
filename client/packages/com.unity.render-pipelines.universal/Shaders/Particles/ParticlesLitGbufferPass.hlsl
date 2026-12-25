@@ -153,7 +153,7 @@ GBufferFragOutput ParticlesGBufferFragment(VaryingsParticle input)
     // in Deferred rendering we store the sum of these values (and of emission as well) in the GBuffer
     BRDFData brdfData = InitializeBRDFData(surfaceData, IsSpecularSetup(), UseAlphaPremultiply());
 
-    Light mainLight = GetMainLight(inputData.shadowCoord, inputData.positionWS, inputData.shadowMask, ReceiveShadows(), IsSurfaceTypeTransparent());
+    Light mainLight = GetMainLight(inputData.shadowCoord, inputData.positionWS, input.normalWS.xyz, inputData.positionCS.xy, inputData.shadowMask, ReceiveShadows(), IsSurfaceTypeTransparent());
     MixRealtimeAndBakedGI(mainLight, inputData.normalWS, inputData.bakedGI);
     URP_LIGHT_ACCUM3 color = GlobalIllumination(brdfData, (BRDFData)0, 0, inputData.bakedGI, surfaceData.occlusion, inputData.positionWS,
                                      inputData.normalWS, inputData.viewDirectionWS, inputData.normalizedScreenSpaceUV,

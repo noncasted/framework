@@ -648,7 +648,18 @@ namespace UnityEngine.Rendering.Universal
         /// <summary>
         /// The number of bits used.
         /// </summary>
+        [Obsolete("Use mainLightShadowmapDepthBits or additionalLightsShadowmapDepthBits. #from(7000.0)", false)]
         public ref int shadowmapDepthBufferBits => ref frameData.Get<UniversalShadowData>().shadowmapDepthBufferBits;
+
+        /// <summary>
+        /// The depth buffer precision of the main light shadow map.
+        /// </summary>
+        public ref DepthBits mainLightShadowmapDepthBits => ref frameData.Get<UniversalShadowData>().mainLightShadowmapDepthBits;
+
+        /// <summary>
+        /// The depth buffer precision of the additional lights shadow map atlas.
+        /// </summary>
+        public ref DepthBits additionalLightsShadowmapDepthBits => ref frameData.Get<UniversalShadowData>().additionalLightsShadowmapDepthBits;
 
         /// <summary>
         /// A list of shadow bias.
@@ -663,6 +674,16 @@ namespace UnityEngine.Rendering.Universal
         internal ref ShadowDepthBiasMode depthBiasMode => ref frameData.Get<UniversalShadowData>().depthBiasMode;
 
         internal ref ShadowNormalBiasMode normalBiasMode => ref frameData.Get<UniversalShadowData>().normalBiasMode;
+
+        internal ref GraphicsFormat mainLightShadowmapFormat => ref frameData.Get<UniversalShadowData>().mainLightShadowmapFormat;
+
+        internal ref GraphicsFormat additionalLightsShadowmapFormat => ref frameData.Get<UniversalShadowData>().additionalLightsShadowmapFormat;
+
+        internal ref bool mainLightReceiverNormalBiasSkipped => ref frameData.Get<UniversalShadowData>().mainLightReceiverNormalBiasSkipped;
+
+        internal ref float softShadowKernelRadiusPercent => ref frameData.Get<UniversalShadowData>().softShadowKernelRadiusPercent;
+
+        internal ref float additionalLightsSoftShadowKernelRadiusPercent => ref frameData.Get<UniversalShadowData>().additionalLightsSoftShadowKernelRadiusPercent;
 
         internal ref bool isKeywordAdditionalLightShadowsEnabled => ref frameData.Get<UniversalShadowData>().isKeywordAdditionalLightShadowsEnabled;
         internal ref bool isKeywordSoftShadowsEnabled => ref frameData.Get<UniversalShadowData>().isKeywordSoftShadowsEnabled;
@@ -786,6 +807,8 @@ namespace UnityEngine.Rendering.Universal
         public static readonly int ambientEquatorColor = Shader.PropertyToID("unity_AmbientEquator");
         public static readonly int ambientGroundColor = Shader.PropertyToID("unity_AmbientGround");
 
+        public static readonly int exposureMultiplierTexture = Shader.PropertyToID("_ExposureMultiplierTexture");
+
         public static readonly int time = Shader.PropertyToID("_Time");
         public static readonly int sinTime = Shader.PropertyToID("_SinTime");
         public static readonly int cosTime = Shader.PropertyToID("_CosTime");
@@ -820,6 +843,7 @@ namespace UnityEngine.Rendering.Universal
         public static readonly int cameraToWorldMatrix = Shader.PropertyToID("unity_CameraToWorld");
 
         public static readonly int shadowBias = Shader.PropertyToID("_ShadowBias");
+        public static readonly int zClip = Shader.PropertyToID("_ZClip");
         public static readonly int lightDirection = Shader.PropertyToID("_LightDirection");
         public static readonly int lightPosition = Shader.PropertyToID("_LightPosition");
 
@@ -844,9 +868,6 @@ namespace UnityEngine.Rendering.Universal
 
         // This uniform is specific to the RTHandle system
         public static readonly int rtHandleScale = Shader.PropertyToID("_RTHandleScale");
-
-        // Required for 2D Unlit Shadergraph master node as it doesn't currently support hidden properties.
-        public static readonly int rendererColor = Shader.PropertyToID("_RendererColor");
 
         public static readonly int ditheringTexture = Shader.PropertyToID("_DitheringTexture");
         public static readonly int ditheringTextureInvSize = Shader.PropertyToID("_DitheringTextureInvSize");
@@ -922,8 +943,9 @@ namespace UnityEngine.Rendering.Universal
         public static readonly GlobalKeyword SoftShadowsLow = GlobalKeyword.Create(ShaderKeywordStrings.SoftShadowsLow);
         public static readonly GlobalKeyword SoftShadowsMedium = GlobalKeyword.Create(ShaderKeywordStrings.SoftShadowsMedium);
         public static readonly GlobalKeyword SoftShadowsHigh = GlobalKeyword.Create(ShaderKeywordStrings.SoftShadowsHigh);
-        public static readonly GlobalKeyword MainLightShadowsSoftPcss = GlobalKeyword.Create(ShaderKeywordStrings.MainLightShadowsSoftPcss);
-        public static readonly GlobalKeyword AdditionalLightShadowsSoftPcss = GlobalKeyword.Create(ShaderKeywordStrings.AdditionalLightShadowsSoftPcss);
+        public static readonly GlobalKeyword ShadowsPCSS = GlobalKeyword.Create(ShaderKeywordStrings.ShadowsPCSS);
+        public static readonly GlobalKeyword MainLightSoftShadowsKernelRadius = GlobalKeyword.Create(ShaderKeywordStrings.MainLightSoftShadowsKernelRadius);
+        public static readonly GlobalKeyword AdditionalLightSoftShadowsKernelRadius = GlobalKeyword.Create(ShaderKeywordStrings.AdditionalLightSoftShadowsKernelRadius);
         public static readonly GlobalKeyword MixedLightingSubtractive = GlobalKeyword.Create(ShaderKeywordStrings.MixedLightingSubtractive); // Backward compatibility
         public static readonly GlobalKeyword LightmapShadowMixing = GlobalKeyword.Create(ShaderKeywordStrings.LightmapShadowMixing);
         public static readonly GlobalKeyword ShadowsShadowMask = GlobalKeyword.Create(ShaderKeywordStrings.ShadowsShadowMask);
@@ -931,8 +953,6 @@ namespace UnityEngine.Rendering.Universal
         public static readonly GlobalKeyword RenderPassEnabled = GlobalKeyword.Create(ShaderKeywordStrings.RenderPassEnabled);
         public static readonly GlobalKeyword BillboardFaceCameraPos = GlobalKeyword.Create(ShaderKeywordStrings.BillboardFaceCameraPos);
         public static readonly GlobalKeyword LightCookies = GlobalKeyword.Create(ShaderKeywordStrings.LightCookies);
-        public static readonly GlobalKeyword VolumetricFog = GlobalKeyword.Create(ShaderKeywordStrings.VolumetricFog);
-        public static readonly GlobalKeyword FogAnalytic = GlobalKeyword.Create(ShaderKeywordStrings.FogAnalytic);
         public static readonly GlobalKeyword FogVolumetric = GlobalKeyword.Create(ShaderKeywordStrings.FogVolumetric);
         public static readonly GlobalKeyword DepthNoMsaa = GlobalKeyword.Create(ShaderKeywordStrings.DepthNoMsaa);
         public static readonly GlobalKeyword DepthMsaa2 = GlobalKeyword.Create(ShaderKeywordStrings.DepthMsaa2);
@@ -959,7 +979,6 @@ namespace UnityEngine.Rendering.Universal
         public static readonly GlobalKeyword _GBUFFER_NORMALS_OCT = GlobalKeyword.Create(ShaderKeywordStrings._GBUFFER_NORMALS_OCT);
         public static readonly GlobalKeyword _DEFERRED_MIXED_LIGHTING = GlobalKeyword.Create(ShaderKeywordStrings._DEFERRED_MIXED_LIGHTING);
         public static readonly GlobalKeyword LIGHTMAP_ON = GlobalKeyword.Create(ShaderKeywordStrings.LIGHTMAP_ON);
-        public static readonly GlobalKeyword DYNAMICLIGHTMAP_ON = GlobalKeyword.Create(ShaderKeywordStrings.DYNAMICLIGHTMAP_ON);
         public static readonly GlobalKeyword _ALPHATEST_ON = GlobalKeyword.Create(ShaderKeywordStrings._ALPHATEST_ON);
         public static readonly GlobalKeyword DIRLIGHTMAP_COMBINED = GlobalKeyword.Create(ShaderKeywordStrings.DIRLIGHTMAP_COMBINED);
         public static readonly GlobalKeyword _DETAIL_MULX2 = GlobalKeyword.Create(ShaderKeywordStrings._DETAIL_MULX2);
@@ -1005,6 +1024,7 @@ namespace UnityEngine.Rendering.Universal
         public static readonly GlobalKeyword DEPTH_AS_INPUT_ATTACHMENT_MSAA = GlobalKeyword.Create(ShaderKeywordStrings.DEPTH_AS_INPUT_ATTACHMENT_MSAA);
 
         public static readonly GlobalKeyword LightFalloffQuadratic = GlobalKeyword.Create(ShaderKeywordStrings.LightFalloffQuadratic);
+        public static readonly GlobalKeyword ShadowReceiverNormalBias = GlobalKeyword.Create(ShaderKeywordStrings.ShadowReceiverNormalBias);
 
         // TODO: Move following keywords to Local keywords?
         // https://docs.unity3d.com/ScriptReference/Rendering.LocalKeyword.html
@@ -1101,11 +1121,14 @@ namespace UnityEngine.Rendering.Universal
         /// <summary> Keyword used for high quality soft shadows. </summary>
         public const string SoftShadowsHigh = "_SHADOWS_SOFT_HIGH";
 
-        /// <summary> Keyword used for PCSS (Percentage-Closer Soft Shadows) on the main directional light. </summary>
-        internal const string MainLightShadowsSoftPcss = "_MAIN_LIGHT_SHADOWS_SOFT_PCSS";
+        /// <summary> Keyword used alongside SoftShadows when at least one light uses PCSS (Percentage-Closer Soft Shadows). Each light still selects its own filter. </summary>
+        public const string ShadowsPCSS = "_SHADOWS_PCSS";
 
-        /// <summary> Keyword used for PCSS (Percentage-Closer Soft Shadows) on additional punctual lights. </summary>
-        internal const string AdditionalLightShadowsSoftPcss = "_ADDITIONAL_LIGHT_SHADOWS_SOFT_PCSS";
+        /// <summary> Set when the main light's soft shadow filter uses the asset's Kernel Radius. Variants without it filter the main light with the fixed kernels. </summary>
+        internal const string MainLightSoftShadowsKernelRadius = "_MAIN_LIGHT_SHADOWS_SOFT_KERNEL_RADIUS";
+
+        /// <summary> Set when the additional lights' soft shadow filter uses the asset's Kernel Radius. Variants without it filter additional lights with the fixed kernels. </summary>
+        internal const string AdditionalLightSoftShadowsKernelRadius = "_ADDITIONAL_LIGHT_SHADOWS_SOFT_KERNEL_RADIUS";
 
         /// <summary> Deprecated keyword, equivalent to LightmapShadowMixing without ShadowsShadowMask. Use those instead. </summary>
         public const string MixedLightingSubtractive = "_MIXED_LIGHTING_SUBTRACTIVE"; // Backward compatibility
@@ -1128,13 +1151,7 @@ namespace UnityEngine.Rendering.Universal
         /// <summary> Keyword used for Light Cookies. </summary>
         public const string LightCookies = "_LIGHT_COOKIES";
 
-        /// <summary> Keyword used when any volume-driven fog is active, to dim lit surfaces by its height-fog attenuation. </summary>
-        public const string VolumetricFog = "_VOLUMETRIC_FOG";
-
-        /// <summary> Keyword used when the volume-driven analytic fog renders without a v-buffer. </summary>
-        public const string FogAnalytic = "_FOG_ANALYTIC";
-
-        /// <summary> Keyword used when the volumetric fog v-buffer is available for sampling. </summary>
+        /// <summary> Keyword used when the volumetric fog is available for sampling. </summary>
         public const string FogVolumetric = "_FOG_VOLUMETRIC";
 
         /// <summary> Keyword used on transparent materials that sample the volume-driven fog in their forward pass. </summary>
@@ -1297,6 +1314,7 @@ namespace UnityEngine.Rendering.Universal
         public const string LIGHTMAP_ON = "LIGHTMAP_ON";
 
         /// <summary> Keyword used for dynamic Lightmaps. </summary>
+        [Obsolete("Enlighten realtime Global Illumination is removed, so Unity never enables this keyword and URP shaders no longer declare it.", false)]
         public const string DYNAMICLIGHTMAP_ON = "DYNAMICLIGHTMAP_ON";
 
         /// <summary> Keyword used for Alpha testing. </summary>
@@ -1432,6 +1450,9 @@ namespace UnityEngine.Rendering.Universal
 
         /// <summary> Keyword used to enable Built-in Render Pipeline compatible light falloff. </summary>
         public const string LightFalloffQuadratic = "_LIGHT_FALLOFF_QUADRATIC";
+
+        /// <summary> Keyword used to apply the shadow normal bias at the shadow receiver. </summary>
+        public const string ShadowReceiverNormalBias = "_SHADOW_RECEIVER_NORMAL_BIAS";
     }
 
     public sealed partial class UniversalRenderPipeline
@@ -1545,12 +1566,14 @@ namespace UnityEngine.Rendering.Universal
 
             if (camera.targetTexture == null)
             {
+                Vector2Int backbufferSize = RenderingUtils.GetScreenBackbufferSize(camera);
+
                 // Describe the real backbuffer's live MSAA. UpdateCameraData later overrides this
                 // with the XR eye texture properties when an XR pass is actually active.
                 cameraData.backbufferColor = new RenderTargetInfo
                 {
-                    width = Screen.width,
-                    height = Screen.height,
+                    width = backbufferSize.x,
+                    height = backbufferSize.y,
                     volumeDepth = 1,
                     msaaSamples = Screen.currentBackbufferMSAASamples,
                     format = colorFormatProxy,
@@ -1578,6 +1601,7 @@ namespace UnityEngine.Rendering.Universal
                 }
             }
         }
+
         internal static int GetIntermediateTexturesMSAA(UniversalCameraData cameraData, ScriptableRenderer renderer)
         {
             bool rendererSupportsMSAA = renderer != null && renderer.supportedRenderingFeatures.msaa;
@@ -1659,14 +1683,9 @@ namespace UnityEngine.Rendering.Universal
         {
             LightDataGI lightData = new LightDataGI();
 
-            // URP uses a game like lambertian response for punctual lights, they are off by a factor PI.
-            // Since LightBaker expects its punctual lights to be expressed in standard radiometric units, the intensity is pre-multiplied by PI here to counteract this.
-            // This ensures that the baked punctual light intensity matches realtime intensity. (See GFXLIGHT-1755)
-            const float piCorrection = Mathf.PI;
-
+#if UNITY_EDITOR
             FalloffType punctualFalloff = IsQuadraticFalloffEnabled() ? FalloffType.Legacy : FalloffType.InverseSquared;
 
-#if UNITY_EDITOR
             // Always extract lights in the Editor.
             for (int i = 0; i < requests.Length; i++)
             {
@@ -1680,8 +1699,6 @@ namespace UnityEngine.Rendering.Universal
                     case LightType.Directional:
                         DirectionalLight directionalLight = new DirectionalLight();
                         LightmapperUtils.Extract(light, ref directionalLight);
-                        directionalLight.color.intensity *= piCorrection;
-                        directionalLight.indirectColor.intensity *= piCorrection;
 
                         if (light.cookie != null)
                         {
@@ -1703,15 +1720,11 @@ namespace UnityEngine.Rendering.Universal
                     case LightType.Point:
                         PointLight pointLight = new PointLight();
                         LightmapperUtils.Extract(light, ref pointLight);
-                        pointLight.color.intensity *= piCorrection;
-                        pointLight.indirectColor.intensity *= piCorrection;
                         lightData.Init(ref pointLight, ref cookie);
                         break;
                     case LightType.Spot:
                         SpotLight spotLight = new SpotLight();
                         LightmapperUtils.Extract(light, ref spotLight);
-                        spotLight.color.intensity *= piCorrection;
-                        spotLight.indirectColor.intensity *= piCorrection;
                         spotLight.innerConeAngle = light.innerSpotAngle * Mathf.Deg2Rad;
                         spotLight.angularFalloff = AngularFalloffType.AnalyticAndInnerAngle;
                         lightData.Init(ref spotLight, ref cookie);
@@ -1737,61 +1750,11 @@ namespace UnityEngine.Rendering.Universal
                 lightsOutput[i] = lightData;
             }
 #else
-            // If Enlighten realtime GI isn't active, we don't extract lights.
-            if (SupportedRenderingFeatures.active.enlighten == false || ((int)SupportedRenderingFeatures.active.lightmapBakeTypes & (int)LightmapBakeType.Realtime) == 0)
+            // Lights are only baked in the Editor.
+            for (int i = 0; i < requests.Length; i++)
             {
-                for (int i = 0; i < requests.Length; i++)
-                {
-                    Light light = requests[i];
-                    lightData.InitNoBake(light.GetEntityId());
-                    lightsOutput[i] = lightData;
-                }
-            }
-            else
-            {
-                for (int i = 0; i < requests.Length; i++)
-                {
-                    Light light = requests[i];
-                    switch (light.type)
-                    {
-                        case LightType.Directional:
-                            DirectionalLight directionalLight = new DirectionalLight();
-                            LightmapperUtils.Extract(light, ref directionalLight);
-                            directionalLight.color.intensity *= piCorrection;
-                            directionalLight.indirectColor.intensity *= piCorrection;
-                            lightData.Init(ref directionalLight);
-                            break;
-                        case LightType.Point:
-                            PointLight pointLight = new PointLight();
-                            LightmapperUtils.Extract(light, ref pointLight);
-                            pointLight.color.intensity *= piCorrection;
-                            pointLight.indirectColor.intensity *= piCorrection;
-                            lightData.Init(ref pointLight);
-                            break;
-                        case LightType.Spot:
-                            SpotLight spotLight = new SpotLight();
-                            LightmapperUtils.Extract(light, ref spotLight);
-                            spotLight.color.intensity *= piCorrection;
-                            spotLight.indirectColor.intensity *= piCorrection;
-                            spotLight.innerConeAngle = light.innerSpotAngle * Mathf.Deg2Rad;
-                            spotLight.angularFalloff = AngularFalloffType.AnalyticAndInnerAngle;
-                            lightData.Init(ref spotLight);
-                            break;
-                        case LightType.Rectangle:
-                            // Rect area light is baked only in URP.
-                            lightData.InitNoBake(light.GetEntityId());
-                            break;
-                        case LightType.Disc:
-                            // Disc light is baked only.
-                            lightData.InitNoBake(light.GetEntityId());
-                            break;
-                        default:
-                            lightData.InitNoBake(light.GetEntityId());
-                            break;
-                    }
-                    lightData.falloff = punctualFalloff;
-                    lightsOutput[i] = lightData;
-                }
+                lightData.InitNoBake(requests[i].GetEntityId());
+                lightsOutput[i] = lightData;
             }
 #endif
         };

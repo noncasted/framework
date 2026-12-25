@@ -162,6 +162,7 @@ namespace UnityEditor.Rendering.Universal
         Shader m_CameraMotionBlur = Shader.Find("Hidden/Universal Render Pipeline/CameraMotionBlur");
         Shader m_PaniniProjection = Shader.Find("Hidden/Universal Render Pipeline/PaniniProjection");
         Shader m_Bloom = Shader.Find("Hidden/Universal Render Pipeline/Bloom");
+        Shader m_ScreenSpaceAmbientOcclusion = Shader.Find("Hidden/Universal Render Pipeline/ScreenSpaceAmbientOcclusion");
         Shader m_TerrainLit = Shader.Find("Universal Render Pipeline/Terrain/Lit");
         Shader m_TerrainLitAddPass = Shader.Find("Hidden/Universal Render Pipeline/Terrain/Lit (Add Pass)");
         Shader m_TerrainLitBasePass = Shader.Find("Hidden/Universal Render Pipeline/Terrain/Lit (Base Pass)");
@@ -188,6 +189,8 @@ namespace UnityEditor.Rendering.Universal
         public static readonly string kPassNameXRMotionVectors = "XRMotionVectors";
         public static readonly string kPassNameXRUberPost = "UberPostXR";
         public static readonly string kPassNameXRFinalPost = "FinalPostXR";
+        public static readonly string kPassNameRenderingLayerMask2D = "Rendering Layer Mask";
+        public static readonly string kPassNameContactShadowOffset = "ContactShadowOffset";
 
         // Keywords
         LocalKeyword m_MainLightShadows;
@@ -206,17 +209,24 @@ namespace UnityEditor.Rendering.Universal
         LocalKeyword m_SoftShadowsLow;
         LocalKeyword m_SoftShadowsMedium;
         LocalKeyword m_SoftShadowsHigh;
+        LocalKeyword m_ShadowsPCSS;
+        LocalKeyword m_SoftShadowsKernelRadius;
+        LocalKeyword m_AdditionalLightSoftShadowsKernelRadius;
         LocalKeyword m_MixedLightingSubtractive;
         LocalKeyword m_LightmapShadowMixing;
         LocalKeyword m_ShadowsShadowMask;
         LocalKeyword m_Lightmap;
-        LocalKeyword m_DynamicLightmap;
         LocalKeyword m_DirectionalLightmap;
         LocalKeyword m_AlphaTestOn;
         LocalKeyword m_GbufferNormalsOct;
         LocalKeyword m_ScreenSpaceOcclusion;
         LocalKeyword m_ScreenSpaceIrradiance;
         LocalKeyword m_ScreenSpaceReflection;
+        LocalKeyword m_GTAOMode;
+        LocalKeyword m_GTAODepthPyramid;
+        LocalKeyword m_SourceDepthLow;
+        LocalKeyword m_SourceDepthMedium;
+        LocalKeyword m_SourceDepthHigh;
         LocalKeyword m_WriteSmoothness;
         LocalKeyword m_UseFastSRGBLinearConversion;
         LocalKeyword m_LightLayers;
@@ -235,12 +245,11 @@ namespace UnityEditor.Rendering.Universal
         LocalKeyword m_EditorVisualization;
         LocalKeyword m_LODFadeCrossFade;
         LocalKeyword m_LightCookies;
-        LocalKeyword m_VolumetricFog;
-        LocalKeyword m_FogAnalytic;
         LocalKeyword m_FogVolumetric;
         LocalKeyword m_TransparentReceiveFog;
         LocalKeyword m_SurfaceTypeTransparent;
         LocalKeyword m_LightFalloffQuadratic;
+        LocalKeyword m_ShadowReceiverNormalBias;
         LocalKeyword m_LensDistortion;
         LocalKeyword m_ChromaticAberration;
         LocalKeyword m_BloomLQ;
@@ -290,17 +299,24 @@ namespace UnityEditor.Rendering.Universal
             m_SoftShadowsLow = TryGetLocalKeyword(shader, ShaderKeywordStrings.SoftShadowsLow);
             m_SoftShadowsMedium = TryGetLocalKeyword(shader, ShaderKeywordStrings.SoftShadowsMedium);
             m_SoftShadowsHigh = TryGetLocalKeyword(shader, ShaderKeywordStrings.SoftShadowsHigh);
+            m_ShadowsPCSS = TryGetLocalKeyword(shader, ShaderKeywordStrings.ShadowsPCSS);
+            m_SoftShadowsKernelRadius = TryGetLocalKeyword(shader, ShaderKeywordStrings.MainLightSoftShadowsKernelRadius);
+            m_AdditionalLightSoftShadowsKernelRadius = TryGetLocalKeyword(shader, ShaderKeywordStrings.AdditionalLightSoftShadowsKernelRadius);
             m_MixedLightingSubtractive = TryGetLocalKeyword(shader, ShaderKeywordStrings.MixedLightingSubtractive);
             m_LightmapShadowMixing = TryGetLocalKeyword(shader, ShaderKeywordStrings.LightmapShadowMixing);
             m_ShadowsShadowMask = TryGetLocalKeyword(shader, ShaderKeywordStrings.ShadowsShadowMask);
             m_Lightmap = TryGetLocalKeyword(shader, ShaderKeywordStrings.LIGHTMAP_ON);
-            m_DynamicLightmap = TryGetLocalKeyword(shader, ShaderKeywordStrings.DYNAMICLIGHTMAP_ON);
             m_DirectionalLightmap = TryGetLocalKeyword(shader, ShaderKeywordStrings.DIRLIGHTMAP_COMBINED);
             m_AlphaTestOn = TryGetLocalKeyword(shader, ShaderKeywordStrings._ALPHATEST_ON);
             m_GbufferNormalsOct = TryGetLocalKeyword(shader, ShaderKeywordStrings._GBUFFER_NORMALS_OCT);
             m_ScreenSpaceOcclusion = TryGetLocalKeyword(shader, ShaderKeywordStrings.ScreenSpaceOcclusion);
             m_ScreenSpaceIrradiance = TryGetLocalKeyword(shader, ShaderKeywordStrings.ScreenSpaceIrradiance);
             m_ScreenSpaceReflection = TryGetLocalKeyword(shader, ShaderKeywordStrings.ScreenSpaceReflection);
+            m_GTAOMode = TryGetLocalKeyword(shader, ScreenSpaceAmbientOcclusionKeywords.k_GTAOModeKeyword);
+            m_GTAODepthPyramid = TryGetLocalKeyword(shader, ScreenSpaceAmbientOcclusionKeywords.k_GTAODepthPyramidKeyword);
+            m_SourceDepthLow = TryGetLocalKeyword(shader, ScreenSpaceAmbientOcclusionKeywords.k_SourceDepthLowKeyword);
+            m_SourceDepthMedium = TryGetLocalKeyword(shader, ScreenSpaceAmbientOcclusionKeywords.k_SourceDepthMediumKeyword);
+            m_SourceDepthHigh = TryGetLocalKeyword(shader, ScreenSpaceAmbientOcclusionKeywords.k_SourceDepthHighKeyword);
             m_WriteSmoothness = TryGetLocalKeyword(shader, ShaderKeywordStrings.WriteSmoothness);
             m_UseFastSRGBLinearConversion = TryGetLocalKeyword(shader, ShaderKeywordStrings.UseFastSRGBLinearConversion);
             m_LightLayers = TryGetLocalKeyword(shader, ShaderKeywordStrings.LightLayers);
@@ -319,12 +335,11 @@ namespace UnityEditor.Rendering.Universal
             m_EditorVisualization = TryGetLocalKeyword(shader, ShaderKeywordStrings.EDITOR_VISUALIZATION);
             m_LODFadeCrossFade = TryGetLocalKeyword(shader, ShaderKeywordStrings.LOD_FADE_CROSSFADE);
             m_LightCookies = TryGetLocalKeyword(shader, ShaderKeywordStrings.LightCookies);
-            m_VolumetricFog = TryGetLocalKeyword(shader, ShaderKeywordStrings.VolumetricFog);
-            m_FogAnalytic = TryGetLocalKeyword(shader, ShaderKeywordStrings.FogAnalytic);
             m_FogVolumetric = TryGetLocalKeyword(shader, ShaderKeywordStrings.FogVolumetric);
             m_TransparentReceiveFog = TryGetLocalKeyword(shader, ShaderKeywordStrings.TransparentReceiveFog);
             m_SurfaceTypeTransparent = TryGetLocalKeyword(shader, ShaderKeywordStrings._SURFACE_TYPE_TRANSPARENT);
             m_LightFalloffQuadratic = TryGetLocalKeyword(shader, ShaderKeywordStrings.LightFalloffQuadratic);
+            m_ShadowReceiverNormalBias = TryGetLocalKeyword(shader, ShaderKeywordStrings.ShadowReceiverNormalBias);
             m_DepthAsInputAttachment = TryGetLocalKeyword(shader, ShaderKeywordStrings.DEPTH_AS_INPUT_ATTACHMENT);
             m_DepthAsInputAttachmentMSAA = TryGetLocalKeyword(shader, ShaderKeywordStrings.DEPTH_AS_INPUT_ATTACHMENT_MSAA);
 
@@ -506,7 +521,7 @@ namespace UnityEditor.Rendering.Universal
 
         internal bool StripUnusedFeatures_ReflectionProbeRotation(ref IShaderScriptableStrippingData strippingData)
         {
-            if (strippingData.PassHasKeyword(m_ReflectionProbeRotation))
+            if (strippingData.PassHasKeyword(m_ReflectionProbeRotation) && !strippingData.IsKeywordDynamic(m_ReflectionProbeRotation))
             {
                 bool useRotation = !strippingData.stripReflectionProbeRotationVariants;
                 return useRotation != strippingData.IsKeywordEnabled(m_ReflectionProbeRotation);
@@ -645,6 +660,35 @@ namespace UnityEditor.Rendering.Universal
                         m_SoftShadowsLow, ShaderFeatures.SoftShadowsLow,
                         m_SoftShadowsMedium, ShaderFeatures.SoftShadowsMedium,
                         m_SoftShadowsHigh, ShaderFeatures.SoftShadowsHigh));
+        }
+
+        internal bool StripUnusedFeatures_PCSS(ref IShaderScriptableStrippingData strippingData, ref ShaderStripTool<ShaderFeatures> stripTool)
+        {
+            if (stripTool.StripMultiCompileKeepOffVariant(m_ShadowsPCSS, ShaderFeatures.ShadowsPCSS))
+                return true;
+
+            // Matches ShadowUtils.SupportsPCSS
+            if (strippingData.isGLDevice && strippingData.IsKeywordEnabled(m_ShadowsPCSS))
+                return true;
+
+            // URP only sets PCSS with the per-light soft shadow keyword
+            return strippingData.IsKeywordEnabled(m_ShadowsPCSS)
+                && !strippingData.IsKeywordEnabled(m_SoftShadows)
+                && !strippingData.IsKeywordDynamic(m_SoftShadows);
+        }
+
+        internal bool StripUnusedFeatures_SoftShadowsKernelRadius(ref IShaderScriptableStrippingData strippingData, ref ShaderStripTool<ShaderFeatures> stripTool)
+        {
+            if (stripTool.StripMultiCompileKeepOffVariant(m_SoftShadowsKernelRadius, ShaderFeatures.MainLightSoftShadowsKernelRadius,
+                    m_AdditionalLightSoftShadowsKernelRadius, ShaderFeatures.AdditionalLightSoftShadowsKernelRadius))
+                return true;
+
+            bool anySoftShadows = strippingData.IsKeywordEnabled(m_SoftShadows) || strippingData.IsKeywordDynamic(m_SoftShadows)
+                || strippingData.IsKeywordEnabled(m_SoftShadowsLow) || strippingData.IsKeywordDynamic(m_SoftShadowsLow)
+                || strippingData.IsKeywordEnabled(m_SoftShadowsMedium) || strippingData.IsKeywordDynamic(m_SoftShadowsMedium)
+                || strippingData.IsKeywordEnabled(m_SoftShadowsHigh) || strippingData.IsKeywordDynamic(m_SoftShadowsHigh);
+            bool anyKernelRadius = strippingData.IsKeywordEnabled(m_SoftShadowsKernelRadius) || strippingData.IsKeywordEnabled(m_AdditionalLightSoftShadowsKernelRadius);
+            return anyKernelRadius && !anySoftShadows;
         }
 
         internal bool StripUnusedFeatures_HDRGrading(ref ShaderStripTool<ShaderFeatures> stripTool)
@@ -872,23 +916,12 @@ namespace UnityEditor.Rendering.Universal
 
         internal bool StripUnusedFeatures_VolumetricFog(ref IShaderScriptableStrippingData strippingData, ref ShaderStripTool<ShaderFeatures> stripTool)
         {
-            // The fog mode pair (_FOG_ANALYTIC _FOG_VOLUMETRIC) has no off variant; the runtime keeps _FOG_ANALYTIC
-            // enabled as the do-nothing default, so that one must always survive. When the project doesn't use the
-            // fog renderer feature the runtime never enables the master or volumetric keywords, so those variants
-            // can go. _TRANSPARENT_RECEIVE_FOG variants must stay: materials enable that keyword independently of
-            // the renderer feature, and stripping a requested variant fails under strict shader variant matching.
-            if (stripTool.StripMultiCompileKeepOffVariant(m_VolumetricFog, ShaderFeatures.VolumetricFog,
-                    m_FogVolumetric, ShaderFeatures.VolumetricFog))
+            // Don't strip _TRANSPARENT_RECEIVE_FOG by renderer feature: it's a material keyword, and stripping a variant a
+            // material requests breaks strict shader variant matching.
+            if (stripTool.StripMultiCompileKeepOffVariant(m_FogVolumetric, ShaderFeatures.VolumetricFog))
                 return true;
 
-            // _FOG_VOLUMETRIC is only ever enabled together with the _VOLUMETRIC_FOG master keyword, so where a pass
-            // declares both, the volumetric variants without the master can never be requested.
-            if (strippingData.IsKeywordEnabled(m_FogVolumetric)
-                && !strippingData.IsKeywordEnabled(m_VolumetricFog) && strippingData.PassHasKeyword(m_VolumetricFog))
-                return true;
-
-            // Materials only enable _TRANSPARENT_RECEIVE_FOG together with _SURFACE_TYPE_TRANSPARENT, and the shader
-            // gates fog sampling on both.
+            // Opaque variants with _TRANSPARENT_RECEIVE_FOG are unused: materials only set it with _SURFACE_TYPE_TRANSPARENT.
             if (strippingData.IsKeywordEnabled(m_TransparentReceiveFog)
                 && !strippingData.IsKeywordEnabled(m_SurfaceTypeTransparent) && strippingData.PassHasKeyword(m_SurfaceTypeTransparent))
                 return true;
@@ -899,6 +932,16 @@ namespace UnityEditor.Rendering.Universal
         internal bool StripUnusedFeatures_LightFalloffQuadratic(ref ShaderStripTool<ShaderFeatures> stripTool)
         {
             return stripTool.StripMultiCompile(m_LightFalloffQuadratic, ShaderFeatures.LightFalloffQuadratic);
+        }
+
+        internal bool StripUnusedFeatures_ShadowReceiverNormalBias(ref IShaderScriptableStrippingData strippingData, ref ShaderStripTool<ShaderFeatures> stripTool)
+        {
+            // The engine hashes each material's shadow caster pass with this keyword disabled, and strict shader
+            // variant matching fails if that variant is missing.
+            if (strippingData.passType == PassType.ShadowCaster)
+                return stripTool.StripMultiCompileKeepOffVariant(m_ShadowReceiverNormalBias, ShaderFeatures.ShadowReceiverNormalBias);
+
+            return stripTool.StripMultiCompile(m_ShadowReceiverNormalBias, ShaderFeatures.ShadowReceiverNormalBias);
         }
 
         internal bool StripUnusedFeatures_ProbesVolumes(ref ShaderStripTool<ShaderFeatures> stripTool)
@@ -1057,6 +1100,12 @@ namespace UnityEditor.Rendering.Universal
             if (StripUnusedFeatures_SoftShadowsQualityLevels(ref strippingData, ref stripTool))
                 return true;
 
+            if (StripUnusedFeatures_PCSS(ref strippingData, ref stripTool))
+                return true;
+
+            if (StripUnusedFeatures_SoftShadowsKernelRadius(ref strippingData, ref stripTool))
+                return true;
+
             if (StripUnusedFeatures_HDRGrading(ref stripTool))
                 return true;
 
@@ -1114,6 +1163,9 @@ namespace UnityEditor.Rendering.Universal
             if (StripUnusedFeatures_LightFalloffQuadratic(ref stripTool))
                 return true;
 
+            if (StripUnusedFeatures_ShadowReceiverNormalBias(ref strippingData, ref stripTool))
+                return true;
+
             if (StripUnusedFeatures_ProbesVolumes(ref stripTool))
                 return true;
 
@@ -1149,11 +1201,10 @@ namespace UnityEditor.Rendering.Universal
 
         internal bool StripUnsupportedVariants_DirectionalLightmap(ref IShaderScriptableStrippingData strippingData)
         {
-            // We can strip variants that have directional lightmap enabled but not static nor dynamic lightmap.
+            // We can strip variants that have directional lightmap enabled but no lightmap.
             // Dynamic-branch lightmap keywords are resolved at runtime, so a lightmap may be present even when
             // the keyword isn't set in this variant -> don't strip those.
-            bool lightmapMaybeOn = strippingData.IsKeywordEnabled(m_Lightmap) || strippingData.IsKeywordEnabled(m_DynamicLightmap)
-                || strippingData.IsKeywordDynamic(m_Lightmap) || strippingData.IsKeywordDynamic(m_DynamicLightmap);
+            bool lightmapMaybeOn = strippingData.IsKeywordEnabled(m_Lightmap) || strippingData.IsKeywordDynamic(m_Lightmap);
             if (strippingData.IsKeywordEnabled(m_DirectionalLightmap) && !lightmapMaybeOn)
                 return true;
 
@@ -1257,6 +1308,21 @@ namespace UnityEditor.Rendering.Universal
             return false;
         }
 
+        internal bool StripInvalidVariants_GTAODepthSource(ref IShaderScriptableStrippingData strippingData)
+        {
+            if (strippingData.shader != m_ScreenSpaceAmbientOcclusion)
+                return false;
+
+            // GTAO always reads the normals texture, so it is never paired with a reconstructed normals source.
+            bool isGTAO = strippingData.IsKeywordEnabled(m_GTAOMode) ||
+                          strippingData.IsKeywordEnabled(m_GTAODepthPyramid);
+            bool reconstructsNormals = strippingData.IsKeywordEnabled(m_SourceDepthLow) ||
+                                       strippingData.IsKeywordEnabled(m_SourceDepthMedium) ||
+                                       strippingData.IsKeywordEnabled(m_SourceDepthHigh);
+
+            return isGTAO && reconstructsNormals;
+        }
+
         internal bool StripInvalidVariants(ref IShaderScriptableStrippingData strippingData)
         {
             if (StripInvalidVariants_HDR(ref strippingData))
@@ -1269,6 +1335,9 @@ namespace UnityEditor.Rendering.Universal
                 return true;
 
             if (StripInvalidVariants_AdditionalLights(ref strippingData))
+                return true;
+
+            if (StripInvalidVariants_GTAODepthSource(ref strippingData))
                 return true;
 
             return false;
@@ -1288,16 +1357,11 @@ namespace UnityEditor.Rendering.Universal
 
         internal bool StripUnusedPass_Meta(ref IShaderScriptableStrippingData strippingData)
         {
-            // Meta pass is needed for Enlighten and Surface Cache realtime GI systems.
+            // Meta pass is needed at runtime only for the Surface Cache realtime GI system.
             if (strippingData.passType == PassType.Meta)
             {
                 // Keep Meta pass for Surface Cache feature
                 if (strippingData.IsShaderFeatureEnabled(ShaderFeatures.SurfaceCache))
-                    return false;
-                // Keep Meta pass for Enlighten realtime GI
-                if (SupportedRenderingFeatures.active.enlighten
-                    && ((int)SupportedRenderingFeatures.active.lightmapBakeTypes & (int)LightmapBakeType.Realtime) != 0
-                    )
                     return false;
 
                 // Remove Meta pass by default
@@ -1314,6 +1378,15 @@ namespace UnityEditor.Rendering.Universal
                     && !strippingData.IsShaderFeatureEnabled(ShaderFeatures.AdditionalLightShadows))
                     return true;
             }
+            return false;
+        }
+
+        internal bool StripUnusedPass_ContactShadowOffset(ref IShaderScriptableStrippingData strippingData)
+        {
+            // Only the Screen Space Shadows renderer feature draws the pass.
+            if (strippingData.passName == kPassNameContactShadowOffset
+                && (!strippingData.IsShaderFeatureEnabled(ShaderFeatures.ContactShadowOffset) || !strippingData.IsShaderFeatureEnabled(ShaderFeatures.ScreenSpaceShadows)))
+                return true;
             return false;
         }
 
@@ -1368,6 +1441,14 @@ namespace UnityEditor.Rendering.Universal
             return false;
         }
 
+        internal bool StripUnusedPass_RenderingLayerMask2D(ref IShaderScriptableStrippingData strippingData)
+        {
+            // Strip the Sprite Lit and Sprite Custom Lit Rendering Layer Mask pass (including VFX Graph outputs) if rendering layers are disabled
+            if (strippingData.passName == kPassNameRenderingLayerMask2D && !strippingData.IsShaderFeatureEnabled(ShaderFeatures.LightLayers))
+                return true;
+            return false;
+        }
+
         internal bool StripUnusedPass(ref IShaderScriptableStrippingData strippingData)
         {
             if (StripUnusedPass_2D(ref strippingData))
@@ -1377,6 +1458,9 @@ namespace UnityEditor.Rendering.Universal
                 return true;
 
             if (StripUnusedPass_ShadowCaster(ref strippingData))
+                return true;
+
+            if (StripUnusedPass_ContactShadowOffset(ref strippingData))
                 return true;
 
             if (StripUnusedPass_Decals(ref strippingData))
@@ -1389,6 +1473,9 @@ namespace UnityEditor.Rendering.Universal
                 return true;
 
             if (StripUnusedPass_XRFinalPost(ref strippingData))
+                return true;
+
+            if (StripUnusedPass_RenderingLayerMask2D(ref strippingData))
                 return true;
             return false;
         }

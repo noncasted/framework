@@ -25,7 +25,6 @@ struct Attributes
     float4 tangentOS     : TANGENT;
     float2 texcoord      : TEXCOORD0;
     float2 staticLightmapUV    : TEXCOORD1;
-    float2 dynamicLightmapUV    : TEXCOORD2;
     UNITY_VERTEX_INPUT_INSTANCE_ID
 };
 
@@ -58,9 +57,6 @@ struct Varyings
 #endif
 #if USE_VERTEX_SH_INTERPOLATOR
     half3 vertexSH                  : VERTEXSH;
-#endif
-#if USE_DYNAMICLIGHTMAP_UV_INTERPOLATOR
-    float2 dynamicLightmapUV        : DYNLIGHTMAPUV;
 #endif
 
 #ifdef USE_APV_PROBE_OCCLUSION
@@ -96,6 +92,7 @@ void InitializeInputData(Varyings input, half3 normalTS, out InputData inputData
     #endif
 
     inputData.normalWS = NormalizeNormalPerPixel(inputData.normalWS, UseNormalMap());
+    inputData.geometricNormalWS = input.normalWS.xyz;
     viewDirWS = SafeNormalize(viewDirWS);
 
     inputData.viewDirectionWS = viewDirWS;
@@ -115,9 +112,6 @@ void InitializeInputData(Varyings input, half3 normalTS, out InputData inputData
     inputData.normalizedScreenSpaceUV = GetNormalizedScreenSpaceUV(input.positionCS);
 
     #if defined(DEBUG_DISPLAY)
-    #if USE_DYNAMICLIGHTMAP_UV_INTERPOLATOR
-    inputData.dynamicLightmapUV = input.dynamicLightmapUV;
-    #endif
     #if USE_LIGHTMAP_UV_INTERPOLATOR
     inputData.staticLightmapUV = input.staticLightmapUV;
     #endif
@@ -141,9 +135,6 @@ void InitializeBakedGIData(Varyings input, inout InputData inputData)
     #endif
     #if USE_VERTEX_SH_INTERPOLATOR
     giParams.vertexSH = input.vertexSH;
-    #endif
-    #if USE_DYNAMICLIGHTMAP_UV_INTERPOLATOR
-    giParams.dynamicLightmapUV = input.dynamicLightmapUV;
     #endif
     #ifdef USE_APV_PROBE_OCCLUSION
     giParams.vertexProbeOcclusion = input.probeOcclusion;
@@ -199,9 +190,6 @@ Varyings LitPassVertexSimple(Attributes input)
     output.vertexSH = SampleProbeSHVertex(vertexInput.positionWS, output.normalWS.xyz, GetWorldSpaceNormalizeViewDir(vertexInput.positionWS));
     #endif
 #endif
-#if USE_DYNAMICLIGHTMAP_UV_INTERPOLATOR
-    output.dynamicLightmapUV = TransformLightmapUV(input.dynamicLightmapUV.xy, unity_DynamicLightmapST);
-#endif
 
     #ifdef _ADDITIONAL_LIGHTS_VERTEX
         URP_LIGHT_ACCUM3 vertexLight = VertexLighting(vertexInput.positionWS, normalInput.normalWS);
@@ -249,7 +237,7 @@ void LitPassFragmentSimple(
 
     URP_LIGHT_ACCUM4 color = UniversalFragmentBlinnPhong(inputData, surfaceData,
         UseSpecGlossMap() || UseSpecularColor(), UseAlphaPremultiply(),
-        ReceiveShadows(), IsSurfaceTypeTransparent(), input.normalWS.xyz);
+        ReceiveShadows(), IsSurfaceTypeTransparent());
     color.rgb = ClampExposed(inputData.preExposureMultiplier * BlendDistanceFog(color.rgb, input.positionCS));
 #if defined(_TRANSPARENT_RECEIVE_FOG)
     if (IsSurfaceTypeTransparent())

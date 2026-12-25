@@ -29,6 +29,10 @@ namespace UnityEditor.Rendering.Universal
         public static readonly string QueueOffset = "_QueueOffset";
         public static readonly string ScreenSpaceReflections = "_ScreenSpaceReflections";
         public static readonly string ScreenSpaceReflectionsContributeTransparent = "_ScreenSpaceReflectionsContributeTransparent";
+#if SCREEN_SPACE_CONTACT_SHADOWS
+        public static readonly string ContactShadowOffset = "_ContactShadowOffset";
+        public static readonly string ContactShadowOffsetScaleMode = "_ContactShadowOffsetScaleMode";
+#endif
 
         // for ShaderGraph shaders only
         public static readonly string ZTest = "_ZTest";
@@ -71,5 +75,9 @@ namespace UnityEditor.Rendering.Universal
         // Global Illumination requires some properties to be named specifically:
         public static readonly string EmissionMap = "_EmissionMap";
         public static readonly string EmissionColor = "_EmissionColor";
+        public static readonly string UseEmissionIntensity = "_UseEmissionIntensity";
+        public static readonly string EmissionColorLDR = "_EmissionColorLDR";
+        public static readonly string EmissionIntensity = "_EmissionIntensity";
+        public static readonly string EmissionIntensityUnit = "_EmissionIntensityUnit";
     }
 }

@@ -20,7 +20,7 @@ Varyings CommonNormalsVertex(Attributes input)
     o.uv = input.uv;
     o.normalWS = TransformObjectToWorldDir(input.normal);
     o.tangentWS = TransformObjectToWorldDir(input.tangent.xyz);
-    o.bitangentWS = cross(o.normalWS, o.tangentWS) * input.tangent.w;
+    o.bitangentWS = cross(o.normalWS, o.tangentWS) * (input.tangent.w * GetOddNegativeScale());
     return o;
 }
 

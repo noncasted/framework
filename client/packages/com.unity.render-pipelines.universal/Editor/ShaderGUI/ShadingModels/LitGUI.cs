@@ -497,6 +497,9 @@ namespace UnityEditor.Rendering.Universal.ShaderGUI
                     material.GetFloat("_EnvironmentReflections") == 0.0f);
             BaseShaderGUI.UpdateScreenSpaceReflectionsKeyword(material);
             BaseShaderGUI.UpdateScreenSpaceReflectionContributeTransparentPassState(material);
+#if SCREEN_SPACE_CONTACT_SHADOWS
+            ContactShadowOffsetGUI.UpdatePassState(material);
+#endif
             if (material.HasProperty("_OcclusionMap"))
                 CoreUtils.SetKeyword(material, "_OCCLUSIONMAP", material.GetTexture("_OcclusionMap"));
 

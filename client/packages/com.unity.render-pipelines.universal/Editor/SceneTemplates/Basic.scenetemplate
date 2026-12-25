@@ -11,7 +11,7 @@ Texture2D:
     serializedVersion: 2
     Hash: 00000000000000000000000000000000
   m_IsAlphaChannelOptional: 0
-  serializedVersion: 3
+  serializedVersion: 4
   m_Width: 1920
   m_Height: 1080
   m_CompleteImageSize: 1036800
@@ -60,10 +60,15 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   templateScene: {fileID: 102900000, guid: e026d555eae824f65922633f37a14385, type: 3}
   templateName: Basic (URP)
-  description: A scene that works best with the Universal Render Pipeline. Contains
-    a camera, and a directional light.
+  description: A scene that works best with the Universal Render Pipeline. Contains a camera, and a directional light.
   preview: {fileID: -2247197262144798964}
-  dependencies: []
+  dependencies:
+  - dependency: {fileID: 8900000, guid: 23f39ac721990174aaa12d1a7ab13bff, type: 3}
+    instantiationMode: 0
+  - dependency: {fileID: 2100000, guid: 5cccfcdcbd63c4ee7a30e3e47d74169a, type: 2}
+    instantiationMode: 0
+  - dependency: {fileID: 112000000, guid: 2676a28b9adef4d4da8ceb2c68636b89, type: 2}
+    instantiationMode: 0
   templatePipeline: {fileID: 11500000, guid: e353ed204c92da941bcf3116819f9b91, type: 3}
   badge: {fileID: 0}
   addToDefaults: 0

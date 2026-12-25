@@ -66,14 +66,16 @@
 // Deprecated keyword-reading wrappers, kept for external back-compat.
 // New code passes the keyword state as parameters (Shadows.hlsl).
 
-float4 TransformWorldToShadowCoord(float3 positionWS, bool surfaceTypeTransparent, float3 normalWS = float3(0.0, 0.0, 0.0));
+float4 TransformWorldToShadowCoord(float3 positionWS, bool surfaceTypeTransparent);
 half SampleMainLightRealtimeShadow(float4 shadowCoord, half4 shadowParams, ShadowSamplingData shadowSamplingData, bool surfaceTypeTransparent);
 half SampleMainLightRealtimeShadow(float4 shadowCoord, bool surfaceTypeTransparent);
-half SampleAdditionalLightRealtimeShadow(int lightIndex, float3 positionWS, half3 lightDirection, half4 shadowParams, ShadowSamplingData shadowSamplingData, float3 normalWS = float3(0.0, 0.0, 0.0));
-half SampleAdditionalLightRealtimeShadow(int lightIndex, float3 positionWS, half3 lightDirection, float3 normalWS = float3(0.0, 0.0, 0.0));
+half SampleAdditionalLightRealtimeShadow(int lightIndex, float3 positionWS, half3 lightDirection, half4 shadowParams, ShadowSamplingData shadowSamplingData);
+half SampleAdditionalLightRealtimeShadow(int lightIndex, float3 positionWS, half3 lightDirection);
 half MainLightShadow(float4 shadowCoord, float3 positionWS, half4 shadowMask, half4 occlusionProbeChannels, bool receiveShadows, bool surfaceTypeTransparent);
-half AdditionalLightShadow(int lightIndex, float3 positionWS, half3 lightDirection, half4 shadowMask, half4 occlusionProbeChannels, bool receiveShadows, float3 normalWS = float3(0.0, 0.0, 0.0));
-float4 GetShadowCoord(VertexPositionInputs vertexInput, bool surfaceTypeTransparent, float3 normalWS = float3(0.0, 0.0, 0.0));
+half MainLightShadow(float4 shadowCoord, float3 positionWS, float3 normalWS, half4 shadowMask, half4 occlusionProbeChannels, bool receiveShadows, bool surfaceTypeTransparent, half cascadeIndex, float2 positionSS, bool usePCSS);
+half GetMainLightCascadeIndex(float3 positionWS);
+half AdditionalLightShadow(int lightIndex, float3 positionWS, half3 lightDirection, half4 shadowMask, half4 occlusionProbeChannels, bool receiveShadows);
+float4 GetShadowCoord(VertexPositionInputs vertexInput, bool surfaceTypeTransparent);
 bool AdditionalLightShadowsAvailable();
 half4 GetAdditionalLightShadowParams(int lightIndex);
 
@@ -137,6 +139,12 @@ half AdditionalLightRealtimeShadow(int lightIndex, float3 positionWS)
 half MainLightShadow(float4 shadowCoord, float3 positionWS, half4 shadowMask, half4 occlusionProbeChannels)
 {
     return MainLightShadow(shadowCoord, positionWS, shadowMask, occlusionProbeChannels, !_RECEIVE_SHADOWS_OFF, _SURFACE_TYPE_TRANSPARENT);
+}
+
+// Deprecated. Use MainLightShadow(shadowCoord, positionWS, normalWS, shadowMask, occlusionProbeChannels, receiveShadows, surfaceTypeTransparent, cascadeIndex, positionSS, usePCSS).
+half MainLightShadow(float4 shadowCoord, float3 positionWS, half4 shadowMask, half4 occlusionProbeChannels, bool receiveShadows, bool surfaceTypeTransparent, float2 positionSS)
+{
+    return MainLightShadow(shadowCoord, positionWS, float3(0.0, 0.0, 0.0), shadowMask, occlusionProbeChannels, receiveShadows, surfaceTypeTransparent, GetMainLightCascadeIndex(positionWS), positionSS, true);
 }
 
 // Deprecated. Use AdditionalLightShadow(lightIndex, positionWS, lightDirection, shadowMask, occlusionProbeChannels, receiveShadows).

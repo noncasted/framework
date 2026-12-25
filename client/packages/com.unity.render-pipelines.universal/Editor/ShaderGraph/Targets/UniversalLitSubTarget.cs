@@ -40,6 +40,11 @@ namespace UnityEditor.Rendering.Universal.ShaderGraph
         [SerializeField]
         bool m_ReceiveFog = true;
 
+#if SCREEN_SPACE_CONTACT_SHADOWS
+        [SerializeField]
+        bool m_ContactShadowOffset = false;
+#endif
+
         public UniversalLitSubTarget()
         {
             displayName = "Lit";
@@ -64,6 +69,21 @@ namespace UnityEditor.Rendering.Universal.ShaderGraph
             get => m_ClearCoat;
             set => m_ClearCoat = value;
         }
+
+#if SCREEN_SPACE_CONTACT_SHADOWS
+        public bool contactShadowOffset
+        {
+            get => m_ContactShadowOffset;
+            set => m_ContactShadowOffset = value;
+        }
+
+        // Contact shadows only march opaque depth, so a Transparent graph gets no offset unless its materials can switch to
+        // Opaque.
+        bool contactShadowOffsetActive => contactShadowOffset && (target.surfaceType != SurfaceType.Transparent || target.allowMaterialOverride);
+#else
+        bool contactShadowOffset => false;
+        bool contactShadowOffsetActive => false;
+#endif
 
         private bool complexLit
         {
@@ -119,7 +139,7 @@ namespace UnityEditor.Rendering.Universal.ShaderGraph
             }
 
             // Process SubShaders
-            context.AddSubShader(PostProcessSubShader(SubShaders.LitSubShader(target, workflowMode, target.renderType, target.renderQueue, target.disableBatching, complexLit, blendModePreserveSpecular, receiveFog)));
+            context.AddSubShader(PostProcessSubShader(SubShaders.LitSubShader(target, workflowMode, target.renderType, target.renderQueue, target.disableBatching, complexLit, blendModePreserveSpecular, receiveFog, contactShadowOffsetActive)));
         }
 
         public override void ProcessPreviewMaterial(Material material)
@@ -196,6 +216,10 @@ namespace UnityEditor.Rendering.Universal.ShaderGraph
             // always controlled by subtarget clearCoat checkbox (no Material control)
             context.AddBlock(BlockFields.SurfaceDescription.CoatMask, clearCoat);
             context.AddBlock(BlockFields.SurfaceDescription.CoatSmoothness, clearCoat);
+
+#if SCREEN_SPACE_CONTACT_SHADOWS
+            context.AddBlock(UniversalBlockFields.SurfaceDescription.ContactShadowOffset, contactShadowOffsetActive);
+#endif
         }
 
         public override void CollectShaderProperties(PropertyCollector collector, GenerationMode generationMode)
@@ -265,6 +289,17 @@ namespace UnityEditor.Rendering.Universal.ShaderGraph
             {
                 collector.AddFloatProperty(Property.XrMotionVectorsPass, 1.0f);
             }
+
+#if SCREEN_SPACE_CONTACT_SHADOWS
+            if (contactShadowOffsetActive)
+            {
+                // A property the graph already declares is kept, so the shader does not declare it twice.
+                if (!collector.properties.Any(p => p.referenceName == Property.ContactShadowOffset))
+                    collector.AddFloatProperty(Property.ContactShadowOffset, 1.0f);
+                if (!collector.properties.Any(p => p.referenceName == Property.ContactShadowOffsetScaleMode))
+                    collector.AddFloatProperty(Property.ContactShadowOffsetScaleMode, 0.0f, UnityEditor.ShaderGraph.Internal.HLSLDeclaration.UnityPerMaterial);
+            }
+#endif
         }
 
         public override void GetPropertiesGUI(ref TargetPropertyGUIContext context, Action onChange, Action<String> registerUndo)
@@ -303,6 +338,20 @@ namespace UnityEditor.Rendering.Universal.ShaderGraph
                 clearCoat = evt.newValue;
                 onChange();
             });
+
+#if SCREEN_SPACE_CONTACT_SHADOWS
+            var contactShadowOffsetToggle = new Toggle() { value = contactShadowOffset };
+            contactShadowOffsetToggle.SetEnabled(target.surfaceType != SurfaceType.Transparent || target.allowMaterialOverride);
+            context.AddProperty("Contact Shadow Offset", "Adds a Contact Shadow Offset block that sets how far the surface is offset toward the camera, so that surface detail casts contact shadows. Requires Offset Shadows in the URP Asset, the Screen Space Shadows renderer feature, and an enabled Screen Space Contact Shadows volume override.", 0, contactShadowOffsetToggle, (evt) =>
+            {
+                if (Equals(contactShadowOffset, evt.newValue))
+                    return;
+
+                registerUndo("Change Contact Shadow Offset");
+                contactShadowOffset = evt.newValue;
+                onChange();
+            });
+#endif
 
             bool isTransparent = target.surfaceType == SurfaceType.Transparent;
 
@@ -443,7 +492,7 @@ namespace UnityEditor.Rendering.Universal.ShaderGraph
         #region SubShader
         static class SubShaders
         {
-            public static SubShaderDescriptor LitSubShader(UniversalTarget target, WorkflowMode workflowMode, string renderType, string renderQueue, string disableBatchingTag, bool complexLit, bool blendModePreserveSpecular, bool receiveFog)
+            public static SubShaderDescriptor LitSubShader(UniversalTarget target, WorkflowMode workflowMode, string renderType, string renderQueue, string disableBatchingTag, bool complexLit, bool blendModePreserveSpecular, bool receiveFog, bool contactShadowOffset)
             {
                 SubShaderDescriptor result = new SubShaderDescriptor()
                 {
@@ -490,6 +539,11 @@ namespace UnityEditor.Rendering.Universal.ShaderGraph
                 result.passes.Add(PassVariant(CorePasses.SceneSelection(target), CorePragmas.Instanced));
                 result.passes.Add(PassVariant(CorePasses.ScenePicking(target), CorePragmas.Instanced));
                 result.passes.Add(PassVariant(LitPasses._2D(target), CorePragmas.Default));
+
+#if SCREEN_SPACE_CONTACT_SHADOWS
+                if (contactShadowOffset)
+                    result.passes.Add(PassVariant(LitPasses.ContactShadowOffset(target), CorePragmas.Instanced));
+#endif
 
                 return result;
             }
@@ -558,7 +612,7 @@ namespace UnityEditor.Rendering.Universal.ShaderGraph
                 if (receiveFog && (target.surfaceType == SurfaceType.Transparent || target.allowMaterialOverride))
                 {
                     result.defines.Add(CoreKeywordDescriptors.ReceiveFog, 1);
-                    result.keywords.Add(CoreKeywordDescriptors.FogMode);
+                    result.keywords.Add(CoreKeywordDescriptors.VolumetricFog);
                 }
 
                 CorePasses.AddTargetSurfaceControlsToPass(ref result, target, blendModePreserveSpecular);
@@ -622,7 +676,7 @@ namespace UnityEditor.Rendering.Universal.ShaderGraph
                 if (receiveFog && (target.surfaceType == SurfaceType.Transparent || target.allowMaterialOverride))
                 {
                     result.defines.Add(CoreKeywordDescriptors.ReceiveFog, 1);
-                    result.keywords.Add(CoreKeywordDescriptors.FogMode);
+                    result.keywords.Add(CoreKeywordDescriptors.VolumetricFog);
                 }
 
                 CorePasses.AddTargetSurfaceControlsToPass(ref result, target, blendModePreserveSpecular);
@@ -852,6 +906,52 @@ namespace UnityEditor.Rendering.Universal.ShaderGraph
 
                 return result;
             }
+
+#if SCREEN_SPACE_CONTACT_SHADOWS
+            public static PassDescriptor ContactShadowOffset(UniversalTarget target)
+            {
+                var result = new PassDescriptor()
+                {
+                    // Definition
+                    displayName = ScreenSpaceContactShadows.k_OffsetPassName,
+                    referenceName = "SHADERPASS_DEPTHONLY",
+                    lightMode = ScreenSpaceContactShadows.k_OffsetPassName,
+                    useInPreview = false,
+
+                    // Template
+                    passTemplatePath = UniversalTarget.kUberTemplatePath,
+                    sharedTemplateDirectories = UniversalTarget.kSharedTemplateDirectories,
+
+                    // Port Mask
+                    validVertexBlocks = CoreBlockMasks.Vertex,
+                    validPixelBlocks = LitBlockMasks.FragmentContactShadowOffset,
+
+                    // Fields
+                    structs = CoreStructCollections.Default,
+                    fieldDependencies = CoreFieldDependencies.Default,
+
+                    // Conditional State
+                    renderStates = new RenderStateCollection
+                    {
+                        { CoreRenderStates.UberSwitchedCullRenderState(target) },
+                        { RenderState.ZWrite(ZWrite.Off) },
+                        { RenderState.ZTest(ZTest.Equal) },
+                    },
+                    pragmas = CorePragmas.Instanced,
+                    defines = new DefineCollection(),
+                    keywords = new KeywordCollection(),
+                    includes = LitIncludes.ContactShadowOffset,
+
+                    // Custom Interpolator Support
+                    customInterpolators = CoreCustomInterpDescriptors.Common
+                };
+
+                CorePasses.AddAlphaClipControlToPass(ref result, target);
+                CorePasses.AddLODCrossFadeControlToPass(ref result, target);
+
+                return result;
+            }
+#endif
         }
         #endregion
 
@@ -897,6 +997,15 @@ namespace UnityEditor.Rendering.Universal.ShaderGraph
                 BlockFields.SurfaceDescription.Alpha,
                 BlockFields.SurfaceDescription.AlphaClipThreshold,
             };
+
+#if SCREEN_SPACE_CONTACT_SHADOWS
+            public static readonly BlockFieldDescriptor[] FragmentContactShadowOffset = new BlockFieldDescriptor[]
+            {
+                BlockFields.SurfaceDescription.Alpha,
+                BlockFields.SurfaceDescription.AlphaClipThreshold,
+                UniversalBlockFields.SurfaceDescription.ContactShadowOffset,
+            };
+#endif
         }
         #endregion
 
@@ -911,7 +1020,6 @@ namespace UnityEditor.Rendering.Universal.ShaderGraph
                 StructFields.Varyings.normalWS,
                 StructFields.Varyings.tangentWS,                        // needed for vertex lighting
                 UniversalStructFields.Varyings.staticLightmapUV,
-                UniversalStructFields.Varyings.dynamicLightmapUV,
                 UniversalStructFields.Varyings.sh,
                 UniversalStructFields.Varyings.probeOcclusion,
                 UniversalStructFields.Varyings.fogFactorAndVertexLight, // fog and vertex lighting, vert input is dependency
@@ -926,7 +1034,6 @@ namespace UnityEditor.Rendering.Universal.ShaderGraph
                 StructFields.Varyings.normalWS,
                 StructFields.Varyings.tangentWS,                        // needed for vertex lighting
                 UniversalStructFields.Varyings.staticLightmapUV,
-                UniversalStructFields.Varyings.dynamicLightmapUV,
                 UniversalStructFields.Varyings.sh,
                 UniversalStructFields.Varyings.probeOcclusion,
                 UniversalStructFields.Varyings.fogFactorAndVertexLight, // fog and vertex lighting, vert input is dependency
@@ -1004,12 +1111,12 @@ namespace UnityEditor.Rendering.Universal.ShaderGraph
                 { ScreenSpaceReflectionsOff },
                 { CoreKeywordDescriptors.ScreenSpaceIrradiance },
                 { CoreKeywordDescriptors.StaticLightmap },
-                { CoreKeywordDescriptors.DynamicLightmap },
                 { CoreKeywordDescriptors.DirectionalLightmapCombined },
                 { CoreKeywordDescriptors.UseLegacyLightmaps },
                 { CoreKeywordDescriptors.LightmapBicubicSampling },
                 { CoreKeywordDescriptors.ReflectionProbeRotation },
                 { CoreKeywordDescriptors.MainLightShadows },
+                { CoreKeywordDescriptors.ShadowReceiverNormalBias },
                 { CoreKeywordDescriptors.AdditionalLights },
                 { CoreKeywordDescriptors.LightFalloffQuadratic },
                 { CoreKeywordDescriptors.AdditionalLightShadows },
@@ -1017,13 +1124,15 @@ namespace UnityEditor.Rendering.Universal.ShaderGraph
                 { CoreKeywordDescriptors.ReflectionProbeBoxProjection },
                 { CoreKeywordDescriptors.ReflectionProbeAtlas },
                 { CoreKeywordDescriptors.ShadowsSoft },
+                { CoreKeywordDescriptors.MainLightShadowsSoftKernelRadius },
+                { CoreKeywordDescriptors.AdditionalLightShadowsSoftKernelRadius },
+                { CoreKeywordDescriptors.ShadowsPCSS },
                 { CoreKeywordDescriptors.LightmapShadowMixing },
                 { CoreKeywordDescriptors.ShadowsShadowmask },
                 { CoreKeywordDescriptors.DBuffer },
                 { CoreKeywordDescriptors.LightLayers },
                 { CoreKeywordDescriptors.DebugDisplay },
                 { CoreKeywordDescriptors.LightCookies },
-                { CoreKeywordDescriptors.VolumetricFog },
                 { CoreKeywordDescriptors.ClusterLightLoop },
                 { CoreKeywordDescriptors.EvaluateSh },
             };
@@ -1035,15 +1144,16 @@ namespace UnityEditor.Rendering.Universal.ShaderGraph
                 { ScreenSpaceReflectionsOff },
                 { CoreKeywordDescriptors.ScreenSpaceIrradiance },
                 { CoreKeywordDescriptors.StaticLightmap },
-                { CoreKeywordDescriptors.DynamicLightmap },
                 { CoreKeywordDescriptors.DirectionalLightmapCombined },
                 { CoreKeywordDescriptors.UseLegacyLightmaps },
                 { CoreKeywordDescriptors.LightmapBicubicSampling },
                 { CoreKeywordDescriptors.ReflectionProbeRotation },
                 { CoreKeywordDescriptors.MainLightShadows },
+                { CoreKeywordDescriptors.ShadowReceiverNormalBias },
                 { CoreKeywordDescriptors.ReflectionProbeBlending },
                 { CoreKeywordDescriptors.ReflectionProbeBoxProjection },
                 { CoreKeywordDescriptors.ShadowsSoft },
+                { CoreKeywordDescriptors.MainLightShadowsSoftKernelRadius },
                 { CoreKeywordDescriptors.LightmapShadowMixing },
                 { CoreKeywordDescriptors.ShadowsShadowmask },
                 { CoreKeywordDescriptors.DBuffer },
@@ -1065,6 +1175,9 @@ namespace UnityEditor.Rendering.Universal.ShaderGraph
             const string kPBRGBufferPass = "Packages/com.unity.render-pipelines.universal/Editor/ShaderGraph/Includes/PBRGBufferPass.hlsl";
             const string kLightingMetaPass = "Packages/com.unity.render-pipelines.universal/Editor/ShaderGraph/Includes/LightingMetaPass.hlsl";
             const string k2DPass = "Packages/com.unity.render-pipelines.universal/Editor/ShaderGraph/Includes/PBR2DPass.hlsl";
+#if SCREEN_SPACE_CONTACT_SHADOWS
+            const string kContactShadowOffsetPass = "Packages/com.unity.render-pipelines.universal/Editor/ShaderGraph/Includes/ContactShadowOffsetPass.hlsl";
+#endif
 
             public static readonly IncludeCollection Forward = new IncludeCollection
             {
@@ -1124,6 +1237,20 @@ namespace UnityEditor.Rendering.Universal.ShaderGraph
                 { CoreIncludes.CorePostgraph },
                 { k2DPass, IncludeLocation.Postgraph },
             };
+
+#if SCREEN_SPACE_CONTACT_SHADOWS
+            public static readonly IncludeCollection ContactShadowOffset = new IncludeCollection
+            {
+                // Pre-graph
+                { CoreIncludes.DOTSPregraph },
+                { CoreIncludes.CorePregraph },
+                { CoreIncludes.ShaderGraphPregraph },
+
+                // Post-graph
+                { CoreIncludes.CorePostgraph },
+                { kContactShadowOffsetPass, IncludeLocation.Postgraph },
+            };
+#endif
         }
         #endregion
     }

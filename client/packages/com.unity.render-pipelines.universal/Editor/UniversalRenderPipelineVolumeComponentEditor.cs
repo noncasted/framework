@@ -88,26 +88,29 @@ namespace UnityEditor.Rendering.Universal
             if (m_FeatureAttribute == null)
                 return;
 
-            var rendererFeatures = (GraphicsSettings.currentRenderPipeline is UniversalRenderPipelineAsset urpAsset && urpAsset.scriptableRendererData != null)
-                ? urpAsset.scriptableRendererData.rendererFeatures
-                : null;
+            var urpAsset = GraphicsSettings.currentRenderPipeline as UniversalRenderPipelineAsset;
 
             using (UnityEngine.Pool.HashSetPool<Type>.Get(out var missingFeatureTypes))
             {
                 foreach (var elem in m_FeatureAttribute.TargetFeatureTypes)
                     missingFeatureTypes.Add(elem);
 
-                if (rendererFeatures != null)
+                // Cameras can use any renderer in the list, so a feature enabled on any of them counts.
+                if (urpAsset != null)
                 {
-                    foreach (var feature in rendererFeatures)
+                    foreach (var rendererData in urpAsset.rendererDataList)
                     {
-                        var featureType = feature.GetType();
-                        if (missingFeatureTypes.Contains(featureType))
+                        if (rendererData == null)
+                            continue;
+
+                        foreach (var feature in rendererData.rendererFeatures)
                         {
-                            missingFeatureTypes.Remove(featureType);
-                            if (missingFeatureTypes.Count == 0)
-                                break;
+                            if (feature != null && feature.isActive)
+                                missingFeatureTypes.Remove(feature.GetType());
                         }
+
+                        if (missingFeatureTypes.Count == 0)
+                            break;
                     }
                 }
 

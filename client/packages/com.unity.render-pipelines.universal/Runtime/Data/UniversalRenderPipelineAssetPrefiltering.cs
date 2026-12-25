@@ -64,7 +64,7 @@ namespace UnityEngine.Rendering.Universal
         // NOTE: off variants are atm always removed when shadows are supported
         // Note: StencilDeferred is intentionally NOT carved out here.
         // Additional-light shadows keep their carve-out below.
-        [ShaderKeywordFilter.RemoveIf(PrefilteringModeMainLightShadows.Remove,                     keywordNames: new [] {ShaderKeywordStrings.MainLightShadows, ShaderKeywordStrings.MainLightShadowCascades})]
+        [ShaderKeywordFilter.RemoveIf(PrefilteringModeMainLightShadows.Remove,                     keywordNames: new [] {ShaderKeywordStrings.MainLightShadows, ShaderKeywordStrings.MainLightShadowCascades, ShaderKeywordStrings.MainLightShadowScreen})]
         [ShaderKeywordFilter.SelectIf(PrefilteringModeMainLightShadows.SelectMainLight,            keywordNames: ShaderKeywordStrings.MainLightShadows)]
         [ShaderKeywordFilter.SelectIf(PrefilteringModeMainLightShadows.SelectMainLightAndOff,      keywordNames: new [] {"", ShaderKeywordStrings.MainLightShadows})]
         [ShaderKeywordFilter.SelectIf(PrefilteringModeMainLightShadows.SelectMainLightAndCascades, keywordNames: new [] {ShaderKeywordStrings.MainLightShadows, ShaderKeywordStrings.MainLightShadowCascades})]
@@ -182,6 +182,12 @@ namespace UnityEngine.Rendering.Universal
         [SerializeField] private bool m_PrefilterSoftShadowsQualityHigh = false;
         [ShaderKeywordFilter.RemoveIf(true, keywordNames: ShaderKeywordStrings.SoftShadows)]
         [SerializeField] private bool m_PrefilterSoftShadows = false;
+        [ShaderKeywordFilter.RemoveIf(true, keywordNames: ShaderKeywordStrings.ShadowsPCSS)]
+        [SerializeField] private bool m_PrefilterShadowsPCSS = false;
+        [ShaderKeywordFilter.RemoveIf(true, keywordNames: ShaderKeywordStrings.MainLightSoftShadowsKernelRadius)]
+        [SerializeField] private bool m_PrefilterSoftShadowsKernelRadius = false;
+        [ShaderKeywordFilter.RemoveIf(true, keywordNames: ShaderKeywordStrings.AdditionalLightSoftShadowsKernelRadius)]
+        [SerializeField] private bool m_PrefilterAdditionalLightSoftShadowsKernelRadius = false;
 
         // Screen Coord Override - Controlled by the Global Settings
         [ShaderKeywordFilter.RemoveIf(true, keywordNames: ShaderKeywordStrings.SCREEN_COORD_OVERRIDE)]
@@ -230,16 +236,19 @@ namespace UnityEngine.Rendering.Universal
         [ShaderKeywordFilter.SelectOrRemove(false, keywordNames: ShaderKeywordStrings.Exposure)]
         [SerializeField] private bool m_PrefilterExposure = false;
 
-        // Volumetric fog (_VOLUMETRIC_FOG, _FOG_VOLUMETRIC)
-        // The fog mode pair has no off variant, so _FOG_ANALYTIC is selected as the survivor instead.
-        [ShaderKeywordFilter.RemoveIf(true, keywordNames: ShaderKeywordStrings.VolumetricFog)]
-        [ShaderKeywordFilter.SelectIf(true, keywordNames: ShaderKeywordStrings.FogAnalytic)]
+        // Volumetric fog (_FOG_VOLUMETRIC)
+        [ShaderKeywordFilter.RemoveIf(true, keywordNames: ShaderKeywordStrings.FogVolumetric)]
         [SerializeField] private bool m_PrefilterVolumetricFog = false;
 
         // Light falloff (_LIGHT_FALLOFF_QUADRATIC)
         [ShaderKeywordFilter.RemoveIf(true,  keywordNames: ShaderKeywordStrings.LightFalloffQuadratic)]
         [ShaderKeywordFilter.SelectIf(false, keywordNames: ShaderKeywordStrings.LightFalloffQuadratic)]
         [SerializeField] private bool m_PrefilterLightFalloffQuadratic = true;
+
+        // Shadow receiver normal bias (_SHADOW_RECEIVER_NORMAL_BIAS)
+        // No SelectIf: ShaderScriptableStripper strips the off variant, except in shadow caster passes.
+        [ShaderKeywordFilter.RemoveIf(true,  keywordNames: ShaderKeywordStrings.ShadowReceiverNormalBias)]
+        [SerializeField] private bool m_PrefilterShadowReceiverNormalBias = false;
 
         // Hidden/Light2D variant prefiltering. The 6-keyword combo space (USE_NORMAL_MAP,
         // USE_SHADOW_MAP, USE_ADDITIVE_BLENDING, USE_VOLUMETRIC, USE_POINT_LIGHT_COOKIES,
@@ -279,6 +288,9 @@ namespace UnityEngine.Rendering.Universal
             public bool stripSoftShadowsQualityLow;
             public bool stripSoftShadowsQualityMedium;
             public bool stripSoftShadowsQualityHigh;
+            public bool stripShadowsPCSS;
+            public bool stripSoftShadowsKernelRadius;
+            public bool stripAdditionalLightSoftShadowsKernelRadius;
 
             public bool stripSSAOKeywords;
 
@@ -295,6 +307,8 @@ namespace UnityEngine.Rendering.Universal
             public bool stripVolumetricFog;
 
             public bool stripLightFalloffQuadratic;
+
+            public bool stripShadowReceiverNormalBias;
 
             public bool stripScreenSpaceIrradiance;
 
@@ -352,6 +366,9 @@ namespace UnityEngine.Rendering.Universal
             m_PrefilterSoftShadowsQualityMedium      = prefilteringData.stripSoftShadowsQualityMedium;
             m_PrefilterSoftShadowsQualityHigh        = prefilteringData.stripSoftShadowsQualityHigh;
             m_PrefilterSoftShadows                   = !m_PrefilterSoftShadowsQualityLow || !m_PrefilterSoftShadowsQualityMedium || !m_PrefilterSoftShadowsQualityHigh;
+            m_PrefilterShadowsPCSS                   = prefilteringData.stripShadowsPCSS;
+            m_PrefilterSoftShadowsKernelRadius       = prefilteringData.stripSoftShadowsKernelRadius;
+            m_PrefilterAdditionalLightSoftShadowsKernelRadius = prefilteringData.stripAdditionalLightSoftShadowsKernelRadius;
 
             m_PrefilterSSAOKeywords                  = prefilteringData.stripSSAOKeywords;
 
@@ -368,6 +385,8 @@ namespace UnityEngine.Rendering.Universal
             m_PrefilterVolumetricFog                 = prefilteringData.stripVolumetricFog;
 
             m_PrefilterLightFalloffQuadratic         = prefilteringData.stripLightFalloffQuadratic;
+
+            m_PrefilterShadowReceiverNormalBias      = prefilteringData.stripShadowReceiverNormalBias;
 
             m_PrefilterScreenSpaceIrradiance         = prefilteringData.stripScreenSpaceIrradiance;
 

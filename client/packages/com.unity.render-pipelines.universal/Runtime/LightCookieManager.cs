@@ -39,6 +39,9 @@ namespace UnityEngine.Rendering.Universal
             {
                 public Vector2Int resolution;
                 public GraphicsFormat format;
+#if VOLUMETRIC_FOG
+                public bool useMipMaps;
+#endif
 
                 public bool isPow2 => Mathf.IsPowerOfTwo(resolution.x) && Mathf.IsPowerOfTwo(resolution.y);
                 public bool isSquare => resolution.x == resolution.y;
@@ -54,6 +57,9 @@ namespace UnityEngine.Rendering.Universal
                 Settings s;
                 s.atlas.resolution = new Vector2Int(1024, 1024);
                 s.atlas.format = GraphicsFormat.R8G8B8A8_SRGB;
+#if VOLUMETRIC_FOG
+                s.atlas.useMipMaps = false;
+#endif
                 s.maxAdditionalLights = UniversalRenderPipeline.maxVisibleAdditionalLights;
 
                 // (Scale * W * Scale * H) / (6 * WH) == (Scale^2 / 6)
@@ -368,15 +374,24 @@ namespace UnityEngine.Rendering.Universal
 
         void InitAdditionalLights(int size)
         {
-            // No mip padding support.
+#if VOLUMETRIC_FOG
+            // Mips have no padding, so LocalLightTaps.compute insets its samples to keep the filter inside each cookie's rect.
+            FilterMode filterMode = m_Settings.atlas.useMipMaps ? FilterMode.Trilinear : FilterMode.Bilinear;
+#else
+            const FilterMode filterMode = FilterMode.Bilinear;
+#endif
             m_AdditionalLightsCookieAtlas = new Texture2DAtlas(
                 m_Settings.atlas.resolution.x,
                 m_Settings.atlas.resolution.y,
                 m_Settings.atlas.format,
-                FilterMode.Bilinear,
+                filterMode,
                 false,
                 "Universal Light Cookie Atlas",
+#if VOLUMETRIC_FOG
+                m_Settings.atlas.useMipMaps);
+#else
                 false); // to support mips, use Pow2Atlas
+#endif
 
 
             m_AdditionalLightsCookieShaderData = new LightCookieShaderData(size, m_Settings.useConstantBuffer);
@@ -571,7 +586,7 @@ namespace UnityEngine.Rendering.Universal
                     continue;
                 }
 
-                ref var visLight = ref lightData.visibleLights.UnsafeElementAtMutable(i);
+                ref var visLight = ref lightData.visibleLights.UnsafeElementAt(i);
                 Light light = visLight.light;
 
                 // Skip lights without a cookie texture
@@ -870,7 +885,7 @@ namespace UnityEngine.Rendering.Universal
                 // Update the mapping
                 m_VisibleLightIndexToShaderDataIndex[visIndex] = bufIndex;
 
-                ref var visLight = ref lightData.visibleLights.UnsafeElementAtMutable(visIndex);
+                ref var visLight = ref lightData.visibleLights.UnsafeElementAt(visIndex);
 
                 // Update the (cpu) data
                 lightTypes[bufIndex] = (int)visLight.lightType;

@@ -7,6 +7,7 @@
 #endif
 
 #include "Packages/com.unity.render-pipelines.universal/Shaders/Utils/SurfaceType.hlsl"
+#include "Packages/com.unity.render-pipelines.universal/Shaders/Utils/ReceiveShadows.hlsl"
 
 #if (SHADERPASS == SHADERPASS_DBUFFER_PROJECTOR) || (SHADERPASS == SHADERPASS_FORWARD_EMISSIVE_PROJECTOR) || (SHADERPASS == SHADERPASS_DECAL_SCREEN_SPACE_PROJECTOR) || (SHADERPASS == SHADERPASS_DECAL_GBUFFER_PROJECTOR)
 #define DECAL_PROJECTOR
@@ -76,6 +77,7 @@ void InitializeInputData(Varyings input, float3 positionWS, half3 normalWS, half
     inputData.positionWS = positionWS;
     inputData.positionCS = input.positionCS;
     inputData.normalWS = normalWS;
+    inputData.geometricNormalWS = normalWS;
     inputData.viewDirectionWS = viewDirectionWS;
     inputData.preExposureMultiplier = GetPreExposureMultiplier();
 
@@ -93,6 +95,7 @@ void InitializeInputData(Varyings input, float3 positionWS, half3 normalWS, half
 #if defined(_SCREEN_SPACE_IRRADIANCE)
     inputData.bakedGI = SAMPLE_GI(_ScreenSpaceIrradiance, input.positionCS.xy, normalWS, GetInvPreExposureMultiplier());
 #elif defined(VARYINGS_NEED_DYNAMIC_LIGHTMAP_UV) && USE_DYNAMICLIGHTMAP_UV_INTERPOLATOR
+    // Exported shaders that still declare the deprecated DYNAMICLIGHTMAP_ON keyword
     inputData.bakedGI = SAMPLE_GI(input.staticLightmapUV, input.dynamicLightmapUV.xy, half3(input.sh), normalWS);
     #if defined(VARYINGS_NEED_STATIC_LIGHTMAP_UV)
     inputData.shadowMask = SAMPLE_SHADOWMASK(input.staticLightmapUV);
@@ -115,9 +118,6 @@ void InitializeInputData(Varyings input, float3 positionWS, half3 normalWS, half
 #endif
 
     #if defined(DEBUG_DISPLAY)
-    #if defined(VARYINGS_NEED_DYNAMIC_LIGHTMAP_UV) && USE_DYNAMICLIGHTMAP_UV_INTERPOLATOR
-    inputData.dynamicLightmapUV = input.dynamicLightmapUV.xy;
-    #endif
     #if defined(VARYINGS_NEED_STATIC_LIGHTMAP_UV) && USE_LIGHTMAP_UV_INTERPOLATOR
     inputData.staticLightmapUV = input.staticLightmapUV;
     #elif defined(VARYINGS_NEED_SH)
@@ -166,10 +166,6 @@ PackedVaryings Vert(Attributes inputMesh)
 
 #if defined(VARYINGS_NEED_STATIC_LIGHTMAP_UV)
     OUTPUT_LIGHTMAP_UV(inputMesh.uv1, unity_LightmapST, output.staticLightmapUV);
-#endif
-
-#if defined(VARYINGS_NEED_DYNAMIC_LIGHTMAP_UV) && USE_DYNAMICLIGHTMAP_UV_INTERPOLATOR
-    output.dynamicLightmapUV.xy = inputMesh.uv2.xy * unity_DynamicLightmapST.xy + unity_DynamicLightmapST.zw;
 #endif
 
 #if defined(VARYINGS_NEED_SH) && USE_VERTEX_SH_INTERPOLATOR
@@ -345,7 +341,7 @@ void Frag(PackedVaryings packedInput,
     SurfaceData surface = (SurfaceData)0;
     GetSurface(surfaceData, surface);
 
-    URP_LIGHT_ACCUM4 color = UniversalFragmentPBR(inputData, surface, surfaceData.normalWS.xyz);
+    URP_LIGHT_ACCUM4 color = UniversalFragmentPBR(inputData, surface);
 
     float linearEyeDepth = dot(GetViewForwardDir(), positionWS - GetCameraPositionWS());
     color.rgb = ClampExposed(inputData.preExposureMultiplier * BlendDistanceFogFromEyeDepth(color.rgb, linearEyeDepth));
@@ -370,7 +366,7 @@ void Frag(PackedVaryings packedInput,
 
     // Skip GI if there is no abledo
 #ifdef _MATERIAL_AFFECTS_ALBEDO
-    Light mainLight = GetMainLight(inputData.shadowCoord, inputData.positionWS, inputData.shadowMask);
+    Light mainLight = GetMainLight(inputData.shadowCoord, inputData.positionWS, inputData.normalWS, inputData.positionCS.xy, inputData.shadowMask, ReceiveShadows(), IsSurfaceTypeTransparent());
     MixRealtimeAndBakedGI(mainLight, surfaceData.normalWS.xyz, inputData.bakedGI);
     URP_LIGHT_ACCUM3 color = GlobalIllumination(brdfData, inputData.bakedGI, surface.occlusion, surfaceData.normalWS.xyz, inputData.viewDirectionWS);
 #else

@@ -28,6 +28,9 @@ namespace UnityEngine.Rendering.Universal
         private Material m_Material;
         private ScreenSpaceShadowsPass m_SSShadowsPass = null;
         private ScreenSpaceShadowsPostPass m_SSShadowsPostPass = null;
+#if SCREEN_SPACE_CONTACT_SHADOWS
+        private ScreenSpaceContactShadows m_ContactShadows;
+#endif
 
         // Constants
         private const string k_ShaderName = "Hidden/Universal Render Pipeline/ScreenSpaceShadows";
@@ -71,10 +74,59 @@ namespace UnityEngine.Rendering.Universal
                     ? RenderPassEvent.BeforeRenderingGbuffer
                     : RenderPassEvent.AfterRenderingPrePasses + 1; // We add 1 to ensure this happens after depth priming depth copy pass that might be scheduled
 
+#if SCREEN_SPACE_CONTACT_SHADOWS
+                var contactShadowsVolume = VolumeManager.instance.stack.GetComponent<ScreenSpaceContactShadowsVolumeOverride>();
+                var contactShadowsStatus = GetContactShadowsStatus(m_ContactShadows, ref renderingData.cameraData, contactShadowsVolume);
+                if (contactShadowsStatus != ScreenSpaceContactShadowsStatus.Running)
+                    m_ContactShadows.ReportStatusIfNeeded(renderingData.cameraData.camera, contactShadowsStatus);
+                bool renderContactShadows = contactShadowsStatus == ScreenSpaceContactShadowsStatus.Running;
+                m_SSShadowsPass.SetContactShadows(renderContactShadows ? m_ContactShadows : null, contactShadowsVolume);
+#endif
+
                 renderer.EnqueuePass(m_SSShadowsPass);
                 renderer.EnqueuePass(m_SSShadowsPostPass);
+                // The resolve pass reconstructs the receiver from depth without a normal, so the receiver normal bias never reaches it
+                renderingData.shadowData.mainLightReceiverNormalBiasSkipped = true;
+
+#if SCREEN_SPACE_CONTACT_SHADOWS
+                if (renderContactShadows)
+                    renderer.EnqueuePass(m_ContactShadows.restoreShadowParamsPass);
+#endif
             }
+#if SCREEN_SPACE_CONTACT_SHADOWS
+            else
+            {
+                m_ContactShadows.ReportStatusIfNeeded(renderingData.cameraData.camera, ScreenSpaceContactShadowsStatus.NoMainLightShadows);
+            }
+#endif
         }
+
+#if SCREEN_SPACE_CONTACT_SHADOWS
+        internal ScreenSpaceContactShadows contactShadows => m_ContactShadows;
+
+        static ScreenSpaceContactShadowsStatus GetContactShadowsStatus(ScreenSpaceContactShadows contactShadows, ref CameraData cameraData,
+            ScreenSpaceContactShadowsVolumeOverride volume)
+        {
+            if (cameraData.cameraType == CameraType.Preview || cameraData.cameraType == CameraType.Reflection)
+                return ScreenSpaceContactShadowsStatus.CameraUnsupported;
+
+            // While the override is off, a Screen Space Shadows debug view still runs the contact shadows at zero
+            // Opacity, so the Contact Shadows view shows the march without changing the image.
+            if (volume == null || (!volume.IsActive()
+                && UniversalRenderPipelineDebugDisplaySettings.Instance.screenSpaceShadowsSettings.viewMode == ScreenSpaceShadowsDebugViewMode.None))
+                return ScreenSpaceContactShadowsStatus.VolumeInactive;
+
+            // The march assumes a single view.
+            if (cameraData.xr.enabled)
+                return ScreenSpaceContactShadowsStatus.XRUnsupported;
+            if (!contactShadows.isValid)
+                return ScreenSpaceContactShadowsStatus.KernelsUnavailable;
+            if (!ScreenSpaceContactShadows.isVisibilityFormatSupported)
+                return ScreenSpaceContactShadowsStatus.VisibilityFormatUnsupported;
+
+            return ScreenSpaceContactShadowsStatus.Running;
+        }
+#endif
 
         /// <inheritdoc/>
         protected override void Dispose(bool disposing)
@@ -100,6 +152,15 @@ namespace UnityEngine.Rendering.Universal
             }
 
             m_Material = CoreUtils.CreateEngineMaterial(m_Shader);
+#if SCREEN_SPACE_CONTACT_SHADOWS
+            // Exists whenever the material does. Create also runs for disabled features, and player builds strip the compute
+            // shader when no renderer has this feature active, so it can be null here and is not asserted.
+            if (m_Material != null)
+            {
+                var contactShadowsCS = GraphicsSettings.TryGetRenderPipelineSettings<ScreenSpaceShadowsResources>(out var resources) ? resources.contactShadowsCS : null;
+                m_ContactShadows = new ScreenSpaceContactShadows(contactShadowsCS, m_Material.shader);
+            }
+#endif
 
             return m_Material != null;
         }
@@ -122,6 +183,10 @@ namespace UnityEngine.Rendering.Universal
             private Material m_Material;
             private ScreenSpaceShadowsSettings m_CurrentSettings;
             private int m_ScreenSpaceShadowmapTextureID;
+#if SCREEN_SPACE_CONTACT_SHADOWS
+            private ScreenSpaceContactShadows m_ContactShadows;
+            private ScreenSpaceContactShadowsVolumeOverride m_ContactShadowsVolume;
+#endif
 
             internal ScreenSpaceShadowsPass()
             {
@@ -138,6 +203,14 @@ namespace UnityEngine.Rendering.Universal
 
                 return m_Material != null;
             }
+
+#if SCREEN_SPACE_CONTACT_SHADOWS
+            internal void SetContactShadows(ScreenSpaceContactShadows contactShadows, ScreenSpaceContactShadowsVolumeOverride volume)
+            {
+                m_ContactShadows = contactShadows;
+                m_ContactShadowsVolume = volume;
+            }
+#endif
 
             private class PassData
             {
@@ -204,6 +277,11 @@ namespace UnityEngine.Rendering.Universal
                         ExecutePass(rgContext, data);
                     });
                 }
+
+#if SCREEN_SPACE_CONTACT_SHADOWS
+                if (m_ContactShadows != null)
+                    m_ContactShadows.Record(renderGraph, frameData, color, m_Material, m_ContactShadowsVolume);
+#endif
             }
 
             private static void ExecutePass(UnsafeGraphContext rgContext, PassData data)

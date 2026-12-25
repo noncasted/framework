@@ -38,19 +38,12 @@ namespace UnityEngine.Rendering.Universal
             var resourceData = frameData.Get<UniversalResourceData>();
             var fogData = frameData.GetOrCreate<VolumetricFogFrameData>();
 
-            if (!fogData.volumetricFogEnabled)
-            {
-                if (!fogData.analyticFogEnabled)
-                    return;
-            }
-            else if (!fogData.vbuffer.IsValid())
-            {
+            if (!fogData.volumetricFogEnabled || !fogData.fogColumns.IsValid() || !fogData.maxZMaskTexture.IsValid())
                 return;
-            }
 
             var cameraColor = resourceData.activeColorTexture;
 
-            bool multipleScatteringEnabled = fogData.volumetricFogEnabled && fogData.multipleScatteringIntensity > 0.0f;
+            bool multipleScatteringEnabled = fogData.multipleScatteringIntensity > 0.0f;
             TextureHandle opacityTexture = TextureHandle.nullHandle;
             if (multipleScatteringEnabled)
             {
@@ -74,8 +67,8 @@ namespace UnityEngine.Rendering.Universal
                     builder.SetRenderAttachment(opacityTexture, 1, AccessFlags.Write);
 
                 passData.cameraColor = cameraColor;
-                if (fogData.volumetricFogEnabled)
-                    builder.UseTexture(fogData.vbuffer, AccessFlags.Read);
+                builder.UseTexture(fogData.fogColumns, AccessFlags.Read);
+                builder.UseTexture(fogData.maxZMaskTexture, AccessFlags.Read);
                 builder.UseTexture(resourceData.cameraDepthTexture, AccessFlags.Read);
 
                 passData.material = multipleScatteringEnabled ? m_MaterialWithOpacity : m_Material;

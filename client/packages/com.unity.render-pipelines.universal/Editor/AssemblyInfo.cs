@@ -4,6 +4,10 @@ using System.Runtime.CompilerServices;
 [assembly: InternalsVisibleTo("UniversalGraphicsTests")]
 [assembly: InternalsVisibleTo("Universal2DEditorTests")]
 [assembly: InternalsVisibleTo("Unity.RenderPipelines.Universal.Editor.Tests")]
+#if URP_SHADOW_CACHING
+[assembly: InternalsVisibleTo("Unity.RenderPipelines.Universal.ShadowMapCache.Tests")]
+#endif
+[assembly: InternalsVisibleTo("Unity.RenderPipelines.Universal.Editor.CLI")]
 [assembly: InternalsVisibleTo("Unity.Testing.SRP.Universal-Upgrade.Editor")]
 [assembly: InternalsVisibleTo("Unity.GraphicTests.Performance.Universal.Editor")]
 [assembly: InternalsVisibleTo("Unity.VisualEffectGraph.EditorTests")]

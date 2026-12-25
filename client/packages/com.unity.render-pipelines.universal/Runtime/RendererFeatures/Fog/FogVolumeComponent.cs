@@ -8,20 +8,15 @@ namespace UnityEngine.Rendering.Universal
     /// A volume component that holds settings for volumetric fog.
     /// </summary>
     [Serializable, VolumeComponentMenu("Fog")]
+    [DisplayInfo(name = "Fog")]
     [SupportedOnRenderPipeline(typeof(UniversalRenderPipelineAsset))]
-    public sealed class FogVolumeComponent : VolumeComponent, IPostProcessComponent
+    public sealed class FogVolumeComponent : VolumeComponent
     {
-        /// <summary>
-        /// The color of the analytic fog.
-        /// </summary>
-        [Tooltip("The color of the analytic fog.")]
-        public ColorParameter analyticFogColor = new ColorParameter(Color.grey, hdr: true, showAlpha: false, showEyeDropper: true);
-
         /// <summary>
         /// The albedo of the volumetric fog.
         /// </summary>
         [Tooltip("The albedo of the volumetric fog.")]
-        public ColorParameter volumetricFogAlbedo = new ColorParameter(Color.grey, hdr: true, showAlpha: false, showEyeDropper: true);
+        public ColorParameter volumetricFogAlbedo = new ColorParameter(Color.white, hdr: true, showAlpha: false, showEyeDropper: true);
 
         /// <summary>
         /// Controls the angular distribution of scattered light via the Cornette-Shanks phase function. 0 means that
@@ -33,12 +28,18 @@ namespace UnityEngine.Rendering.Universal
         public ClampedFloatParameter anisotropy = new ClampedFloatParameter(0.65f, -1.0f, 1.0f);
 
         /// <summary>
-        /// Controls which lights contribute to the per-voxel fog lighting.
+        /// Controls which lights contribute to the fog lighting.
         /// <see cref="VolumetricFogLightFilter.DirectionalOnly"/> strips the additional-lights (point + spot) from
         /// the lighting compute via a shader keyword, making fog cheaper to compute.
         /// </summary>
-        [Tooltip("Controls which lights contribute to the per-voxel fog lighting. Directional Only strips the additional-lights (point + spot) from the lighting compute via a shader keyword, making fog cheaper to compute.")]
+        [Tooltip("Controls which lights contribute to the fog lighting. Directional Only strips the additional-lights (point + spot) from the lighting compute via a shader keyword, making fog cheaper to compute.")]
         public VolumetricFogLightFilterParameter lightFilter = new VolumetricFogLightFilterParameter(VolumetricFogLightFilter.AllLights);
+
+        /// <summary>
+        /// Scales the ambient light that the volumetric fog scatters. 0 removes ambient light from the fog.
+        /// </summary>
+        [Tooltip("Scales the ambient light that the volumetric fog scatters. 0 removes ambient light from the fog.")]
+        public MinFloatParameter ambientMultiplier = new MinFloatParameter(1.0f, 0.0f);
 
         /// <summary>
         /// Screen-space approximation of multiple scattering: where fog opacity is high, the post-fog scene color is
@@ -49,96 +50,47 @@ namespace UnityEngine.Rendering.Universal
         public ClampedFloatParameter multipleScatteringIntensity = new ClampedFloatParameter(0.0f, 0.0f, 2.0f);
 
         /// <summary>
-        /// Selects the denoise technique applied to volumetric fog lighting.
+        /// Fog column resolution as a percentage of the screen. Lower values are cheaper but produce blockier fog.
         /// </summary>
-        [Tooltip("Selects the denoise technique applied to volumetric fog lighting.")]
-        public VolumetricFogDenoisingModeParameter denoisingMode = new VolumetricFogDenoisingModeParameter(VolumetricFogDenoisingMode.Reprojection);
+        [Tooltip("Fog column resolution as a percentage of the screen. Lower values are cheaper but produce blockier fog.")]
+        public ClampedFloatParameter screenResolutionPercentage = new ClampedFloatParameter(12.5f, 3.125f, 50.0f);
 
         /// <summary>
-        /// Skips the lighting loop for voxels whose extinction is at or below this threshold. Cheap
-        /// fast-path for sparse fog, where many voxels carry negligible density.
+        /// Number of knots stored along depth. More knots make the fog more accurate on transparents and overlapping
+        /// geometry, at the at the cost of memory and compute.
         /// </summary>
-        [Tooltip("Skips the lighting loop for voxels whose extinction is at or below this threshold. Cheap fast-path for sparse fog, where many voxels carry negligible density.")]
-        public MinFloatParameter volumetricLightingDensityCutoff = new MinFloatParameter(0.0f, 0.0f);
+        [Tooltip("Number of knots stored along depth. More knots make the fog more accurate on transparents and overlapping geometry, at the cost of memory and compute.")]
+        public ClampedIntParameter numKnots = new ClampedIntParameter(16, 2, 256);
 
         /// <summary>
-        /// Controls whether light cookies are sampled when evaluating per-voxel fog lighting. When off, fog ignores
-        /// cookies even if the lights themselves still project them on surfaces. Costs an extra cookie-atlas sample per
-        /// lit voxel; free when no visible light has a cookie.
+        /// Number of density samples along each fog column, spread evenly over the knots, with at least
+        /// one per knot. More samples make the fog more accurate when density varies along depth, at the cost of
+        /// memory and compute.
         /// </summary>
-        [Tooltip("Controls whether light cookies are sampled when evaluating per-voxel fog lighting. When off, fog ignores cookies even if the lights themselves still project them on surfaces. Costs an extra cookie-atlas sample per lit voxel; free when no visible light has a cookie.")]
-        public BoolParameter enableLightCookies = new BoolParameter(true);
+        [Tooltip("Number of density samples along each fog column, with at least one per knot. More samples make the fog more accurate when density varies along depth, at the cost of memory and compute.")]
+        public ClampedIntParameter numDensitySamples = new ClampedIntParameter(16, 2, 64);
 
         /// <summary>
-        /// V-buffer XY resolution as a percentage of the screen. Lower values are cheaper but produce blockier fog.
+        /// Number of main light shadow samples along each fog column.
+        /// Higher values resolve thinner light shafts, lower values are cheaper. Zero turns main light shadows off in
+        /// the fog.
         /// </summary>
-        [Tooltip("V-buffer XY resolution as a percentage of the screen. Lower values are cheaper but produce blockier fog.")]
-        public ClampedFloatParameter screenResolutionPercentage = new ClampedFloatParameter(12.5f, 6.25f, 50.0f);
+        [Tooltip("Number of main light shadow samples along each fog column. Higher values resolve thinner light shafts, lower values are cheaper. Zero turns main light shadows off in the fog.")]
+        public ClampedIntParameter numMainShadowSamples = new ClampedIntParameter(16, 0, 64);
 
         /// <summary>
-        /// Number of v-buffer depth slices. Higher values reduce slice-banding at the cost of memory, bandwidth, and compute.
+        /// Number of shadow samples per local light along each fog column. Higher values resolve
+        /// thinner light shafts, lower values are cheaper. Off turns local light shadows off in the fog.
         /// </summary>
-        [Tooltip("Number of v-buffer depth slices. Higher values reduce slice-banding at the cost of memory, bandwidth, and compute.")]
-        public ClampedIntParameter volumeSliceCount = new ClampedIntParameter(64, 1, 512);
+        [Tooltip("Number of shadow samples per local light along each fog column. Higher values resolve thinner light shafts, lower values are cheaper. Off turns local light shadows off in the fog.")]
+        public NoInterpClampedIntParameter numLocalShadowSamples = new NoInterpClampedIntParameter(4, 0, 16);
 
         /// <summary>
-        /// How far (in meters) the high-quality volumetric fog reaches in front of the camera; past
-        /// this distance fog falls back to a simpler approximation with no shadowed lights.
-        /// Increasing it stretches the same <see cref="volumeSliceCount"/> slices over a longer range, so each slice covers more depth.
+        /// Number of cookie samples per local light along each fog column. Higher values resolve finer
+        /// cookie detail, lower values are cheaper. Off turns local light cookies off in the fog.
         /// </summary>
-        [Tooltip("How far (in meters) the high-quality volumetric fog reaches in front of the camera; past this distance fog falls back to lower-quality analytic fog. Increasing it stretches the same Volume Slice Count slices over a longer range, so each slice covers more depth.")]
-        public MinFloatParameter cutoffDistance = new MinFloatParameter(64.0f, 0.1f);
-
-        /// <summary>
-        /// How the fog's depth slices are spread out between the camera and the far end of <see cref="cutoffDistance"/>.
-        /// 0 packs more slices close to the camera for sharper near-field fog (far slices get coarse);
-        /// 1 spaces them evenly so every slice covers the same depth.
-        /// </summary>
-        [Tooltip("How the fog's depth slices are spread out between the camera and the far end of Cutoff Distance. 0 packs more slices close to the camera for sharper near-field fog (far slices get coarse); 1 spaces them evenly so every slice covers the same depth.")]
-        public ClampedFloatParameter sliceDistributionUniformity = new ClampedFloatParameter(0.75f, 0.0f, 1.0f);
-
-        /// <summary>
-        /// The height (in meters) up to which the fog stays at full density. Above it, the fog
-        /// gradually thins out, fading away by <see cref="analyticFogMaximumHeight"/>.
-        /// </summary>
-        [Tooltip("The height (in meters) up to which the fog stays at full density. Above it, the fog gradually thins out, fading away by Maximum Height.")]
-        public FloatParameter analyticFogBaseHeight = new FloatParameter(0.0f);
-
-        /// <summary>
-        /// The height (in meters) at which the fog has essentially faded to nothing. Together with
-        /// <see cref="analyticFogBaseHeight"/> it sets how quickly fog thins with height, which also dims
-        /// directional light passing through it.
-        /// </summary>
-        [Tooltip("The height (in meters) at which the fog has essentially faded to nothing. Together with Base Height it sets how quickly fog thins with height, which also dims directional light passing through it.")]
-        public FloatParameter analyticFogMaximumHeight = new FloatParameter(50.0f);
-
-        /// <summary>
-        /// The distance (in meters) at which fog reaches its maximum. Objects get progressively foggier
-        /// up to this distance; past it the fog stops increasing, so the sky and anything farther away
-        /// all show the same maximum amount of fog.
-        /// </summary>
-        [Tooltip("The distance (in meters) at which fog reaches its maximum. Objects get progressively foggier up to this distance; past it the fog stops increasing, so the sky and anything farther away all show the same maximum amount of fog.")]
-        public MinFloatParameter maxFogDistance = new MinFloatParameter(5000.0f, 0.0f);
-
-        /// <summary>
-        /// Whether analytic fog is rendered.
-        /// </summary>
-        [Tooltip("Whether analytic fog is rendered.")]
-        public BoolParameter analyticFogEnabled = new BoolParameter(false);
-
-        /// <summary>
-        /// How the analytic fog density is distributed. <see cref="AnalyticFogDensityMode.Constant"/> applies a uniform
-        /// density everywhere; <see cref="AnalyticFogDensityMode.Height"/> fades the density out with
-        /// height between <see cref="analyticFogBaseHeight"/> and <see cref="analyticFogMaximumHeight"/>.
-        /// </summary>
-        [Tooltip("How the analytic fog density is distributed. Constant applies a uniform density everywhere; Height additionally fades the density out with height between Base Height and Max Height.")]
-        public AnalyticFogDensityModeParameter analyticFogDensityMode = new AnalyticFogDensityModeParameter(AnalyticFogDensityMode.Constant);
-
-        /// <summary>
-        /// How thick the analytic fog is. Higher values make it denser and harder to see through.
-        /// </summary>
-        [Tooltip("How thick the analytic fog is. Higher values make it denser and harder to see through.")]
-        public ClampedFloatParameter analyticFogDensity = new ClampedFloatParameter(0.01f, 0.0f, 1.0f);
+        [Tooltip("Number of cookie samples per local light along each fog column. Higher values resolve finer cookie detail, lower values are cheaper. Off turns local light cookies off in the fog.")]
+        public NoInterpClampedIntParameter numLocalCookieSamples = new NoInterpClampedIntParameter(4, 0, 16);
 
         /// <summary>
         /// Whether volumetric fog is rendered.
@@ -203,8 +155,6 @@ namespace UnityEngine.Rendering.Universal
             var stack = (FogVolumeComponent)state;
             bool volumetricWasEnabled = stack.volumetricFogEnabled.value;
             float volumetricStackDensity = stack.volumetricFogDensity.value;
-            bool analyticWasEnabled = stack.analyticFogEnabled.value;
-            float analyticStackDensity = stack.analyticFogDensity.value;
 
             base.Override(state, interpFactor);
 
@@ -217,46 +167,7 @@ namespace UnityEngine.Rendering.Universal
                 stack.volumetricFogDensity.overrideState = true;
                 stack.volumetricFogEnabled.value = interpFactor < 1.0f || volumetricFogEnabled.value;
             }
-
-            if (analyticFogEnabled.overrideState && analyticFogEnabled.value != analyticWasEnabled)
-            {
-                float targetDensity = analyticFogDensity.overrideState ? analyticFogDensity.value : analyticStackDensity;
-                float fromDensity = analyticWasEnabled ? analyticStackDensity : 0.0f;
-                float toDensity = analyticFogEnabled.value ? targetDensity : 0.0f;
-                stack.analyticFogDensity.value = Mathf.Lerp(fromDensity, toDensity, interpFactor);
-                stack.analyticFogDensity.overrideState = true;
-                stack.analyticFogEnabled.value = interpFactor < 1.0f || analyticFogEnabled.value;
-            }
         }
-
-        /// <inheritdoc/>
-        public bool IsActive() => analyticFogEnabled.value || volumetricFogEnabled.value;
-    }
-
-    /// <summary>
-    /// How the analytic fog density is distributed in space.
-    /// </summary>
-    public enum AnalyticFogDensityMode
-    {
-        /// <summary>Uniform density everywhere.</summary>
-        Constant,
-        /// <summary>Density fades out with height between the base and maximum heights.</summary>
-        Height,
-    }
-
-    /// <summary>
-    /// A <see cref="VolumeParameter"/> wrapper for <see cref="AnalyticFogDensityMode"/>.
-    /// </summary>
-    [Serializable]
-    public sealed class AnalyticFogDensityModeParameter : VolumeParameter<AnalyticFogDensityMode>
-    {
-        /// <summary>
-        /// Creates a new <see cref="AnalyticFogDensityModeParameter"/>.
-        /// </summary>
-        /// <param name="value">The initial density mode.</param>
-        /// <param name="overrideState">Whether the parameter is overridden in the volume profile.</param>
-        public AnalyticFogDensityModeParameter(AnalyticFogDensityMode value, bool overrideState = false)
-            : base(value, overrideState) { }
     }
 
     /// <summary>
@@ -288,43 +199,13 @@ namespace UnityEngine.Rendering.Universal
     }
 
     /// <summary>
-    /// Denoise techniques applied to the volumetric fog lighting.
-    /// </summary>
-    public enum VolumetricFogDenoisingMode
-    {
-        /// <summary>No denoising. Each frame is rendered independently — cheapest, but per-froxel jitter and shadowed fog read as visible noise in motion.</summary>
-        None = 0,
-        /// <summary>Blend each frame with a reprojected history buffer. Effective for static and slow-moving lighting; mild ghosting on fast-moving shadows.</summary>
-        Reprojection = 1 << 0,
-        /// <summary>Run a Gaussian filter across each v-buffer slice after lighting.</summary>
-        Gaussian = 1 << 1,
-        /// <summary>Both Reprojection and Gaussian. Highest visual quality; pays the cost of both techniques.</summary>
-        Both = Reprojection | Gaussian,
-    }
-
-    /// <summary>
-    /// A <see cref="VolumeParameter"/> wrapper for <see cref="VolumetricFogDenoisingMode"/>.
-    /// </summary>
-    [Serializable]
-    public sealed class VolumetricFogDenoisingModeParameter : VolumeParameter<VolumetricFogDenoisingMode>
-    {
-        /// <summary>
-        /// Creates a new <see cref="VolumetricFogDenoisingModeParameter"/>.
-        /// </summary>
-        /// <param name="value">The initial denoise mode.</param>
-        /// <param name="overrideState">Whether the parameter is overridden in the volume profile.</param>
-        public VolumetricFogDenoisingModeParameter(VolumetricFogDenoisingMode value, bool overrideState = false)
-            : base(value, overrideState) { }
-    }
-
-    /// <summary>
     /// Which lights contribute to volumetric fog lighting evaluation.
     /// </summary>
     public enum VolumetricFogLightFilter
     {
-        /// <summary>Evaluate the main directional light plus all additional punctual lights per voxel.</summary>
+        /// <summary>Evaluate the main directional light plus all additional punctual lights in the fog.</summary>
         AllLights = 0,
-        /// <summary>Evaluate only the main directional light per voxel; skip point and spot lights entirely.</summary>
+        /// <summary>Evaluate only the main directional light in the fog; skip point and spot lights entirely.</summary>
         DirectionalOnly = 1,
     }
 

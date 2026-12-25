@@ -30,6 +30,7 @@ namespace UnityEngine.Rendering.Universal
             BilinearUpscale = 2, // Single pass bilinear upscale
             BilateralUpscale = 3, // Single pass normal-weighted bilinear upscale
             TemporalFiltering = 4,
+            Debug = 5,
         }
 
         // Constants
@@ -71,6 +72,8 @@ namespace UnityEngine.Rendering.Universal
             internal static readonly int _CameraDeltaJitterOffset = Shader.PropertyToID("_CameraDeltaJitterOffset");
             internal static readonly int _ReflectionHistoryTexture = Shader.PropertyToID("_ReflectionHistoryTexture");
             internal static readonly int _BaseBlendFactor = Shader.PropertyToID("_BaseBlendFactor");
+            internal static readonly int _ResolutionScales = Shader.PropertyToID("_ResolutionScales");
+            internal static readonly int _DebugParams = Shader.PropertyToID("_DebugParams");
         }
 
         // Private Variables
@@ -201,6 +204,10 @@ namespace UnityEngine.Rendering.Universal
             internal bool linearMarching;
             internal float contactHardeningScale;
             internal float contactDistanceBias;
+
+            internal Vector2 currentResolutionScale;
+            // The scale applied to the sampled camera color: one for AfterOpaque, the previous frame's scale for BeforeOpaque.
+            internal Vector2 cameraColorResolutionScale;
         }
 
         private class TemporalFilteringPassData
@@ -210,6 +217,34 @@ namespace UnityEngine.Rendering.Universal
             internal TextureHandle reflectionHistory;
             internal TextureHandle motionVectors;
             internal float baseBlendFactor;
+            internal Vector2 currentResolutionScale;
+            internal Vector2 previousResolutionScale;
+            internal Vector2Int viewportSize;
+        }
+
+        private class DebugPassData
+        {
+            internal Material material;
+            internal TextureHandle source;
+            internal TextureHandle cameraDepth;
+            internal TextureHandle smoothnessTexture;
+            internal TextureHandle rayDistanceTexture;
+            internal TextureHandle sceneColor;
+            internal TextureHandle sceneColorMotionVectors;
+            internal TextureHandle blackTexture;
+            internal ScreenSpaceReflectionDebugViewMode viewMode;
+            internal float sourceLastMipIndex;
+            internal float rayDistanceRange;
+            internal bool showSceneColor;
+            internal Vector2 currentResolutionScale;
+            internal Vector2 sceneColorResolutionScale;
+        }
+
+        private class DepthCopyPassData
+        {
+            internal Material blitMaterial;
+            internal TextureHandle source;
+            internal Vector2Int viewportSize;
         }
 
         public override void RecordRenderGraph(RenderGraph renderGraph, ContextContainer frameData)
@@ -244,19 +279,32 @@ namespace UnityEngine.Rendering.Universal
                 cameraNormalsTexture = ssrData.normalTransparentTexture;
             }
 
+            Vector2 cameraTargetScale = ColorHistory.GetCurrentDynamicResolutionScale(cameraData);
+            Vector2 depthTextureScale = cameraDepthTexture.GetDescriptor(renderGraph).useDynamicScale
+                ? new Vector2(ScalableBufferManager.widthScaleFactor, ScalableBufferManager.heightScaleFactor)
+                : Vector2.one;
+
             using (new RenderGraphProfilingScope(renderGraph, m_ProfilingSampler))
             {
                 if (!settings.ShouldUseLinearMarching())
                 {
                     using (new RenderGraphProfilingScope(renderGraph, m_DepthPyramidSampler))
                     {
-                        var blitParam = new BlitMaterialParameters(cameraDepthTexture, depthPyramidTexture, new(1f, 2f), Vector2.zero, m_BlitMaterial, 0);
-                        renderGraph.AddBlitPass(blitParam, passName: "Copy depth to mip 0");
-                        m_PackedMipChainInfo.ComputePackedMipChainInfo(new Vector2Int(cameraData.cameraTargetDescriptor.width / (int)settings.resolution.value, cameraData.cameraTargetDescriptor.height / (int)settings.resolution.value), 0);
+                        int downsample = (int)settings.resolution.value;
+                        var mip0Size = new Vector2Int(
+                            Mathf.CeilToInt(cameraData.cameraTargetDescriptor.width / downsample * depthTextureScale.x),
+                            Mathf.CeilToInt(cameraData.cameraTargetDescriptor.height / downsample * depthTextureScale.y));
+                        m_PackedMipChainInfo.ComputePackedMipChainInfo(mip0Size, 0);
+
+                        AddDepthCopyPass(renderGraph, cameraDepthTexture, depthPyramidTexture, mip0Size, m_BlitMaterial, "Copy depth to mip 0");
+
                         m_MipGenerator.RenderMinDepthPyramid(renderGraph, depthPyramidTexture, ref m_PackedMipChainInfo);
                     }
                 }
 
+                TextureHandle selectedMotionVectorTexture;
+                TextureHandle selectedSceneColorTexture;
+                Vector2 selectedSceneColorScale;
                 using (var builder = renderGraph.AddRasterRenderPass<ScreenSpaceReflectionPassData>("SSR - Main Pass", out var passData))
                 {
                     // Shader keyword changes are considered as global state modifications
@@ -266,6 +314,8 @@ namespace UnityEngine.Rendering.Universal
                     passData.cameraData = cameraData;
                     passData.previousJitter = Vector2.zero;
                     passData.afterOpaque = m_AfterOpaque;
+                    passData.currentResolutionScale = cameraTargetScale;
+                    passData.cameraColorResolutionScale = Vector2.one;
                     passData.linearMarching = settings.ShouldUseLinearMarching();
                     passData.contactHardeningScale = settings.ShouldUseContactHardening() ? settings.contactHardeningScale.value : 0f;
                     passData.contactDistanceBias = settings.contactDistanceBias.value;
@@ -333,22 +383,25 @@ namespace UnityEngine.Rendering.Universal
 
                         // If we are rendering transparents in SSR, we want the last frame color to include transparents.
                         // Otherwise, we want last frame color before rendering transparents.
-                        RTHandle historyTexture;
+                        ColorHistory colorHistory;
                         if (settings.ShouldRenderTransparents())
                         {
                             cameraData.historyManager.RequestAccess<RawColorHistory>();
-                            RawColorHistory history = cameraData.historyManager.GetHistoryForRead<RawColorHistory>();
-                            historyTexture = history?.GetPreviousTexture(multipassId);
+                            colorHistory = cameraData.historyManager.GetHistoryForRead<RawColorHistory>();
                         }
                         else
                         {
                             cameraData.historyManager.RequestAccess<BeforeTransparentsColorHistory>();
-                            BeforeTransparentsColorHistory history = cameraData.historyManager.GetHistoryForRead<BeforeTransparentsColorHistory>();
-                            historyTexture = history?.GetPreviousTexture(multipassId);
+                            colorHistory = cameraData.historyManager.GetHistoryForRead<BeforeTransparentsColorHistory>();
                         }
 
+                        RTHandle historyTexture = colorHistory?.GetPreviousTexture(multipassId);
                         if (historyTexture != null)
                         {
+                            // The recorded dynamic resolution scale does not apply with MSAA
+                            passData.cameraColorResolutionScale = cameraData.cameraTargetDescriptor.msaaSamples > 1
+                                ? Vector2.one
+                                : colorHistory.GetPreviousDynamicResolutionScale(multipassId);
                             passData.lastFrameCameraColor = renderGraph.ImportTexture(historyTexture);
                             builder.UseTexture(passData.lastFrameCameraColor);
                         }
@@ -374,6 +427,11 @@ namespace UnityEngine.Rendering.Universal
                             }
                         }
                     }
+
+                    // Store references to the textures actually used by the main marching pass, used for debug vis.
+                    selectedMotionVectorTexture = passData.motionVectorColor;
+                    selectedSceneColorTexture = passData.afterOpaque ? passData.cameraColor : passData.lastFrameCameraColor;
+                    selectedSceneColorScale = passData.cameraColorResolutionScale;
 
                     builder.SetRenderFunc<ScreenSpaceReflectionPassData>(static (ssrData, rgContext) =>
                     {
@@ -403,6 +461,9 @@ namespace UnityEngine.Rendering.Universal
                         ssrData.material.SetTexture(ShaderConstants._CameraNormalsTexture, ssrData.cameraNormalsTexture);
                         ssrData.material.SetTexture(ShaderConstants._SmoothnessTexture, ssrData.smoothnessTexture);
                         ssrData.material.SetTexture(ShaderConstants._MotionVectorColorTexture, ssrData.motionVectorColor);
+                        ssrData.material.SetVector(ShaderConstants._ResolutionScales, new Vector4(
+                            ssrData.currentResolutionScale.x, ssrData.currentResolutionScale.y,
+                            ssrData.cameraColorResolutionScale.x, ssrData.cameraColorResolutionScale.y));
 
                         // Main SSR Pass
                         Blitter.BlitTexture(cmd, ssrData.ssrTexture, new Vector4(1, 1, 0, 0), ssrData.material, (int)ShaderPasses.Reflection);
@@ -446,6 +507,7 @@ namespace UnityEngine.Rendering.Universal
                 }
 
                 // Temporal filtering pass.
+                bool ssrTextureIsHistory = false;
                 if (settings.temporalFiltering.value &&
                     cameraData.historyManager != null &&
                     (input & ScriptableRenderPassInput.Motion) != 0)
@@ -488,6 +550,11 @@ namespace UnityEngine.Rendering.Universal
                                 passData.reflectionHistory = historyTexture;
                                 passData.motionVectors = motionVectorColorTexture;
                                 passData.baseBlendFactor = isNewAlloc ? 0.0f : settings.baseBlendFactor.value;
+                                passData.currentResolutionScale = cameraTargetScale;
+                                passData.previousResolutionScale = ssrHistory.GetPreviousDynamicResolutionScale(multipassId);
+                                passData.viewportSize = new Vector2Int(
+                                    Mathf.CeilToInt(ssrHistoryDesc.width * cameraTargetScale.x),
+                                    Mathf.CeilToInt(ssrHistoryDesc.height * cameraTargetScale.y));
 
                                 builder.SetRenderAttachment(currentHistoryTexture, 0);
                                 builder.UseTexture(ssrTexture);
@@ -499,10 +566,23 @@ namespace UnityEngine.Rendering.Universal
                                     data.material.SetTexture(ShaderConstants._ReflectionHistoryTexture, data.reflectionHistory);
                                     data.material.SetTexture(ShaderConstants._MotionVectorColorTexture, data.motionVectors);
                                     data.material.SetFloat(ShaderConstants._BaseBlendFactor, data.baseBlendFactor);
+                                    data.material.SetVector(ShaderConstants._ResolutionScales, new Vector4(
+                                        data.currentResolutionScale.x, data.currentResolutionScale.y,
+                                        data.previousResolutionScale.x, data.previousResolutionScale.y));
+                                    ctx.cmd.SetViewport(new Rect(0, 0, data.viewportSize.x, data.viewportSize.y));
                                     Blitter.BlitTexture(ctx.cmd, data.ssrTexture, Vector2.one, data.material, (int)ShaderPasses.TemporalFiltering);
                                 });
                             }
-                            ssrTexture = currentHistoryTexture;
+                            if (settings.resolution == ScreenSpaceReflectionVolumeSettings.Resolution.Full && cameraTargetScale != Vector2.one)
+                            {
+                                // No upscale pass follows, so unpack the history's scaled region back into the full resolution SSR texture.
+                                renderGraph.AddBlitPass(currentHistoryTexture, ssrTexture, cameraTargetScale, Vector2.zero, filterMode: BlitFilterMode.ClampNearest, passName: "SSR - Unpack temporal history");
+                            }
+                            else
+                            {
+                                ssrTexture = currentHistoryTexture;
+                                ssrTextureIsHistory = true;
+                            }
                         }
                     }
                 }
@@ -517,7 +597,7 @@ namespace UnityEngine.Rendering.Universal
 
                         if (settings.upscalingMethod == UpscalingMethod.Bilinear)
                         {
-                            var blitParam = new BlitMaterialParameters(ssrTexture, upscaleTexture, Vector2.one, Vector2.zero, m_Material, (int)ShaderPasses.BilinearUpscale);
+                            var blitParam = new BlitMaterialParameters(ssrTexture, upscaleTexture, ssrTextureIsHistory ? cameraTargetScale : Vector2.one, Vector2.zero, m_Material, (int)ShaderPasses.BilinearUpscale);
                             renderGraph.AddBlitPass(blitParam, passName: "BilinearUpscale");
                         }
                         else if (settings.upscalingMethod == UpscalingMethod.Bilateral)
@@ -540,6 +620,7 @@ namespace UnityEngine.Rendering.Universal
                             textureToBlit = mipGenTexture;
                             m_MipGenerator.RenderColorGaussianPyramid(renderGraph, viewportSizeWithScale, fullResSSRTexture, mipGenTexture);
                         }
+                        RenderDebugView(renderGraph, cameraData, textureToBlit, selectedSceneColorTexture, selectedSceneColorScale, selectedMotionVectorTexture, cameraDepthTexture, smoothnessTexture, rayDistanceTexture);
                         RenderAfterOpaqueBlit(renderGraph, textureToBlit, rayDistanceTexture, finalTexture);
                     }
                     else
@@ -550,6 +631,7 @@ namespace UnityEngine.Rendering.Universal
                         {
                             renderGraph.AddCopyPass(fullResSSRTexture, finalTexture, passName: "Final blit");
                         }
+                        RenderDebugView(renderGraph, cameraData, finalTexture, selectedSceneColorTexture, selectedSceneColorScale, selectedMotionVectorTexture, cameraDepthTexture, smoothnessTexture, rayDistanceTexture);
                     }
                 }
             }
@@ -780,6 +862,8 @@ namespace UnityEngine.Rendering.Universal
                 depthPyramidDesc.useMipMap = false;
                 depthPyramidDesc.autoGenerateMips = false;
                 depthPyramidDesc.enableRandomWrite = true;
+                depthPyramidDesc.useDynamicScale = false;
+                depthPyramidDesc.useDynamicScaleExplicit = true;
                 depthPyramidDesc.width /= (int)settings.resolution.value;
                 depthPyramidDesc.height /= (int)settings.resolution.value;
                 depthPyramidTexture = UniversalRenderer.CreateRenderGraphTexture(renderGraph, depthPyramidDesc, "_SSR_DepthPyramid", false, Color.clear, FilterMode.Point);
@@ -814,11 +898,117 @@ namespace UnityEngine.Rendering.Universal
                         if (depthHistory.GetCurrentTexture(multipassId) != null)
                         {
                             var depthHistoryTarget = renderGraph.ImportTexture(depthHistory.GetCurrentTexture(multipassId));
-                            renderGraph.AddBlitPass(cameraDepthTexture, depthHistoryTarget, Vector2.one, Vector2.zero, filterMode: BlitFilterMode.ClampNearest);
+
+                            // Pack the depth into the same region the color history uses.
+                            // Using a plain AddBlitPass would not guarantee this layout.
+                            Vector2 contentScale = cameraData.cameraTargetDescriptor.msaaSamples > 1
+                                ? Vector2.one
+                                : ColorHistory.GetCurrentDynamicResolutionScale(cameraData);
+                            var viewportSize = new Vector2Int(
+                                Mathf.CeilToInt(cameraData.cameraTargetDescriptor.width * contentScale.x),
+                                Mathf.CeilToInt(cameraData.cameraTargetDescriptor.height * contentScale.y));
+                            AddDepthCopyPass(renderGraph, cameraDepthTexture, depthHistoryTarget, viewportSize, null, "SSR - Copy depth history");
                         }
                     }
                 }
             }
+        }
+
+        // Copies the potentially dynamically scaled depth into a viewport of a fixed size target.
+        static void AddDepthCopyPass(RenderGraph renderGraph, TextureHandle source, TextureHandle destination, Vector2Int viewportSize, Material blitMaterial, string passName)
+        {
+            using (var builder = renderGraph.AddRasterRenderPass<DepthCopyPassData>(passName, out var passData))
+            {
+                passData.blitMaterial = blitMaterial;
+                passData.source = source;
+                passData.viewportSize = viewportSize;
+                builder.SetRenderAttachment(destination, 0, AccessFlags.Write);
+                builder.UseTexture(source);
+                builder.SetRenderFunc<DepthCopyPassData>(static (data, context) =>
+                {
+                    context.cmd.SetViewport(new Rect(0, 0, data.viewportSize.x, data.viewportSize.y));
+                    if (data.blitMaterial != null)
+                        Blitter.BlitTexture(context.cmd, data.source, new Vector4(1f, 1f, 0f, 0f), data.blitMaterial, 0);
+                    else
+                        Blitter.BlitTexture(context.cmd, data.source, new Vector4(1f, 1f, 0f, 0f), 0, false);
+                });
+            }
+        }
+
+        private void RenderDebugView(
+            RenderGraph renderGraph,
+            UniversalCameraData cameraData,
+            TextureHandle source,
+            TextureHandle sceneColor,
+            Vector2 sceneColorResolutionScale,
+            TextureHandle sceneColorMotionVectors,
+            TextureHandle cameraDepth,
+            TextureHandle smoothnessTexture,
+            TextureHandle rayDistanceTexture)
+        {
+            var debugSettings = UniversalRenderPipelineDebugDisplaySettings.Instance.screenSpaceReflectionSettings;
+            if (debugSettings.viewMode == ScreenSpaceReflectionDebugViewMode.None)
+                return;
+
+            DebugHandler debugHandler = GetActiveDebugHandler(cameraData);
+            if (debugHandler == null)
+                return;
+
+            TextureDesc sourceDesc = source.GetDescriptor(renderGraph);
+            TextureDesc debugDesc = sourceDesc;
+            debugDesc.name = "_SSR_DebugTexture";
+            debugDesc.useMipMap = false;
+            debugDesc.autoGenerateMips = false;
+            debugDesc.enableRandomWrite = false;
+            debugDesc.clearBuffer = false;
+            TextureHandle debugTexture = renderGraph.CreateTexture(debugDesc);
+
+            using (var builder = renderGraph.AddRasterRenderPass<DebugPassData>("SSR - Debug", out var passData))
+            {
+                TextureHandle blackTexture = (TextureXR.slices > 1 && TextureXR.initialized)
+                    ? renderGraph.defaultResources.blackTextureXR
+                    : renderGraph.defaultResources.blackTexture;
+
+                passData.material = m_Material;
+                passData.source = source;
+                passData.cameraDepth = cameraDepth;
+                passData.smoothnessTexture = smoothnessTexture;
+                passData.rayDistanceTexture = rayDistanceTexture.IsValid() ? rayDistanceTexture : blackTexture;
+                passData.sceneColor = sceneColor;
+                passData.sceneColorMotionVectors = sceneColorMotionVectors;
+                passData.blackTexture = blackTexture;
+                passData.viewMode = debugSettings.viewMode;
+                passData.sourceLastMipIndex = sourceDesc.useMipMap ? Mathf.Floor(Mathf.Log(Mathf.Max(sourceDesc.width, sourceDesc.height), 2)) : 0f;
+                passData.rayDistanceRange = Mathf.Max(debugSettings.rayDistanceRange, 0.01f);
+                passData.showSceneColor = debugSettings.showSceneColor;
+                passData.currentResolutionScale = ColorHistory.GetCurrentDynamicResolutionScale(cameraData);
+                passData.sceneColorResolutionScale = sceneColorResolutionScale;
+
+                builder.SetRenderAttachment(debugTexture, 0);
+                builder.UseTexture(passData.source);
+                builder.UseTexture(passData.cameraDepth);
+                builder.UseTexture(passData.smoothnessTexture);
+                builder.UseTexture(passData.rayDistanceTexture);
+                builder.UseTexture(passData.sceneColor);
+                builder.UseTexture(passData.sceneColorMotionVectors);
+                builder.UseTexture(passData.blackTexture);
+
+                builder.SetRenderFunc<DebugPassData>(static (data, ctx) =>
+                {
+                    data.material.SetTexture(ShaderConstants._CameraDepthTexture, data.cameraDepth);
+                    data.material.SetTexture(ShaderConstants._SmoothnessTexture, data.smoothnessTexture);
+                    data.material.SetTexture(ShaderPropertyId.screenSpaceReflectionRayDistance, data.rayDistanceTexture);
+                    data.material.SetTexture(ShaderConstants._CameraColorTexture, ((RTHandle)data.sceneColor)?.rt == null ? data.blackTexture : data.sceneColor);
+                    data.material.SetTexture(ShaderConstants._MotionVectorColorTexture, data.sceneColorMotionVectors);
+                    data.material.SetVector(ShaderConstants._ResolutionScales, new Vector4(
+                        data.currentResolutionScale.x, data.currentResolutionScale.y,
+                        data.sceneColorResolutionScale.x, data.sceneColorResolutionScale.y));
+                    data.material.SetVector(ShaderConstants._DebugParams, new Vector4(data.sourceLastMipIndex, data.rayDistanceRange, data.showSceneColor ? 1f : 0f, (float)data.viewMode));
+                    Blitter.BlitTexture(ctx.cmd, data.source, Vector2.one, data.material, (int)ShaderPasses.Debug);
+                });
+            }
+
+            debugHandler.SetCustomDebugTexture(renderGraph, debugTexture);
         }
     }
 }

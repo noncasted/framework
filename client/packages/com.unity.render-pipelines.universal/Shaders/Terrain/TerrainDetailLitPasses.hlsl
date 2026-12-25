@@ -49,6 +49,7 @@ void InitializeInputData(Varyings input, out InputData inputData)
 
     inputData.positionCS = input.PositionCS;
     inputData.normalWS = half3(0, 1, 0);
+    inputData.geometricNormalWS = input.NormalWS.xyz;
     inputData.viewDirectionWS = half3(0, 0, 1);
 
     #if USE_VERTEX_SHADOW_COORD_INTERPOLATOR
@@ -114,15 +115,15 @@ URP_LIGHT_ACCUM4 UniversalTerrainLit(InputData inputData, SurfaceData surfaceDat
     }
     #endif
 
-    URP_LIGHT_ACCUM3 lighting = ReceiveShadows() ? inputData.vertexLighting * SampleMainLightRealtimeShadow(inputData.shadowCoord, IsSurfaceTypeTransparent()) : inputData.vertexLighting;
-    URP_LIGHT_ACCUM4 color = half4(surfaceData.albedo, surfaceData.alpha);
+    URP_LIGHT_ACCUM3 lighting = ReceiveShadows() ? inputData.vertexLighting * SampleMainLightRealtimeShadow(inputData.shadowCoord, inputData.positionWS, inputData.geometricNormalWS, inputData.positionCS.xy, IsSurfaceTypeTransparent()) : inputData.vertexLighting;
 
     if (IsLightingFeatureEnabled(DEBUGLIGHTINGFEATUREFLAGS_GLOBAL_ILLUMINATION))
     {
         lighting += inputData.bakedGI;
     }
 
-    color.rgb *= lighting;
+    half3 lambertBrdf = surfaceData.albedo * INV_PI;
+    URP_LIGHT_ACCUM4 color = URP_LIGHT_ACCUM4(lambertBrdf * lighting, surfaceData.alpha);
 
     return color;
 }
@@ -174,8 +175,8 @@ Varyings TerrainLitVertex(Attributes input)
     }
     #endif
     Light mainLight = GetMainLight();
-    half3 attenuatedLightColor = mainLight.color * mainLight.distanceAttenuation;
-    URP_LIGHT_ACCUM3 diffuseColor = half3(0, 0, 0);
+    URP_LIGHT_ACCUM3 attenuatedLightColor = mainLight.color * mainLight.distanceAttenuation;
+    URP_LIGHT_ACCUM3 diffuseColor = URP_LIGHT_ACCUM3(0, 0, 0);
 
     if (IsLightingFeatureEnabled(DEBUGLIGHTINGFEATUREFLAGS_MAIN_LIGHT))
     {
@@ -190,7 +191,7 @@ Varyings TerrainLitVertex(Attributes input)
         for (int i = 0; i < pixelLightCount; ++i)
         {
             Light light = GetAdditionalLight(i, vertexInput.positionWS);
-            half3 attenuatedLightColor = light.color * light.distanceAttenuation;
+            URP_LIGHT_ACCUM3 attenuatedLightColor = light.color * light.distanceAttenuation;
             diffuseColor += LightingLambert(attenuatedLightColor, light.direction, NormalWS);
         }
     }

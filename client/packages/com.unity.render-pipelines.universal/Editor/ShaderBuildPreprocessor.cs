@@ -5,7 +5,7 @@ using UnityEditor.Build.Reporting;
 using UnityEngine;
 using UnityEngine.Rendering.Universal;
 using UnityEngine.Rendering;
-#if XR_MANAGEMENT_4_0_1_OR_NEWER
+#if XR_MANAGEMENT_4_0_1_OR_NEWER || XR_FOUNDATION_7_0_0_OR_NEWER
 using UnityEditor.XR.Management;
 using UnityEngine.XR.Management;
 #endif
@@ -79,6 +79,11 @@ namespace UnityEditor.Rendering.Universal
         RenderObjectDepthInputAttachment = (1L << 56),
         VolumetricFog = (1L << 57),
         LightFalloffQuadratic = (1L << 58),
+        ShadowsPCSS = (1L << 59),
+        ShadowReceiverNormalBias = (1L << 60),
+        MainLightSoftShadowsKernelRadius = (1L << 61),
+        AdditionalLightSoftShadowsKernelRadius = (1L << 62),
+        ContactShadowOffset = (1L << 63),
         All = ~0
     }
 
@@ -199,7 +204,7 @@ namespace UnityEditor.Rendering.Universal
                 isSwitch = buildTargetGroup == BuildTargetGroup.Switch;
                 isSwitch2 = buildTargetGroup == BuildTargetGroup.Switch2;
 
-#if XR_MANAGEMENT_4_0_1_OR_NEWER
+#if XR_MANAGEMENT_4_0_1_OR_NEWER || XR_FOUNDATION_7_0_0_OR_NEWER
                 var buildTargetSettings = XRGeneralSettingsPerBuildTarget.XRGeneralSettingsForBuildTarget(buildTargetGroup);
                 if (buildTargetSettings != null && buildTargetSettings.Manager != null && buildTargetSettings.Manager.activeLoaders.Count > 0)
                 {
@@ -232,6 +237,9 @@ namespace UnityEditor.Rendering.Universal
             public bool needsAdditionalLightShadows;
             public bool needsSoftShadows;
             public bool needsSoftShadowsQualityLevels;
+            public bool needsShadowsPCSS;
+            public bool needsSoftShadowsKernelRadius;
+            public bool needsAdditionalLightSoftShadowsKernelRadius;
             public bool needsShadowsOff;
             public bool needsAdditionalLightsOff;
             public bool needsGBufferRenderingLayers;
@@ -393,7 +401,7 @@ namespace UnityEditor.Rendering.Universal
                 s_UseSHPerVertexForSHAuto = true;
 
             // XR Stripping
-            #if XR_MANAGEMENT_4_0_1_OR_NEWER
+            #if XR_MANAGEMENT_4_0_1_OR_NEWER || XR_FOUNDATION_7_0_0_OR_NEWER
                 BuildTargetGroup buildTargetGroup = BuildPipeline.GetBuildTargetGroup(EditorUserBuildSettings.activeBuildTarget);
                 XRGeneralSettings generalSettings = XRGeneralSettingsPerBuildTarget.XRGeneralSettingsForBuildTarget(buildTargetGroup);
                 s_StripXRVariants = generalSettings == null || generalSettings.Manager == null || generalSettings.Manager.activeLoaders.Count <= 0;
@@ -451,19 +459,26 @@ namespace UnityEditor.Rendering.Universal
                 if (asset.TryGet<LensDistortion>(out var lensDistortion) && lensDistortion.IsActive())
                     volumeFeatures |= VolumeFeatures.LensDistortion;
 
-                if (asset.TryGet<Bloom>(out var bloom) && bloom.IsActive())
+                bool hasBloom = asset.TryGet<Bloom>(out var bloom);
+
+                // Screen Space Lens Flare runs bloom as a dependency even when bloom is inactive
+                bool lensFlareRequiresBloom = asset.TryGet<ScreenSpaceLensFlare>(out var lensFlare) && lensFlare.IsActive();
+
+                if ((hasBloom && bloom.IsActive()) || lensFlareRequiresBloom)
                 {
+                    bool hasBloomDirt = hasBloom && bloom.dirtIntensity.value > 0f && bloom.dirtTexture.value != null;
+
                     //strip unused bloom variants. #pragma multi_compile_local_fragment _ _BLOOM_LQ _BLOOM_HQ _BLOOM_LQ_DIRT _BLOOM_HQ_DIRT
-                    if (bloom.highQualityFiltering.value)
+                    if (hasBloom && bloom.highQualityFiltering.value)
                     {
-                        if (bloom.dirtIntensity.value > 0f && bloom.dirtTexture.value != null)
+                        if (hasBloomDirt)
                             volumeFeatures |= VolumeFeatures.BloomHQDirt;
                         else
                             volumeFeatures |= VolumeFeatures.BloomHQ;
                     }
                     else
                     {
-                        if (bloom.dirtIntensity.value > 0f && bloom.dirtTexture.value != null)
+                        if (hasBloomDirt)
                             volumeFeatures |= VolumeFeatures.BloomLQDirt;
                         else
                             volumeFeatures |= VolumeFeatures.BloomLQ;
@@ -517,6 +532,9 @@ namespace UnityEditor.Rendering.Universal
                     if (urpAsset == null)
                         continue;
 
+                    if (!urpAsset.HasValidDefaultRenderer())
+                        continue;
+
                     // Light2D prefiltering is computed per asset (Renderer2DData presence varies).
                     ApplyLight2DPrefiltering(urpAsset, ref spd);
 
@@ -557,6 +575,9 @@ namespace UnityEditor.Rendering.Universal
                 // Get the asset and check if it's valid
                 UniversalRenderPipelineAsset urpAsset = urpAssets[urpAssetIndex];
                 if (urpAsset == null)
+                    continue;
+
+                if (!urpAsset.HasValidDefaultRenderer())
                     continue;
 
                 // Check the asset for supported features
@@ -659,6 +680,11 @@ namespace UnityEditor.Rendering.Universal
             if (urpAsset.supportsLightCookies)
                 urpAssetShaderFeatures |= ShaderFeatures.LightCookies;
 
+#if SCREEN_SPACE_CONTACT_SHADOWS
+            if (urpAsset.contactShadowOffset)
+                urpAssetShaderFeatures |= ShaderFeatures.ContactShadowOffset;
+#endif
+
             bool hasHDROutput = PlayerSettings.allowHDRDisplaySupport && urpAsset.supportsHDR;
             if (urpAsset.colorGradingMode == ColorGradingMode.HighDynamicRange || hasHDROutput)
                 urpAssetShaderFeatures |= ShaderFeatures.HdrGrading;
@@ -676,6 +702,9 @@ namespace UnityEditor.Rendering.Universal
 
             if (UniversalRenderPipeline.IsQuadraticFalloffEnabled())
                 urpAssetShaderFeatures |= ShaderFeatures.LightFalloffQuadratic;
+
+            if (ShadowUtils.IsShadowReceiverNormalBiasEnabled())
+                urpAssetShaderFeatures |= ShaderFeatures.ShadowReceiverNormalBias;
 
             if (urpAsset.supportScreenSpaceLensFlare)
                 urpAssetShaderFeatures |= ShaderFeatures.ScreenSpaceLensFlare;
@@ -785,9 +814,14 @@ namespace UnityEditor.Rendering.Universal
             rsd.msaaSampleCount                   = urpAsset.msaaSampleCount;
             rsd.renderingMode                     = rsd.isUniversalRenderer ? universalRendererData.renderingMode : RenderingMode.Forward;
             rsd.needsMainLightShadows             = urpAsset.supportsMainLightShadows && urpAsset.mainLightRenderingMode == LightRenderingMode.PerPixel;
-            rsd.needsAdditionalLightShadows       = urpAsset.supportsAdditionalLightShadows && (urpAsset.additionalLightsRenderingMode == LightRenderingMode.PerPixel || rsd.renderingMode == RenderingMode.ForwardPlus);
+            rsd.needsAdditionalLightShadows       = urpAsset.supportsAdditionalLightShadows && UniversalRenderPipeline.ShadesAdditionalLightsPerPixel(urpAsset.additionalLightsRenderingMode, rsd.renderingMode);
             rsd.needsSoftShadows                  = urpAsset.supportsSoftShadows && (rsd.needsMainLightShadows || rsd.needsAdditionalLightShadows);
             rsd.needsSoftShadowsQualityLevels     = rsd.needsSoftShadows && s_UseSoftShadowQualityLevelKeywords;
+            // PCSS needs the per-light soft shadow quality, which the quality level keywords replace
+            rsd.needsShadowsPCSS                  = rsd.needsSoftShadows && !rsd.needsSoftShadowsQualityLevels && ((urpAsset.mainLightShadowsPCSS && rsd.needsMainLightShadows) || (urpAsset.additionalLightShadowsPCSS && rsd.needsAdditionalLightShadows));
+            // Not tied to PCSS: a light can override its quality below High and still use the radius
+            rsd.needsSoftShadowsKernelRadius      = rsd.needsSoftShadows && rsd.needsMainLightShadows && urpAsset.softShadowKernelRadiusPercent > 0.0f;
+            rsd.needsAdditionalLightSoftShadowsKernelRadius = rsd.needsSoftShadows && rsd.needsAdditionalLightShadows && urpAsset.additionalLightsSoftShadowKernelRadiusPercent > 0.0f;
             rsd.needsShadowsOff                   = !rendererData.stripShadowsOffVariants;
             rsd.needsAdditionalLightsOff          = s_KeepOffVariantForAdditionalLights || !rendererData.stripAdditionalLightOffVariants;
             rsd.needsGBufferRenderingLayers       = (rsd.isUniversalRenderer && rsd.needsDeferredLighting && urpAsset.useRenderingLayers);
@@ -868,6 +902,15 @@ namespace UnityEditor.Rendering.Universal
             if (rendererRequirements.needsSoftShadows && !rendererRequirements.needsSoftShadowsQualityLevels)
                 shaderFeatures |= ShaderFeatures.SoftShadows;
 
+            if (rendererRequirements.needsShadowsPCSS)
+                shaderFeatures |= ShaderFeatures.ShadowsPCSS;
+
+            if (rendererRequirements.needsSoftShadowsKernelRadius)
+                shaderFeatures |= ShaderFeatures.MainLightSoftShadowsKernelRadius;
+
+            if (rendererRequirements.needsAdditionalLightSoftShadowsKernelRadius)
+                shaderFeatures |= ShaderFeatures.AdditionalLightSoftShadowsKernelRadius;
+
             if (rendererRequirements.needsSoftShadowsQualityLevels)
             {
                 if (UniversalRenderPipeline.asset?.softShadowQuality == SoftShadowQuality.Low)
@@ -944,7 +987,8 @@ namespace UnityEditor.Rendering.Universal
                 if (sssFeature != null)
                 {
                     // The feature is active (Tested a few lines above)
-                    shaderFeatures |= ShaderFeatures.ScreenSpaceShadows;
+                    if (rendererRequirements.needsMainLightShadows)
+                        shaderFeatures |= ShaderFeatures.ScreenSpaceShadows;
                     continue;
                 }
 
@@ -1129,6 +1173,9 @@ namespace UnityEditor.Rendering.Universal
             spd.stripSoftShadowsQualityLow = !IsFeatureEnabled(shaderFeatures, ShaderFeatures.SoftShadowsLow);
             spd.stripSoftShadowsQualityMedium = !IsFeatureEnabled(shaderFeatures, ShaderFeatures.SoftShadowsMedium);
             spd.stripSoftShadowsQualityHigh = !IsFeatureEnabled(shaderFeatures, ShaderFeatures.SoftShadowsHigh);
+            spd.stripShadowsPCSS = !IsFeatureEnabled(shaderFeatures, ShaderFeatures.ShadowsPCSS);
+            spd.stripSoftShadowsKernelRadius = !IsFeatureEnabled(shaderFeatures, ShaderFeatures.MainLightSoftShadowsKernelRadius);
+            spd.stripAdditionalLightSoftShadowsKernelRadius = !IsFeatureEnabled(shaderFeatures, ShaderFeatures.AdditionalLightSoftShadowsKernelRadius);
             spd.stripHDRKeywords = stripHDR;
             spd.stripAlphaOutputKeywords = !IsFeatureEnabled(shaderFeatures, ShaderFeatures.AlphaOutput);
             spd.stripDebugDisplay = stripDebug;
@@ -1143,6 +1190,7 @@ namespace UnityEditor.Rendering.Universal
             spd.stripWriteSmoothness = !IsFeatureEnabled(shaderFeatures, ShaderFeatures.ScreenSpaceReflection);
             spd.stripVolumetricFog = !IsFeatureEnabled(shaderFeatures, ShaderFeatures.VolumetricFog);
             spd.stripLightFalloffQuadratic = !IsFeatureEnabled(shaderFeatures, ShaderFeatures.LightFalloffQuadratic);
+            spd.stripShadowReceiverNormalBias = !IsFeatureEnabled(shaderFeatures, ShaderFeatures.ShadowReceiverNormalBias);
 
             // Rendering Modes
             // Check if only Deferred is being used

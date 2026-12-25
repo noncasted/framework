@@ -48,10 +48,6 @@ struct Varyings
         float4 shadowCoord              : TEXCOORD8;
     #endif
 
-#if USE_DYNAMICLIGHTMAP_UV_INTERPOLATOR
-    float2 dynamicLightmapUV        : DYNLIGHTMAPUV;
-#endif
-
 #ifdef USE_APV_PROBE_OCCLUSION
     float4 probeOcclusion           : PROBEOCCLUSION;
 #endif
@@ -60,7 +56,7 @@ struct Varyings
     UNITY_VERTEX_OUTPUT_STEREO
 };
 
-void InitializeInputData(Varyings IN, half3 normalTS, out InputData inputData, out half3 geometricNormalWS)
+void InitializeInputData(Varyings IN, half3 normalTS, out InputData inputData)
 {
     inputData = (InputData)0;
     inputData.preExposureMultiplier = GetPreExposureMultiplier();
@@ -71,7 +67,7 @@ void InitializeInputData(Varyings IN, half3 normalTS, out InputData inputData, o
     inputData.normalWS = IN.normal.xyz;
     half3 viewDirWS = GetWorldSpaceNormalizeViewDir(IN.positionWS);
     half3 SH = 0;
-    geometricNormalWS = IN.normal.xyz;
+    half3 geometricNormalWS = IN.normal.xyz;
 
     #if defined(REQUIRES_WORLD_SPACE_TANGENT_INTERPOLATOR)
         if (UseNormalMap())
@@ -99,6 +95,7 @@ void InitializeInputData(Varyings IN, half3 normalTS, out InputData inputData, o
     #endif
 
     inputData.normalWS = NormalizeNormalPerPixel(inputData.normalWS, UseNormalMap());
+    inputData.geometricNormalWS = geometricNormalWS;
     inputData.viewDirectionWS = viewDirWS;
 
     #if USE_VERTEX_SHADOW_COORD_INTERPOLATOR
@@ -114,9 +111,6 @@ void InitializeInputData(Varyings IN, half3 normalTS, out InputData inputData, o
     inputData.normalizedScreenSpaceUV = GetNormalizedScreenSpaceUV(IN.clipPos);
 
     #if defined(DEBUG_DISPLAY)
-    #if USE_DYNAMICLIGHTMAP_UV_INTERPOLATOR
-    inputData.dynamicLightmapUV = IN.dynamicLightmapUV;
-    #endif
     inputData.staticLightmapUV = IN.uvMainAndLM.zw;
     inputData.vertexSH = SH;
     #if defined(USE_APV_PROBE_OCCLUSION)
@@ -135,9 +129,6 @@ void InitializeBakedGIData(Varyings IN, inout InputData inputData)
     giParams.vertexSH = UseNormalMap() ? half3(0, 0, 0) : SampleSHVertex(inputData.normalWS);
     #else
     giParams.vertexSH = IN.vertexSH;
-    #endif
-    #if USE_DYNAMICLIGHTMAP_UV_INTERPOLATOR
-    giParams.dynamicLightmapUV = IN.dynamicLightmapUV;
     #endif
     #ifdef USE_APV_PROBE_OCCLUSION
     giParams.vertexProbeOcclusion = IN.probeOcclusion;
@@ -343,10 +334,6 @@ Varyings SplatmapVert(Attributes v)
         o.uvSplat23.zw = TRANSFORM_TEX(v.texcoord, _Splat3);
     #endif
 
-#if USE_DYNAMICLIGHTMAP_UV_INTERPOLATOR
-    o.dynamicLightmapUV = v.texcoord * unity_DynamicLightmapST.xy + unity_DynamicLightmapST.zw;
-#endif
-
     #if defined(REQUIRES_WORLD_SPACE_TANGENT_INTERPOLATOR)
         half3 viewDirWS = GetWorldSpaceNormalizeViewDir(Attributes.positionWS);
         float4 vertexTangent = float4(cross(float3(0, 0, 1), v.normalOS), 1.0);
@@ -468,8 +455,7 @@ void SplatmapFragment(
 #endif
 
     InputData inputData;
-    half3 geometricNormalWS;
-    InitializeInputData(IN, normalTS, inputData, geometricNormalWS);
+    InitializeInputData(IN, normalTS, inputData);
     SetupTerrainDebugTextureData(inputData, IN.uvMainAndLM.xy);
 
 #if defined(_DBUFFER)
@@ -489,7 +475,7 @@ void SplatmapFragment(
 
     // Baked lighting.
     URP_LIGHT_ACCUM4 color;
-    Light mainLight = GetMainLight(inputData.shadowCoord, inputData.positionWS, inputData.shadowMask, ReceiveShadows(), IsSurfaceTypeTransparent());
+    Light mainLight = GetMainLight(inputData.shadowCoord, inputData.positionWS, inputData.geometricNormalWS, inputData.positionCS.xy, inputData.shadowMask, ReceiveShadows(), IsSurfaceTypeTransparent());
     MixRealtimeAndBakedGI(mainLight, inputData.normalWS, inputData.bakedGI);
     color.rgb = GlobalIllumination(brdfData, (BRDFData)0, 0, inputData.bakedGI, occlusion, inputData.positionWS,
                                    inputData.normalWS, inputData.viewDirectionWS, inputData.normalizedScreenSpaceUV,
@@ -510,7 +496,7 @@ void SplatmapFragment(
     return PackGBuffersBRDFData(brdfData, inputData, smoothness, ClampExposed(inputData.preExposureMultiplier * color.rgb), occlusion, ReceiveShadows(), IsSpecularSetup(), UseSpecularHighlights());
 #else
 
-    URP_LIGHT_ACCUM4 color = UniversalFragmentPBR(inputData, albedo, metallic, /* specular */ half3(0.0h, 0.0h, 0.0h), smoothness, occlusion, /* emission */ half3(0, 0, 0), alpha, geometricNormalWS);
+    URP_LIGHT_ACCUM4 color = UniversalFragmentPBR(inputData, albedo, metallic, /* specular */ half3(0.0h, 0.0h, 0.0h), smoothness, occlusion, /* emission */ half3(0, 0, 0), alpha);
 
     SplatmapFinalColor(color, IN.clipPos);
 
@@ -561,12 +547,7 @@ VaryingsLean ShadowPassVertex(AttributesLean v)
 #endif
 
     float4 clipPos = TransformWorldToHClip(ApplyShadowBias(positionWS, normalWS, lightDirectionWS));
-
-#if UNITY_REVERSED_Z
-    clipPos.z = min(clipPos.z, UNITY_NEAR_CLIP_VALUE);
-#else
-    clipPos.z = max(clipPos.z, UNITY_NEAR_CLIP_VALUE);
-#endif
+    clipPos = ApplyShadowClamping(clipPos);
 
     o.clipPos = clipPos;
 

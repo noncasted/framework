@@ -109,6 +109,14 @@ namespace UnityEngine.Rendering.Universal
 
             s_UnusedAtlasSquareAreas.Clear();
 
+#if URP_SHADOW_CACHING
+            AdditionalLightShadowMapCacheView cacheView = shadowData.additionalLightShadowMapCacheView;
+            if (cacheView != null && !cacheView.usesCacheAtlas)
+                cacheView = null;
+            cacheView?.cachedShadowResolutionRequests.Clear();
+            int shadowResolutionRequestsOutsideTheLiveLayoutCount = 0;
+#endif
+
             ushort totalShadowResolutionRequestsCount = 0; // Number of shadow slices that we would need for all shadowed additional (punctual) lights in the scene. We might have to ignore some of those requests if they do not fit in the shadow atlas.
             for (int visibleLightIndex = 0; visibleLightIndex < visibleLights.Length; ++visibleLightIndex)
             {
@@ -133,7 +141,29 @@ namespace UnityEngine.Rendering.Universal
                 bool softShadows = (lightShadows == LightShadows.Soft);
                 bool pointLightShadow = (lightType == LightType.Point);
                 ushort visibleLightIndexUshort = (ushort)visibleLightIndex;
+#if URP_SHADOW_CACHING
+                if (cacheView != null && cacheView.UsesCachedTile(visibleLightIndex))
+                {
+                    shadowResolutionRequestsOutsideTheLiveLayoutCount += ShadowUtils.GetPunctualLightShadowSlicesCount(lightType);
+                    AddCachedShadowResolutionRequests(cacheView.cachedShadowResolutionRequests, cacheView.GetEntry(visibleLightIndex), visibleLightIndexUshort, softShadows, pointLightShadow);
+                    s_VisibleLightIndexToCameraSquareDistance[visibleLightIndex] = float.MaxValue;
+                    continue;
+                }
+#endif
                 ushort requestedResolution = (ushort)shadowData.resolution[visibleLightIndex];
+#if URP_SHADOW_CACHING
+                if (cacheView != null)
+                {
+                    int cacheFreeResolution = cacheView.GetCacheFreeResolution(visibleLightIndex);
+                    if (cacheFreeResolution == 0)
+                    {
+                        shadowResolutionRequestsOutsideTheLiveLayoutCount += ShadowUtils.GetPunctualLightShadowSlicesCount(lightType);
+                        s_VisibleLightIndexToCameraSquareDistance[visibleLightIndex] = float.MaxValue;
+                        continue;
+                    }
+                    requestedResolution = (ushort)cacheFreeResolution;
+                }
+#endif
                 int shadowSlicesCountForThisLight = ShadowUtils.GetPunctualLightShadowSlicesCount(lightType);
                 for (ushort perLightShadowSliceIndex = 0; perLightShadowSliceIndex < shadowSlicesCountForThisLight; ++perLightShadowSliceIndex)
                 {
@@ -172,6 +202,19 @@ namespace UnityEngine.Rendering.Universal
             // whose size must stay within the 64kb uniform buffer limit on some platforms.
             int totalShadowSlicesCount = Math.Min(totalShadowResolutionRequestsCount, UniversalRenderPipeline.maxVisibleAdditionalLights);  // Number of shadow slices that we will actually be able to fit in the shadow atlas without causing visual artifacts.
             int atlasSize = shadowData.additionalLightsShadowmapWidth;
+#if URP_SHADOW_CACHING
+            long atlasTexels = (long)atlasSize * atlasSize;
+            int cachedShadowSlicesCount = cacheView != null ? cacheView.cachedShadowResolutionRequests.Count : 0;
+            if (cacheView != null)
+            {
+                totalShadowSlicesCount = Math.Min(totalShadowSlicesCount, Math.Max(0, UniversalRenderPipeline.maxVisibleAdditionalLights - cachedShadowSlicesCount));
+                if (totalShadowSlicesCount < totalShadowResolutionRequestsCount)
+                    totalShadowSlicesCount -= m_SortedShadowResolutionRequests[totalShadowSlicesCount].perLightShadowSliceIndex;
+                atlasTexels -= cacheView.cache.state.allocator.allocatedTexels;
+                if (atlasTexels <= 0)
+                    totalShadowSlicesCount = 0;
+            }
+#endif
 
             // Find biggest end index in m_SortedShadowResolutionRequests array, under which all shadow requests can be allocated a big enough shadow atlas slot, to not cause rendering artifacts
             bool allShadowsAfterStartIndexHaveEnoughResolution = false;
@@ -179,7 +222,11 @@ namespace UnityEngine.Rendering.Universal
             while (!allShadowsAfterStartIndexHaveEnoughResolution && totalShadowSlicesCount > 0)
             {
                 ShadowResolutionRequest request = m_SortedShadowResolutionRequests[totalShadowSlicesCount - 1];
+#if URP_SHADOW_CACHING
+                estimatedScaleFactor = EstimateScaleFactorNeededToFitAllShadowsInAtlas(m_SortedShadowResolutionRequests, totalShadowSlicesCount, atlasTexels);
+#else
                 estimatedScaleFactor = EstimateScaleFactorNeededToFitAllShadowsInAtlas(m_SortedShadowResolutionRequests, totalShadowSlicesCount, atlasSize);
+#endif
 
                 // check if resolution of the least priority shadow slice request would be acceptable
                 if (request.requestedResolution >= estimatedScaleFactor * ShadowUtils.MinimalPunctualLightShadowResolution(request.softShadow))
@@ -213,7 +260,17 @@ namespace UnityEngine.Rendering.Universal
             while (!allShadowSlicesFitInAtlas && !tooManyShadows)
             {
                 s_UnusedAtlasSquareAreas.Clear();
-                s_UnusedAtlasSquareAreas.Add(new RectInt(0, 0, atlasSize, atlasSize));
+#if URP_SHADOW_CACHING
+                if (cacheView != null)
+                {
+                    cacheView.cache.state.allocator.GetFreeBlocks(cacheView.freeBlocks);
+                    s_UnusedAtlasSquareAreas.AddRange(cacheView.freeBlocks);
+                }
+                else
+#endif
+                {
+                    s_UnusedAtlasSquareAreas.Add(new RectInt(0, 0, atlasSize, atlasSize));
+                }
                 allShadowSlicesFitInAtlas = true;
 
                 for (int shadowRequestIndex = 0; shadowRequestIndex < totalShadowSlicesCount; ++shadowRequestIndex)
@@ -288,11 +345,53 @@ namespace UnityEngine.Rendering.Universal
                     shadowSlicesScaleFactor *= 2;
             }
 
+#if URP_SHADOW_CACHING
+            if (cacheView != null)
+            {
+                for (int visibleLightIndex = 0; visibleLightIndex < visibleLights.Length; ++visibleLightIndex)
+                {
+                    if (!cacheView.DrawsDynamicCastersLive(visibleLightIndex) || m_VisibleLightIndexToSortedShadowResolutionRequestsFirstSliceIndex[visibleLightIndex] != -1)
+                        continue;
+
+                    ShadowMapCacheEntry entry = cacheView.GetEntry(visibleLightIndex);
+                    if (totalShadowSlicesCount + cacheView.cachedShadowResolutionRequests.Count + entry.sliceCount > UniversalRenderPipeline.maxVisibleAdditionalLights)
+                        continue;
+
+                    ref VisibleLight visibleLight = ref visibleLights.UnsafeElementAt(visibleLightIndex);
+                    if (!ShadowUtils.IsValidShadowCastingLight(lightData, visibleLightIndex, visibleLight.lightType, visibleLight.light.shadows, visibleLight.light.shadowStrength))
+                        continue;
+
+                    AddCachedShadowResolutionRequests(cacheView.cachedShadowResolutionRequests, entry, (ushort)visibleLightIndex, visibleLight.light.shadows == LightShadows.Soft, visibleLight.lightType == LightType.Point);
+                    cacheView.UseCachedTileOnly(visibleLightIndex);
+                }
+                cachedShadowSlicesCount = cacheView.cachedShadowResolutionRequests.Count;
+            }
+
+            if (cachedShadowSlicesCount > 0)
+                totalShadowSlicesCount = AppendCachedShadowResolutionRequests(cacheView.cachedShadowResolutionRequests, ref m_SortedShadowResolutionRequests, m_VisibleLightIndexToSortedShadowResolutionRequestsFirstSliceIndex, totalShadowSlicesCount);
+#endif
+
             m_TooManyShadowMaps = tooManyShadows;
             m_ShadowSlicesScaleFactor = shadowSlicesScaleFactor;
             m_TotalShadowSlicesCount = totalShadowSlicesCount;
             m_TotalShadowResolutionRequestCount = totalShadowResolutionRequestsCount;
+#if URP_SHADOW_CACHING
+            m_TotalShadowResolutionRequestCount += shadowResolutionRequestsOutsideTheLiveLayoutCount;
+#endif
             m_AtlasSize = atlasSize;
+
+#if URP_SHADOW_CACHING
+            if (cacheView != null)
+            {
+                for (int visibleLightIndex = 0; visibleLightIndex < visibleLights.Length; ++visibleLightIndex)
+                {
+                    if (visibleLights[visibleLightIndex].lightType != LightType.Point || !cacheView.DrawsDynamicCastersLive(visibleLightIndex) || !HasSpaceForLight(visibleLightIndex))
+                        continue;
+                    if (GetSliceShadowResolutionRequest(visibleLightIndex, 0).allocatedResolution < cacheView.GetEntry(visibleLightIndex).GetTile(0).width)
+                        cacheView.RenderLive(visibleLightIndex);
+                }
+            }
+#endif
         }
 
         public int GetTotalShadowSlicesCount() => m_TotalShadowSlicesCount;
@@ -330,10 +429,62 @@ namespace UnityEngine.Rendering.Universal
             s_SortedShadowResolutionRequests = null;
         }
 
+#if URP_SHADOW_CACHING
+        static void AddCachedShadowResolutionRequests(List<ShadowResolutionRequest> cachedShadowResolutionRequests, ShadowMapCacheEntry entry, ushort visibleLightIndex, bool softShadow, bool pointLightShadow)
+        {
+            if (cachedShadowResolutionRequests.Count + entry.sliceCount > UniversalRenderPipeline.maxVisibleAdditionalLights)
+                return;
+
+            for (int sliceIndex = 0; sliceIndex < entry.sliceCount; ++sliceIndex)
+            {
+                RectInt tile = entry.GetTile(sliceIndex);
+                var request = new ShadowResolutionRequest
+                {
+                    visibleLightIndex = visibleLightIndex,
+                    perLightShadowSliceIndex = (ushort)sliceIndex,
+                    requestedResolution = (ushort)entry.resolution,
+                    offsetX = (ushort)tile.x,
+                    offsetY = (ushort)tile.y,
+                    allocatedResolution = (ushort)tile.width,
+                    softShadow = softShadow,
+                    pointLightShadow = pointLightShadow,
+                };
+                cachedShadowResolutionRequests.Add(request);
+            }
+        }
+
+        static int AppendCachedShadowResolutionRequests(List<ShadowResolutionRequest> cachedShadowResolutionRequests, ref NativeArray<ShadowResolutionRequest> sortedShadowResolutionRequests, NativeArray<int> visibleLightIndexToFirstSliceIndex, int liveShadowSlicesCount)
+        {
+            int cachedShadowSlicesCount = cachedShadowResolutionRequests.Count;
+            int totalShadowSlicesCount = liveShadowSlicesCount + cachedShadowSlicesCount;
+            if (sortedShadowResolutionRequests.Length < totalShadowSlicesCount)
+            {
+                var grown = new NativeArray<ShadowResolutionRequest>(totalShadowSlicesCount, Allocator.Temp);
+                NativeArray<ShadowResolutionRequest>.Copy(sortedShadowResolutionRequests, grown, liveShadowSlicesCount);
+                sortedShadowResolutionRequests = grown;
+            }
+
+            for (int i = cachedShadowSlicesCount - 1; i >= 0; --i)
+            {
+                ShadowResolutionRequest request = cachedShadowResolutionRequests[i];
+                sortedShadowResolutionRequests[liveShadowSlicesCount + i] = request;
+                if (request.perLightShadowSliceIndex == 0)
+                    visibleLightIndexToFirstSliceIndex[request.visibleLightIndex] = liveShadowSlicesCount + i;
+            }
+
+            return totalShadowSlicesCount;
+        }
+#endif
+
+#if URP_SHADOW_CACHING
+        static int EstimateScaleFactorNeededToFitAllShadowsInAtlas(in NativeArray<ShadowResolutionRequest> shadowResolutionRequests, int endIndex, long totalTexelsInShadowAtlas)
+        {
+#else
         static int EstimateScaleFactorNeededToFitAllShadowsInAtlas(in NativeArray<ShadowResolutionRequest> shadowResolutionRequests, int endIndex, int atlasSize)
         {
             long totalTexelsInShadowAtlas = atlasSize * atlasSize;
 
+#endif
             long totalTexelsInShadowRequests = 0;
             for (int shadowRequestIndex = 0; shadowRequestIndex < endIndex; ++shadowRequestIndex)
                 totalTexelsInShadowRequests += shadowResolutionRequests[shadowRequestIndex].requestedResolution * shadowResolutionRequests[shadowRequestIndex].requestedResolution;

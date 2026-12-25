@@ -46,6 +46,9 @@ namespace UnityEngine.Rendering.Universal
 
             int totalSplitCount = 0;
             int splitBufferOffset = 0;
+#if URP_SHADOW_CACHING
+            AdditionalLightShadowMapCacheView cacheView = shadowData.additionalLightShadowMapCacheView;
+#endif
 
             for (int lightIndex = 0; lightIndex < visibleLights.Length; ++lightIndex)
             {
@@ -67,6 +70,12 @@ namespace UnityEngine.Rendering.Universal
 
                     slices = new NativeArray<ShadowSliceData>(splitCount, Allocator.Temp);
                     slicesValidMask = 0;
+#if URP_SHADOW_CACHING
+                    MainLightShadowMapCacheView mainCacheView = shadowData.mainLightShadowMapCacheView;
+                    if (mainCacheView != null && (!mainCacheView.isActive || mainCacheView.visibleLightIndex != lightIndex))
+                        mainCacheView = null;
+                    int liveSplitCount = 0;
+#endif
 
                     for (int i = 0; i < splitCount; ++i)
                     {
@@ -80,23 +89,48 @@ namespace UnityEngine.Rendering.Universal
                             slicesValidMask |= 1u << i;
 
                         slices[i] = slice;
+#if URP_SHADOW_CACHING
+                        if (mainCacheView != null && mainCacheView.IsComposed(i) && !mainCacheView.drawsDynamicCastersLive)
+                            continue;
+                        splitBuffer[splitBufferOffset + liveSplitCount++] = slice.splitData;
+#else
                         splitBuffer[splitBufferOffset + i] = slice.splitData;
+#endif
                     }
+#if URP_SHADOW_CACHING
+                    if (mainCacheView != null)
+                    {
+                        mainCacheView.RecordCulledCascades(liveSplitCount);
+                        urpVisibleLightsShadowCullingInfos[lightIndex] = new URPLightShadowCullingInfos { slices = slices, slicesValidMask = slicesValidMask };
+                        perLightInfos[lightIndex] = new LightShadowCasterCullingInfo
+                        {
+                            splitRange = new RangeInt(splitBufferOffset, liveSplitCount),
+                            projectionType = GetCullingProjectionType(lightType),
+                        };
+                        splitBufferOffset += liveSplitCount;
+                        totalSplitCount += liveSplitCount;
+                        continue;
+                    }
+#endif
                 }
                 else if (lightType == LightType.Point)
                 {
                     if (!shadowData.supportsAdditionalLightShadows || !shadowAtlasLayout.HasSpaceForLight(lightIndex))
                         continue;
+#if URP_SHADOW_CACHING
+                    if (cacheView != null && cacheView.GetAction(lightIndex) == ShadowMapCacheSliceAction.Reuse && !cacheView.DrawsDynamicCastersLive(lightIndex))
+                        continue;
+#endif
 
                     int splitCount = ShadowUtils.GetPunctualLightShadowSlicesCount(lightType);
                     int sliceResolution = shadowAtlasLayout.GetSliceShadowResolutionRequest(lightIndex, 0).allocatedResolution;
-                    bool shadowFiltering = visibleLight.light.shadows == LightShadows.Soft;
-                    float receiverBiasTexels = shadowData.normalBiasMode == ShadowNormalBiasMode.Receiver
-                        ? shadowData.bias[lightIndex].y * ShadowUtils.GetSoftShadowKernelRadius(ref visibleLight, shadowData.supportsSoftShadows, UniversalRenderPipeline.asset)
-                        : 0.0f;
-
+#if URP_SHADOW_CACHING
+                    if (cacheView != null)
+                        sliceResolution = cacheView.GetPointLightSliceResolution(lightIndex, sliceResolution);
+#endif
                     // Note: the same fovBias will also be used to compute ShadowUtils.GetShadowBias
-                    float fovBias = Internal.AdditionalLightsShadowCasterPass.GetPointLightShadowFrustumFovBiasInDegrees(sliceResolution, shadowFiltering, receiverBiasTexels);
+                    float fovBias = ShadowUtils.GetPointLightShadowFrustumFovBias(visibleLight.light, sliceResolution, shadowData.bias[lightIndex].y, shadowData.normalBiasMode,
+                        shadowData.supportsSoftShadows, shadowData.additionalLightsSoftShadowKernelRadiusPercent, UniversalRenderPipeline.asset);
 
                     slices = new NativeArray<ShadowSliceData>(splitCount, Allocator.Temp);
                     slicesValidMask = 0;
@@ -125,6 +159,16 @@ namespace UnityEngine.Rendering.Universal
                 {
                     if (!shadowData.supportsAdditionalLightShadows || !shadowAtlasLayout.HasSpaceForLight(lightIndex))
                         continue;
+#if URP_SHADOW_CACHING
+                    if (cacheView != null && cacheView.GetAction(lightIndex) == ShadowMapCacheSliceAction.Reuse && !cacheView.DrawsDynamicCastersLive(lightIndex))
+                        continue;
+#endif
+
+                    int sliceResolution = shadowAtlasLayout.GetSliceShadowResolutionRequest(lightIndex, 0).allocatedResolution;
+                    float softShadowKernelRadius = ShadowUtils.GetSoftShadowBiasKernelRadius(ref visibleLight, shadowData.supportsSoftShadows,
+                        shadowData.additionalLightsSoftShadowKernelRadiusPercent, sliceResolution, UniversalRenderPipeline.asset);
+                    float filterWideningTexels = ShadowUtils.GetSoftShadowKernelWideningTexels(ref visibleLight, shadowData.supportsSoftShadows, softShadowKernelRadius, UniversalRenderPipeline.asset);
+                    float frustumScale = ShadowUtils.GetSpotLightShadowFrustumScale(sliceResolution, filterWideningTexels);
 
                     slices = new NativeArray<ShadowSliceData>(1, Allocator.Temp);
                     slicesValidMask = 0;
@@ -137,6 +181,9 @@ namespace UnityEngine.Rendering.Universal
                         out slice.viewMatrix,
                         out slice.projectionMatrix,
                         out slice.splitData);
+
+                    if (isValid && frustumScale < 1.0f)
+                        ShadowUtils.ScaleSpotLightShadowFrustum(frustumScale, slice.viewMatrix, ref slice.projectionMatrix, out slice.shadowTransform, ref slice.splitData);
 
                     if (isValid)
                         slicesValidMask |= 1u << 0;
@@ -157,6 +204,10 @@ namespace UnityEngine.Rendering.Universal
                 };
                 splitBufferOffset += slices.Length;
                 totalSplitCount += slices.Length;
+#if URP_SHADOW_CACHING
+                if (lightType != LightType.Directional)
+                    cacheView?.RecordCulledSlices(slices.Length);
+#endif
             }
 
             shadowCullingInfos = default;

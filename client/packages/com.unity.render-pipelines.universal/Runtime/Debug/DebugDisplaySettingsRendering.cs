@@ -281,7 +281,7 @@ namespace UnityEngine.Rendering.Universal
             public static readonly NameAndTooltip MapSize = new() { name = "Map Size", tooltip = "Set the size of the render pipeline texture in the scene." };
             public static readonly NameAndTooltip AdditionalWireframeModes = new() { name = "Additional Wireframe Modes", tooltip = "Debug the scene with additional wireframe shader views that are different from those in the scene view." };
             public static readonly NameAndTooltip WireframeNotSupportedWarning = new() { name = "Warning: This platform might not support wireframe rendering.", tooltip = "Some platforms, for example, mobile platforms using OpenGL ES and Vulkan, might not support wireframe rendering." };
-            public static readonly NameAndTooltip OverdrawMode = new() { name = "Overdraw Mode", tooltip = "Debug anywhere materials that overdrawn pixels top of each other." };
+            public static readonly NameAndTooltip OverdrawMode = new() { name = "Overdraw Mode", tooltip = "Debug areas where materials draw pixels on top of each other." };
             public static readonly NameAndTooltip BatchingType = new() { name = "Batching Type", tooltip = "Display batching type colors (GRD (Green), SRP Batcher (Blue), Unbatched (Orange), Untracked (Grey))" };
             public static readonly NameAndTooltip MaxOverdrawCount = new() { name = "Max Overdraw Count", tooltip = "Maximum overdraw count allowed for a single pixel." };
             public static readonly NameAndTooltip MipMapDisableMipCaching = new() {name = "Disable Mip Caching", tooltip = "By disabling mip caching, the data on GPU accurately reflects what the Texture Streamer calculates. While this can significantly increase CPU-to-GPU traffic, it can be an invaluable tool to validate that Mipmap Streaming behaves as expected."};
@@ -330,7 +330,7 @@ namespace UnityEngine.Rendering.Universal
                     {
                         nameAndTooltip = Strings.StpDebugViews,
                         isHiddenCallback = () => data.fullScreenDebugMode != DebugFullScreenMode.STP,
-                        enumNames = STP.debugViewDescriptions,
+                        enumDisplayNames = STP.debugViewNames,
                         enumValues = STP.debugViewIndices,
                         getter = () => (int)data.stpDebugViewIndex,
                         setter = (value) => data.stpDebugViewIndex = value,
@@ -468,11 +468,11 @@ namespace UnityEngine.Rendering.Universal
             internal static DebugUI.Widget CreateMipMapDebugSettings(DebugDisplaySettingsRendering data)
             {
                 const int maxMaterialTextureSlotCount = 64;
-                GUIContent[] texSlotStrings = new GUIContent[maxMaterialTextureSlotCount];
+                string[] texSlotStrings = new string[maxMaterialTextureSlotCount];
                 int[] texSlotValues = new int[maxMaterialTextureSlotCount];
                 for (int i = 0; i < maxMaterialTextureSlotCount; ++i)
                 {
-                    texSlotStrings[i] = new GUIContent(string.Format("Slot {0}", i));
+                    texSlotStrings[i] = string.Format("Slot {0}", i);
                     texSlotValues[i] = i;
                 }
 
@@ -528,7 +528,7 @@ namespace UnityEngine.Rendering.Universal
                 };
             }
 
-            internal static DebugUI.Widget CreateMipMapDebugSlotSelector(DebugDisplaySettingsRendering data, Func<bool> hiddenCB, GUIContent[] texSlotStrings, int[] texSlotValues) => new DebugUI.EnumField()
+            internal static DebugUI.Widget CreateMipMapDebugSlotSelector(DebugDisplaySettingsRendering data, Func<bool> hiddenCB, string[] texSlotStrings, int[] texSlotValues) => new DebugUI.EnumField()
             {
                 isHiddenCallback = hiddenCB,
                 nameAndTooltip = Strings.MipMapMaterialTextureSlot,
@@ -536,7 +536,7 @@ namespace UnityEngine.Rendering.Universal
                 setter = value => data.mipDebugMaterialTextureSlot = value,
                 getIndex = () => data.mipDebugMaterialTextureSlot,
                 setIndex = value => data.mipDebugMaterialTextureSlot = value,
-                enumNames = texSlotStrings,
+                enumDisplayNames = texSlotStrings,
                 enumValues = texSlotValues,
             };
 

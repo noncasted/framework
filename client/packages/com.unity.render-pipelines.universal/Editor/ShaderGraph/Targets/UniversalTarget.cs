@@ -614,10 +614,15 @@ namespace UnityEditor.Rendering.Universal.ShaderGraph
             // geometry generator's payload (role, fanParam, prev.xy) rather than a tangent at all -- so
             // a Normal or Tangent port there is not merely unused, it invites a silently wrong shadow.
             // It registers the blocks it does want in its own GetActiveBlocks.
-            bool useCoreBlocks = !(m_ActiveSubTarget.value is UnityEditor.Rendering.Fullscreen.ShaderGraph.FullscreenSubTarget<UniversalTarget>
-                | m_ActiveSubTarget.value is UnityEditor.Rendering.Canvas.ShaderGraph.CanvasSubTarget<UniversalTarget>
-                | m_ActiveSubTarget.value is UnityEditor.Rendering.UITK.ShaderGraph.UISubTarget<UniversalTarget>
-                | m_ActiveSubTarget.value is UniversalShadowCaster2DSubTarget);
+            //
+            // Light2D opts out too, since its passes never read a normal, a tangent or a base colour.
+            // Any block reported active here is added to the graph when the Material changes (UUM-153138).
+            // It also registers its own blocks in its GetActiveBlocks.
+            bool useCoreBlocks = m_ActiveSubTarget.value is not (UnityEditor.Rendering.Fullscreen.ShaderGraph.FullscreenSubTarget<UniversalTarget>
+                or UnityEditor.Rendering.Canvas.ShaderGraph.CanvasSubTarget<UniversalTarget>
+                or UnityEditor.Rendering.UITK.ShaderGraph.UISubTarget<UniversalTarget>
+                or UniversalShadowCaster2DSubTarget
+                or UniversalLight2DSubTarget);
 
             // Core blocks
             if (useCoreBlocks)
@@ -696,7 +701,7 @@ namespace UnityEditor.Rendering.Universal.ShaderGraph
                 m_SupportVFXToggle = new Toggle("") { value = m_SupportVFX };
                 context.AddProperty("Support VFX Graph", m_SupportVFXToggle, (evt) =>
                 {
-					registerUndo("Change Support VFX Graph");
+                    registerUndo("Change Support VFX Graph");
                     m_SupportVFX = m_SupportVFXToggle.value;
                 });
             }
@@ -1499,7 +1504,7 @@ namespace UnityEditor.Rendering.Universal.ShaderGraph
                 // Conditional State
                 renderStates = CoreRenderStates.ShadowCaster(target),
                 pragmas = CorePragmas.Instanced,
-                defines = new DefineCollection(),
+                defines = new DefineCollection { { CoreKeywordDescriptors.ShadowCasterZClip, 1 } },
                 keywords = new KeywordCollection { CoreKeywords.ShadowCaster },
                 includes = new IncludeCollection { CoreIncludes.ShadowCaster },
 
@@ -2149,6 +2154,7 @@ namespace UnityEditor.Rendering.Universal.ShaderGraph
             {
                 { UberSwitchedCullRenderState(target) },
                 { RenderState.ColorMask("ColorMask 0") },
+                { RenderState.ZClip("[_ZClip]") },
             };
 
             if (!target.depthStencilPassMask.Has(DepthStencilPassMask.ShadowPass))
@@ -2516,15 +2522,6 @@ namespace UnityEditor.Rendering.Universal.ShaderGraph
             scope = KeywordScope.Global,
         };
 
-        public static readonly KeywordDescriptor DynamicLightmap = new KeywordDescriptor()
-        {
-            displayName = "Dynamic Lightmap",
-            referenceName = "DYNAMICLIGHTMAP_ON",
-            type = KeywordType.Boolean,
-            definition = KeywordDefinition.MultiCompile,
-            scope = KeywordScope.Global,
-        };
-
         public static readonly KeywordDescriptor DirectionalLightmapCombined = new KeywordDescriptor()
         {
             displayName = "Directional Lightmap Combined",
@@ -2654,6 +2651,13 @@ namespace UnityEditor.Rendering.Universal.ShaderGraph
             stages = KeywordShaderStage.Vertex,
         };
 
+        public static readonly KeywordDescriptor ShadowCasterZClip = new KeywordDescriptor()
+        {
+            displayName = "Shadow Caster ZClip",
+            referenceName = "_SHADOW_CASTER_ZCLIP",
+            type = KeywordType.Boolean,
+        };
+
         public static readonly KeywordDescriptor AutomaticTimeBasedMotionVectors = new KeywordDescriptor()
         {
             displayName = "Automatic Time-Based Motion Vectors",
@@ -2745,6 +2749,36 @@ namespace UnityEditor.Rendering.Universal.ShaderGraph
                 new KeywordEntry() { displayName = "Soft Shadows Medium", referenceName = "SHADOWS_SOFT_MEDIUM" },
                 new KeywordEntry() { displayName = "Soft Shadows High", referenceName = "SHADOWS_SOFT_HIGH" },
             }
+        };
+
+        public static readonly KeywordDescriptor ShadowsPCSS = new KeywordDescriptor()
+        {
+            displayName = "Shadows PCSS",
+            referenceName = ShaderKeywordStrings.ShadowsPCSS,
+            type = KeywordType.Boolean,
+            definition = KeywordDefinition.MultiCompile,
+            scope = KeywordScope.Global,
+            stages = KeywordShaderStage.Fragment,
+        };
+
+        public static readonly KeywordDescriptor MainLightShadowsSoftKernelRadius = new KeywordDescriptor()
+        {
+            displayName = "Main Light Soft Shadows Kernel Radius",
+            referenceName = ShaderKeywordStrings.MainLightSoftShadowsKernelRadius,
+            type = KeywordType.Boolean,
+            definition = KeywordDefinition.MultiCompile,
+            scope = KeywordScope.Global,
+            stages = KeywordShaderStage.Fragment,
+        };
+
+        public static readonly KeywordDescriptor AdditionalLightShadowsSoftKernelRadius = new KeywordDescriptor()
+        {
+            displayName = "Additional Light Soft Shadows Kernel Radius",
+            referenceName = ShaderKeywordStrings.AdditionalLightSoftShadowsKernelRadius,
+            type = KeywordType.Boolean,
+            definition = KeywordDefinition.MultiCompile,
+            scope = KeywordScope.Global,
+            stages = KeywordShaderStage.Fragment,
         };
 
         public static readonly KeywordDescriptor LightmapShadowMixing = new KeywordDescriptor()
@@ -2917,26 +2951,11 @@ namespace UnityEditor.Rendering.Universal.ShaderGraph
         public static readonly KeywordDescriptor VolumetricFog = new KeywordDescriptor()
         {
             displayName = "Volumetric Fog",
-            referenceName = "_VOLUMETRIC_FOG",
+            referenceName = "_FOG_VOLUMETRIC",
             type = KeywordType.Boolean,
             definition = KeywordDefinition.MultiCompile,
             scope = KeywordScope.Global,
             stages = KeywordShaderStage.Fragment,
-        };
-
-        public static readonly KeywordDescriptor FogMode = new KeywordDescriptor()
-        {
-            displayName = "Fog Mode",
-            referenceName = "",
-            type = KeywordType.Enum,
-            definition = KeywordDefinition.MultiCompile,
-            scope = KeywordScope.Global,
-            stages = KeywordShaderStage.Fragment,
-            entries = new KeywordEntry[]
-            {
-                new KeywordEntry() { displayName = "Analytic", referenceName = "FOG_ANALYTIC" },
-                new KeywordEntry() { displayName = "Volumetric", referenceName = "FOG_VOLUMETRIC" },
-            }
         };
 
         public static readonly KeywordDescriptor LightFalloffQuadratic = new KeywordDescriptor()
@@ -2946,6 +2965,25 @@ namespace UnityEditor.Rendering.Universal.ShaderGraph
             type = KeywordType.Boolean,
             definition = KeywordDefinition.MultiCompile,
             scope = KeywordScope.Global,
+        };
+
+        public static readonly KeywordDescriptor ShadowReceiverNormalBias = new KeywordDescriptor()
+        {
+            displayName = "Shadow Receiver Normal Bias",
+            referenceName = "_SHADOW_RECEIVER_NORMAL_BIAS",
+            type = KeywordType.Boolean,
+            definition = KeywordDefinition.MultiCompile,
+            scope = KeywordScope.Global,
+        };
+
+        public static readonly KeywordDescriptor ShadowReceiverNormalBiasVertex = new KeywordDescriptor()
+        {
+            displayName = "Shadow Receiver Normal Bias",
+            referenceName = "_SHADOW_RECEIVER_NORMAL_BIAS",
+            type = KeywordType.Boolean,
+            definition = KeywordDefinition.MultiCompile,
+            scope = KeywordScope.Global,
+            stages = KeywordShaderStage.Vertex,
         };
 
         public static readonly KeywordDescriptor ClusterLightLoop = new KeywordDescriptor()
@@ -3076,6 +3114,7 @@ namespace UnityEditor.Rendering.Universal.ShaderGraph
         public static readonly KeywordCollection ShadowCaster = new KeywordCollection
         {
             { CoreKeywordDescriptors.CastingPunctualLightShadow },
+            { CoreKeywordDescriptors.ShadowReceiverNormalBiasVertex },
         };
     }
     #endregion

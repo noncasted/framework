@@ -6,6 +6,7 @@
 #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/ShaderVariablesFunctions.hlsl"
 #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareDepthTexture.hlsl"
 #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareNormalsTexture.hlsl"
+#include "Packages/com.unity.render-pipelines.core/ShaderLibrary/Debug.hlsl"
 #include "Packages/com.unity.render-pipelines.core/ShaderLibrary/FoveatedRendering.hlsl"
 #include "Packages/com.unity.render-pipelines.core/ShaderLibrary/ImageBasedLighting.hlsl"
 #include "Packages/com.unity.render-pipelines.core/Runtime/Utilities/Blit.hlsl"
@@ -13,6 +14,7 @@
 // Textures & Samplers
 TEXTURE2D_X(_CameraColorTexture);
 SAMPLER(sampler_CameraColorTexture);
+float4 _CameraColorTexture_TexelSize;
 
 TEXTURE2D_X(_SmoothnessTexture);
 SAMPLER(sampler_SmoothnessTexture);
@@ -21,6 +23,7 @@ TEXTURE2D_X(_MotionVectorColorTexture);
 SAMPLER(sampler_MotionVectorColorTexture);
 
 TEXTURE2D_X(_LastFrameCameraDepthTexture);
+float4 _LastFrameCameraDepthTexture_TexelSize;
 
 SAMPLER(sampler_BlitTexture);
 
@@ -32,6 +35,25 @@ float4x4 _CameraInverseProjections[2];
 float4x4 _CameraViews[2];
 float4 _CameraDeltaJitterOffset;
 float4 _SourceSize;
+
+// xy: the current frame's scale.
+// zw: scale of the history the pass samples. (color history in main pass, SSR history in temporal pass)
+float4 _ResolutionScales;
+
+float2 GetCurrentResolutionScale()
+{
+    return _ResolutionScales.xy;
+}
+
+float2 GetHistoryResolutionScale()
+{
+    return _ResolutionScales.zw;
+}
+
+float2 GetCurrentValidSize(float2 unscaledSize)
+{
+    return ceil(unscaledSize * GetCurrentResolutionScale());
+}
 
 TYPED_TEXTURE2D_X(float, _DepthPyramid);
 float4 _DepthPyramidMipLevelOffsets[15];
@@ -336,15 +358,16 @@ bool TraceScreenSpaceRayHiZ(
 
         // 'distFloor' can be smaller than the current distance 't'.
         // We can also safely ignore 'distBase'.
-        // If we hit the floor, it's always safe to jump there.
-        // If we are at (mipLevel != 0) and we are below the floor, we should not move.
-        t = hitFloor ? distFloor : (((mipLevel != 0) && belowFloor) ? t : distWall);
+        // If we are at (mipLevel != 0) and we are below the floor, we should not move,
+        // as jumping to the floor could skip intersections with finer cells.
+        // Otherwise, if we hit the floor, it's safe to jump there.
+        t = ((mipLevel != 0) && belowFloor) ? t : (hitFloor ? distFloor : distWall);
         rayPos.z = bounds.z; // Retain the depth of the potential intersection
 
-        // Warning: both rays towards the eye, and tracing behind objects has linear
+        // Warning: tracing behind objects has linear
         // rather than logarithmic complexity! This is due to the fact that we only store
         // the maximum value of depth, and not the min-max.
-        mipLevel += (hitFloor || belowFloor || rayTowardsEye) ? -1 : 1;
+        mipLevel += (hitFloor || belowFloor) ? -1 : 1;
         mipLevel  = clamp(mipLevel, 0, maxMipLevel);
 
         // mipLevel = 0;
@@ -378,7 +401,7 @@ float3 ClampAndSanitizeColor(float3 color)
     float3 clamped = scale * color;
     if (AnyIsNaN(clamped) || AnyIsInf(clamped))
         return 0;
-    return color;
+    return clamped;
 }
 
 float4 ComputeSSR(Varyings input
@@ -399,7 +422,7 @@ float4 ComputeSSR(Varyings input
 
     // If the smoothness is below our minimum, don't do any raymarching
     float perceptualSmoothness = SampleSmoothness(positionNDC);
-    UNITY_BRANCH if (perceptualSmoothness <= GetMinimumSmoothness())
+    UNITY_BRANCH if (perceptualSmoothness < GetMinimumSmoothness())
     {
         // Output the framebuffer color ->
         //   avoids bleeding black/uninitialized texels into reflections when blurring.
@@ -408,7 +431,7 @@ float4 ComputeSSR(Varyings input
         // If the pixel is showing an object, output 1 alpha ->
         //   avoids bleeding 0 alpha into reflections when blurring, which would cause peter-panning.
         float alpha = deviceDepth != UNITY_RAW_FAR_CLIP_VALUE;
-        return float4(ClampAndSanitizeColor(SAMPLE_TEXTURE2D_X_LOD(_CameraColorTexture, sampler_CameraColorTexture, positionNDC, 0).rgb) * alpha, alpha);
+        return float4(ClampAndSanitizeColor(SAMPLE_TEXTURE2D_X_LOD(_CameraColorTexture, sampler_CameraColorTexture, positionNDC * GetHistoryResolutionScale(), 0).rgb) * alpha, alpha);
     }
 
     // Calculate ray origin and direction in world space
@@ -448,7 +471,8 @@ float4 ComputeSSR(Varyings input
     endPosNDC = startPosNDC + rayDirNDC * min(rayLengthNDC, min(maxDistanceNDC.x, min(maxDistanceNDC.y, maxDistanceNDC.z)));
     #endif
 
-    float4 screenSizeWithInverse = _BlitTexture_TexelSize;
+    float2 traceScreenSize = GetCurrentValidSize(_BlitTexture_TexelSize.zw);
+    float4 screenSizeWithInverse = float4(rcp(traceScreenSize), traceScreenSize);
     float2 endPosSS = endPosNDC.xy * screenSizeWithInverse.zw;
 
     float3 rayHitPosNDC;
@@ -470,8 +494,14 @@ float4 ComputeSSR(Varyings input
         // Compensate for jittering
         rayHitPosNDC.xy -= _CameraDeltaJitterOffset.xy;
 
-        const float2 downsampledScreenSize = screenSizeWithInverse.zw * _Downsample;
-        const int2 topLeftReprojectedPixelPos = int2(rayHitPosNDC.xy * downsampledScreenSize - 0.5);
+        // Map the hit into the color history's occupied region.
+        const float2 validHistorySize = ceil(_CameraColorTexture_TexelSize.zw * GetHistoryResolutionScale());
+        const float2 scaledHitPixelPos = rayHitPosNDC.xy * validHistorySize;
+        const int2 topLeftReprojectedPixelPos = int2(scaledHitPixelPos - 0.5);
+
+        // The depth history is allocated independently of the color history, so derive its
+        // texel from its own size.
+        const float2 validDepthHistorySize = ceil(_LastFrameCameraDepthTexture_TexelSize.zw * GetHistoryResolutionScale());
 
         // Manually apply bilinear filter at the reprojected position
         float3 hitColor = 0;
@@ -484,20 +514,22 @@ float4 ComputeSSR(Varyings input
                 const float2 samplePixelCenter = float2(samplePixelPos) + 0.5;
 
                 // Reject samples that are off-screen
-                const bool isInView = all(0 <= samplePixelPos && samplePixelPos < downsampledScreenSize);
+                const bool isInView = all(0 <= samplePixelPos && samplePixelPos < validHistorySize);
                 if (!isInView)
                     continue;
 
                 // We are either reflecting the sky or not, never mix sky and non-sky hits.
-                const float sampleDeviceDepth = LOAD_TEXTURE2D_X_LOD(_LastFrameCameraDepthTexture, samplePixelPos, 0).x;
+                const float2 sampleNDC = samplePixelCenter / validHistorySize;
+                const int2 depthHistoryPixelPos = int2(sampleNDC * validDepthHistorySize);
+                const float sampleDeviceDepth = LOAD_TEXTURE2D_X_LOD(_LastFrameCameraDepthTexture, depthHistoryPixelPos, 0).x;
                 const bool sampleIsSky = sampleDeviceDepth == UNITY_RAW_FAR_CLIP_VALUE;
                 if (sampleIsSky != hitIsSky)
                     continue;
 
                 // Calculate bilinear weight and accumulate
                 const float weight =
-                    (1.0f - abs(rayHitPosNDC.x * downsampledScreenSize.x - samplePixelCenter.x)) *
-                    (1.0f - abs(rayHitPosNDC.y * downsampledScreenSize.y - samplePixelCenter.y));
+                    (1.0f - abs(scaledHitPixelPos.x - samplePixelCenter.x)) *
+                    (1.0f - abs(scaledHitPixelPos.y - samplePixelCenter.y));
                 const float3 sampleColor = LOAD_TEXTURE2D_X_LOD(_CameraColorTexture, samplePixelPos, 0).rgb;
                 hitColor += weight * sampleColor;
                 weightSum += weight;
@@ -513,7 +545,7 @@ float4 ComputeSSR(Varyings input
         else
             hitColor /= weightSum;
         #else
-        float3 hitColor = SAMPLE_TEXTURE2D_X_LOD(_CameraColorTexture, sampler_CameraColorTexture, rayHitPosNDC.xy, 0).rgb;
+        float3 hitColor = SAMPLE_TEXTURE2D_X_LOD(_CameraColorTexture, sampler_CameraColorTexture, rayHitPosNDC.xy * GetHistoryResolutionScale(), 0).rgb;
         #endif
 
         // Fade rays pointing toward camera.
@@ -612,9 +644,10 @@ float4 BilateralUpscale(Varyings input) : SV_Target
 
     float4 texelSize = _BlitTexture_TexelSize;
     float2 uv = input.texcoord;
-    // Position of texel, [0; LowResTextureSize]
-    float2 texelPos = uv * texelSize.zw - 0.5;
-    // Position of top-left texel center in bilinear neighborhood, [0; LowResTextureSize]
+    float2 lowResSize = GetCurrentValidSize(texelSize.zw);
+    // Position of texel, from 0 to lowResSize
+    float2 texelPos = uv * lowResSize - 0.5;
+    // Position of the first texel center in the bilinear neighborhood, from 0 to lowResSize
     float2 topLeftTexelPos = floor(texelPos) + 0.5;
     // Offset in texel, [0; 1]
     float2 offsetInTexel = frac(texelPos);
@@ -629,12 +662,12 @@ float4 BilateralUpscale(Varyings input) : SV_Target
         {
             // Reject off-screen samples.
             float2 sampleTexelPos = topLeftTexelPos + float2(dx, dy);
-            const bool isInView = all(0 <= sampleTexelPos && sampleTexelPos < texelSize.zw);
+            const bool isInView = all(0 <= sampleTexelPos && sampleTexelPos < lowResSize);
             if (!isInView)
                 continue;
 
             // Sample color and normal from bilinear neighborhood.
-            float2 sampleUvPos = sampleTexelPos * texelSize.xy;
+            float2 sampleUvPos = sampleTexelPos / lowResSize;
             float4 sampleColor = LOAD_TEXTURE2D_X(_BlitTexture, sampleTexelPos);
             float3 sampleNormal = SampleSceneNormals(sampleUvPos);
 
@@ -665,17 +698,18 @@ float4 SSRTemporalFiltering(Varyings input) : SV_Target
 {
     UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(input);
 
-    // Reproject pixel position, get current and last frame color
-    int2 pixelCoord = input.positionCS.xy;
-    float2 reprojectedUv = input.texcoord - SampleMotionVector(input.texcoord);
+    const int2 maxValidCoord = int2(GetCurrentValidSize(_BlitTexture_TexelSize.zw)) - 1;
+    int2 pixelCoord = min(int2(input.positionCS.xy), maxValidCoord);
+    float2 currentUv = input.texcoord;
+    float2 reprojectedUv = currentUv - SampleMotionVector(currentUv);
     float4 current = LOAD_TEXTURE2D_X(_BlitTexture, pixelCoord);
-    float4 history = SAMPLE_TEXTURE2D_X(_ReflectionHistoryTexture, sampler_LinearClamp, reprojectedUv);
+    float4 history = SAMPLE_TEXTURE2D_X(_ReflectionHistoryTexture, sampler_LinearClamp, reprojectedUv * GetHistoryResolutionScale());
 
     // Take 4 taps around center in a cross pattern
-    float4 nb0 = LOAD_TEXTURE2D_X(_BlitTexture, pixelCoord + int2( 0,  1));
-    float4 nb1 = LOAD_TEXTURE2D_X(_BlitTexture, pixelCoord + int2( 0, -1));
-    float4 nb2 = LOAD_TEXTURE2D_X(_BlitTexture, pixelCoord + int2( 1,  0));
-    float4 nb3 = LOAD_TEXTURE2D_X(_BlitTexture, pixelCoord + int2(-1,  0));
+    float4 nb0 = LOAD_TEXTURE2D_X(_BlitTexture, clamp(pixelCoord + int2( 0,  1), 0, maxValidCoord));
+    float4 nb1 = LOAD_TEXTURE2D_X(_BlitTexture, clamp(pixelCoord + int2( 0, -1), 0, maxValidCoord));
+    float4 nb2 = LOAD_TEXTURE2D_X(_BlitTexture, clamp(pixelCoord + int2( 1,  0), 0, maxValidCoord));
+    float4 nb3 = LOAD_TEXTURE2D_X(_BlitTexture, clamp(pixelCoord + int2(-1,  0), 0, maxValidCoord));
 
     // Neighborhood clamping
     float4 boxMin = min(min(min(min(current, nb0), nb1), nb2), nb3);
@@ -688,6 +722,151 @@ float4 SSRTemporalFiltering(Varyings input) : SV_Target
         blendFactor = 0.0;
 
     return lerp(current, history, blendFactor);
+}
+
+// ------------------------------------------------------------------
+// Debug Visualization
+// ------------------------------------------------------------------
+static const int SSR_DEBUG_VIEW_MODE_REFLECTIONS = 1;
+static const int SSR_DEBUG_VIEW_MODE_RAW_REFLECTIONS = 2;
+static const int SSR_DEBUG_VIEW_MODE_CONFIDENCE = 3;
+static const int SSR_DEBUG_VIEW_MODE_RAW_CONFIDENCE = 4;
+static const int SSR_DEBUG_VIEW_MODE_MIP_LEVEL = 5;
+static const int SSR_DEBUG_VIEW_MODE_SMOOTHNESS = 6;
+static const int SSR_DEBUG_VIEW_MODE_CONTACT_HARDENING_FACTOR = 7;
+static const int SSR_DEBUG_VIEW_MODE_RAY_DISTANCE = 8;
+
+float4 _DebugParams;
+
+float3 GetSSRDebugHeatmapColor(float t)
+{
+    float3 r = saturate(t) * 2.1f - float3(1.8f, 1.14f, 0.3f);
+    return 1.0f - r * r;
+}
+
+float3 GetSSRDebugSmoothnessColor(float perceptualSmoothness)
+{
+    float3 color = perceptualSmoothness;
+    if (perceptualSmoothness < GetMinimumSmoothness())
+        color.r = 1;
+    return color;
+}
+
+bool DrawSSRDebugLegend(float2 uv, uint maxValue, inout float3 color, out float barValue)
+{
+    const float2 pixelSize = max(1, round(_ScreenSize.y / 1080)) * _ScreenSize.zw;
+    const float2 barMin = float2(0.02, 18 * pixelSize.y);
+    const float2 barSize = float2(0.96, 16 * pixelSize.y);
+    const float2 barCoord = (uv - barMin) / barSize;
+    barValue = barCoord.x;
+    if (uv.y > barMin.y + barSize.y + 8 * pixelSize.y)
+        return false;
+    if (all(barCoord >= 0) && all(barCoord <= 1))
+        return true;
+
+    const uint labelCount = min(maxValue, 8);
+    const uint labelValue = round(round(saturate(barCoord.x) * labelCount) * maxValue / labelCount);
+    const float labelX = barMin.x + barSize.x * labelValue / maxValue;
+    const int2 labelPixel = int2((uv.x - labelX) / pixelSize.x + 8, uv.y / pixelSize.y);
+
+    color *= 0.075;
+    if (barCoord.y < 0 && SampleDebugFontNumber2Digits(labelPixel, labelValue))
+        color = 1;
+    return false;
+}
+
+float4 SSRDebug(Varyings input) : SV_Target
+{
+    UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(input);
+
+    const float sourceLastMipIndex = _DebugParams.x;
+    const float rayDistanceRange = _DebugParams.y;
+    const int viewMode = _DebugParams.w;
+    const bool showSceneColor = _DebugParams.z > 0 && (viewMode == SSR_DEBUG_VIEW_MODE_REFLECTIONS || viewMode == SSR_DEBUG_VIEW_MODE_RAW_REFLECTIONS);
+
+    const float2 uv = input.texcoord;
+    const float2 sceneColorUV = (uv - SampleMotionVector(uv)) * GetHistoryResolutionScale();
+    const float3 sceneColor = SAMPLE_TEXTURE2D_X_LOD(_CameraColorTexture, sampler_LinearClamp, sceneColorUV, 0).rgb * showSceneColor;
+
+    const float deviceDepth = SampleSceneDepth(uv).r;
+    const float3 positionWS = ComputeWorldSpacePosition(uv, deviceDepth, _CameraInverseViewProjections[unity_eyeIndex]);
+
+    const float perceptualSmoothness = SampleSmoothness(uv);
+    const float perceptualRoughness = PerceptualSmoothnessToPerceptualRoughness(perceptualSmoothness);
+    const float smoothnessFade = smoothstep(_ScreenSpaceReflectionParam.y, _ScreenSpaceReflectionParam.z, perceptualSmoothness);
+    const bool isTraced = perceptualSmoothness >= GetMinimumSmoothness();
+    const bool isReflective = smoothnessFade > 1e-3;
+
+    const float lastMipIndex = min(GetSSRTextureLastValidMipIndex(), sourceLastMipIndex);
+    const float mipLevel = min(GetSSRMipLevelFromPerceptualRoughness(positionWS, perceptualRoughness, uv), lastMipIndex);
+    const float4 reflColor = SAMPLE_TEXTURE2D_X_LOD(_BlitTexture, sampler_TrilinearClamp, uv, mipLevel);
+    const float4 rawReflColor = SAMPLE_TEXTURE2D_X_LOD(_BlitTexture, sampler_TrilinearClamp, uv, 0) * isTraced;
+
+    float3 output = 0;
+    float coverage = 0;
+    float legendValue = 0;
+    if (viewMode == SSR_DEBUG_VIEW_MODE_REFLECTIONS)
+    {
+        output = reflColor.rgb * smoothnessFade;
+        coverage = reflColor.a * smoothnessFade;
+    }
+    else if (viewMode == SSR_DEBUG_VIEW_MODE_RAW_REFLECTIONS)
+    {
+        output = rawReflColor.rgb;
+        coverage = rawReflColor.a;
+    }
+    else if (viewMode == SSR_DEBUG_VIEW_MODE_CONFIDENCE)
+    {
+        output = reflColor.a * smoothnessFade;
+
+        if (DrawSSRDebugLegend(uv, 1, output, legendValue))
+            output = legendValue;
+    }
+    else if (viewMode == SSR_DEBUG_VIEW_MODE_RAW_CONFIDENCE)
+    {
+        output = rawReflColor.a;
+
+        if (DrawSSRDebugLegend(uv, 1, output, legendValue))
+            output = legendValue;
+    }
+    else if (viewMode == SSR_DEBUG_VIEW_MODE_MIP_LEVEL)
+    {
+        output = GetSSRDebugHeatmapColor(mipLevel * rcp(max(lastMipIndex, 1))) * isReflective;
+
+        if (DrawSSRDebugLegend(uv, lastMipIndex, output, legendValue))
+            output = GetSSRDebugHeatmapColor(legendValue);
+    }
+    else if (viewMode == SSR_DEBUG_VIEW_MODE_SMOOTHNESS)
+    {
+        output = GetSSRDebugSmoothnessColor(perceptualSmoothness);
+
+        if (DrawSSRDebugLegend(uv, 1, output, legendValue))
+            output = GetSSRDebugSmoothnessColor(legendValue);
+    }
+    else if (viewMode == SSR_DEBUG_VIEW_MODE_CONTACT_HARDENING_FACTOR)
+    {
+        const float roughnessBlurRadius = GetSSRBlurriness() * tan(GetSSRBlurConeHalfAngle(perceptualRoughness));
+        float contactFactor = 1.0;
+        if (roughnessBlurRadius > FLT_EPS)
+            contactFactor = GetSSRBlurRadiusFromPerceptualRoughness(positionWS, perceptualRoughness, uv) / roughnessBlurRadius;
+        output = GetSSRDebugHeatmapColor(contactFactor) * isReflective;
+
+        if (DrawSSRDebugLegend(uv, 1, output, legendValue))
+            output = GetSSRDebugHeatmapColor(legendValue);
+    }
+    else if (viewMode == SSR_DEBUG_VIEW_MODE_RAY_DISTANCE)
+    {
+        const float4 rayDistancesAndValidity = SAMPLE_TEXTURE2D_X_LOD(_ScreenSpaceReflectionRayDistanceTexture, sampler_PointClamp, uv, 0);
+        if (rayDistancesAndValidity.w > 0)
+            output = GetSSRDebugHeatmapColor(1);
+        else if (rayDistancesAndValidity.z > 0)
+            output = GetSSRDebugHeatmapColor(rayDistancesAndValidity.x / rayDistanceRange);
+
+        if (DrawSSRDebugLegend(uv, round(rayDistanceRange), output, legendValue))
+            output = GetSSRDebugHeatmapColor(legendValue);
+    }
+
+    return float4(output + sceneColor * (1 - coverage), 1);
 }
 
 #endif //UNIVERSAL_SSR_INCLUDED

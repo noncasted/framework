@@ -14,7 +14,7 @@ namespace UnityEngine.Rendering.Universal
         public IReadOnlyList<Object> MeshRendererChangedList { get; set; } = Array.Empty<Object>();
         public NativeArray<EntityId> MeshRendererDestroyedList { get; set; }
 
-        public IReadOnlyList<Component> LightTransformChangedList { get; set; } = Array.Empty<Component>();
+        public IReadOnlyList<Object> LightTransformChangedList { get; set; } = Array.Empty<Object>();
         public IReadOnlyList<Object> LightChangedList { get; set; } = Array.Empty<Object>();
         public NativeArray<EntityId> LightDestroyedList { get; set; }
 
@@ -24,11 +24,12 @@ namespace UnityEngine.Rendering.Universal
 
         public NativeArray<SurfaceCacheEntityInstanceRecord> EntityInstanceChangedList { get; set; }
         public NativeArray<SurfaceCacheSubMeshMaterial> EntityInstanceMaterialList { get; set; }
+        public NativeArray<SurfaceCacheMaterialOverride> EntityInstanceMaterialOverrideList { get; set; }
         public NativeArray<SurfaceCacheEntityTransformRecord> EntityInstanceTransformChangedList { get; set; }
         public NativeArray<EntityId> EntityInstanceDestroyedList { get; set; }
 
 #if ENABLE_TERRAIN_MODULE
-        public IReadOnlyList<Component> TerrainTransformChangedList { get; set; } = Array.Empty<Component>();
+        public IReadOnlyList<Object> TerrainTransformChangedList { get; set; } = Array.Empty<Object>();
         public IReadOnlyList<Object> TerrainChangedList { get; set; } = Array.Empty<Object>();
         public NativeArray<EntityId> TerrainDestroyedList { get; set; }
         public IReadOnlyList<Object> TerrainDataChangedList { get; set; } = Array.Empty<Object>();

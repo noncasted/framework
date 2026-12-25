@@ -540,7 +540,6 @@ namespace UnityEditor.Rendering.Universal.ShaderGraph
                     TerrainStructFields.Varyings.tangentViewDir,
                     TerrainStructFields.Varyings.bitangentViewDir,
                     UniversalStructFields.Varyings.staticLightmapUV,
-                    UniversalStructFields.Varyings.dynamicLightmapUV,
                     UniversalStructFields.Varyings.sh,
                     UniversalStructFields.Varyings.fogFactorAndVertexLight,
                     UniversalStructFields.Varyings.shadowCoord,
@@ -572,7 +571,6 @@ namespace UnityEditor.Rendering.Universal.ShaderGraph
                     TerrainStructFields.Varyings.tangentViewDir,
                     TerrainStructFields.Varyings.bitangentViewDir,
                     UniversalStructFields.Varyings.staticLightmapUV,
-                    UniversalStructFields.Varyings.dynamicLightmapUV,
                     UniversalStructFields.Varyings.sh,
                     UniversalStructFields.Varyings.fogFactorAndVertexLight,
                     UniversalStructFields.Varyings.shadowCoord,
@@ -943,7 +941,7 @@ namespace UnityEditor.Rendering.Universal.ShaderGraph
                     // Conditional State
                     renderStates = CoreRenderStates.ShadowCaster(target),
                     pragmas = TerrainCorePragmas.Instanced,
-                    defines = new DefineCollection(),
+                    defines = new DefineCollection { { CoreKeywordDescriptors.ShadowCasterZClip, 1 } },
                     keywords = new KeywordCollection() { CoreKeywords.ShadowCaster,  },
                     includes = TerrainCoreIncludes.ShadowCaster,
 
@@ -1257,7 +1255,6 @@ namespace UnityEditor.Rendering.Universal.ShaderGraph
                 TerrainStructFields.Varyings.tangentViewDir,
                 TerrainStructFields.Varyings.bitangentViewDir,
                 UniversalStructFields.Varyings.staticLightmapUV,
-                UniversalStructFields.Varyings.dynamicLightmapUV,
                 UniversalStructFields.Varyings.sh,
                 UniversalStructFields.Varyings.fogFactorAndVertexLight, // fog and vertex lighting, vert input is dependency
                 UniversalStructFields.Varyings.shadowCoord,             // shadow coord, vert input is dependency
@@ -1275,7 +1272,6 @@ namespace UnityEditor.Rendering.Universal.ShaderGraph
                 TerrainStructFields.Varyings.tangentViewDir,
                 TerrainStructFields.Varyings.bitangentViewDir,
                 UniversalStructFields.Varyings.staticLightmapUV,
-                UniversalStructFields.Varyings.dynamicLightmapUV,
                 UniversalStructFields.Varyings.sh,
                 UniversalStructFields.Varyings.fogFactorAndVertexLight, // fog and vertex lighting, vert input is dependency
                 UniversalStructFields.Varyings.shadowCoord,             // shadow coord, vert input is dependency
@@ -1442,15 +1438,18 @@ namespace UnityEditor.Rendering.Universal.ShaderGraph
                 { CoreKeywordDescriptors.ScreenSpaceReflection },
                 { CoreKeywordDescriptors.ScreenSpaceIrradiance },
                 { CoreKeywordDescriptors.StaticLightmap },
-                { CoreKeywordDescriptors.DynamicLightmap },
                 { CoreKeywordDescriptors.DirectionalLightmapCombined },
                 { CoreKeywordDescriptors.MainLightShadows },
+                { CoreKeywordDescriptors.ShadowReceiverNormalBias },
                 { CoreKeywordDescriptors.AdditionalLights },
                 { CoreKeywordDescriptors.LightFalloffQuadratic },
                 { CoreKeywordDescriptors.AdditionalLightShadows },
                 { CoreKeywordDescriptors.ReflectionProbeBlending },
                 { CoreKeywordDescriptors.ReflectionProbeBoxProjection },
                 { CoreKeywordDescriptors.ShadowsSoft },
+                { CoreKeywordDescriptors.MainLightShadowsSoftKernelRadius },
+                { CoreKeywordDescriptors.AdditionalLightShadowsSoftKernelRadius },
+                { CoreKeywordDescriptors.ShadowsPCSS },
                 { CoreKeywordDescriptors.LightmapShadowMixing },
                 { CoreKeywordDescriptors.ShadowsShadowmask },
                 { CoreKeywordDescriptors.ClusterLightLoop },
@@ -1458,17 +1457,17 @@ namespace UnityEditor.Rendering.Universal.ShaderGraph
                 { CoreKeywordDescriptors.LightLayers },
                 { CoreKeywordDescriptors.DebugDisplay },
                 { CoreKeywordDescriptors.LightCookies },
-                { CoreKeywordDescriptors.VolumetricFog },
             };
 
             public static readonly KeywordCollection GBuffer = new KeywordCollection
             {
                 { CoreKeywordDescriptors.Exposure },
                 { CoreKeywordDescriptors.StaticLightmap },
-                { CoreKeywordDescriptors.DynamicLightmap },
                 { CoreKeywordDescriptors.DirectionalLightmapCombined },
                 { CoreKeywordDescriptors.MainLightShadows },
+                { CoreKeywordDescriptors.ShadowReceiverNormalBias },
                 { CoreKeywordDescriptors.ShadowsSoft },
+                { CoreKeywordDescriptors.MainLightShadowsSoftKernelRadius },
                 { CoreKeywordDescriptors.LightmapShadowMixing },
                 { CoreKeywordDescriptors.ShadowsShadowmask },
                 { CoreKeywordDescriptors.DBuffer },

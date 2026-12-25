@@ -276,7 +276,6 @@ namespace UnityEditor.Rendering.Universal
             ScriptableObject component = CreateInstance(type);
             component.name = $"{type.Name}";
             component.hideFlags |= HideFlags.HideInHierarchy;
-            Undo.RegisterCreatedObjectUndo(component, "Add Renderer Feature");
 
             // Store this new effect as a sub-asset so we can reference it safely afterwards
             // Only when we're not dealing with an instantiated asset
@@ -284,6 +283,8 @@ namespace UnityEditor.Rendering.Universal
             {
                 AssetDatabase.AddObjectToAsset(component, target);
             }
+
+            Undo.RegisterCreatedObjectUndo(component, "Add Renderer Feature");
             AssetDatabase.TryGetGUIDAndLocalFileIdentifier(component, out var guid, out long localId);
 
             // Grow the list first, then add - that's how serialized lists work in Unity

@@ -8,6 +8,10 @@ using System.Runtime.CompilerServices;
 [assembly: InternalsVisibleTo("Unity.RenderPipelines.Universal.Editor.Tests")]
 [assembly: InternalsVisibleTo("Unity.RenderPipelines.Universal.Runtime.Tests")]
 [assembly: InternalsVisibleTo("Unity.RenderPipelines.Universal.SurfaceCache.Tests")]
+#if URP_SHADOW_CACHING
+[assembly: InternalsVisibleTo("Unity.RenderPipelines.Universal.ShadowMapCache.Tests")]
+[assembly: InternalsVisibleTo("Unity.RenderPipelines.Universal.ShadowMapCache.XR.Tests")]
+#endif
 [assembly: InternalsVisibleTo("Unity.Entities.Graphics")]
 [assembly: InternalsVisibleTo("Unity.Entities.Graphics.Tests")]
 [assembly: InternalsVisibleTo("Unity.Entities.Graphics.PerformanceTests")]

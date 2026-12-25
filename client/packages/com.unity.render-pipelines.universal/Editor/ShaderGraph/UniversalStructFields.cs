@@ -9,8 +9,6 @@ namespace UnityEditor.Rendering.Universal.ShaderGraph
             public static string name = "Varyings";
             public static FieldDescriptor staticLightmapUV = new FieldDescriptor(Varyings.name, "staticLightmapUV", "", ShaderValueType.Float2,
                 preprocessor: "USE_LIGHTMAP_UV_INTERPOLATOR", subscriptOptions: StructFieldOptions.Optional);
-            public static FieldDescriptor dynamicLightmapUV = new FieldDescriptor(Varyings.name, "dynamicLightmapUV", "", ShaderValueType.Float2,
-                preprocessor: "USE_DYNAMICLIGHTMAP_UV_INTERPOLATOR", subscriptOptions: StructFieldOptions.Optional);
             public static FieldDescriptor sh = new FieldDescriptor(Varyings.name, "sh", "", ShaderValueType.Float3,
                 preprocessor: "USE_VERTEX_SH_INTERPOLATOR", subscriptOptions: StructFieldOptions.Optional);
             public static FieldDescriptor fogFactorAndVertexLight = new FieldDescriptor(Varyings.name, "fogFactorAndVertexLight", "VARYINGS_NEED_FOG_AND_VERTEX_LIGHT", ShaderValueType.Float4,

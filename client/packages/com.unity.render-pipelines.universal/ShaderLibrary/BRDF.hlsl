@@ -34,11 +34,11 @@ half MetallicFromReflectivity(half reflectivity)
     return (reflectivity - kDielectricSpec.r) / oneMinusDielectricSpec;
 }
 
-inline BRDFData InitializeBRDFDataDirect(half3 albedo, half3 diffuse, half3 specular, half reflectivity, half oneMinusReflectivity, half smoothness, half alpha, bool useAlphaPremultiply)
+inline BRDFData InitializeBRDFDataDirect(half3 albedo, half3 diffuseBrdfTimesPi, half3 specular, half reflectivity, half oneMinusReflectivity, half smoothness, half alpha, bool useAlphaPremultiply)
 {
     BRDFData brdfData = (BRDFData)0;
     brdfData.albedo = albedo;
-    brdfData.diffuse = diffuse;
+    brdfData.diffuse = diffuseBrdfTimesPi * INV_PI; // Lambertian diffuse normalization
     brdfData.specular = specular;
     brdfData.reflectivity = reflectivity;
 
@@ -99,11 +99,11 @@ inline BRDFData InitializeBRDFDataClearCoat(half clearCoatMask, half clearCoatSm
     BRDFData coatBRDFData = (BRDFData)0;
     coatBRDFData.albedo = half(1.0);
 
-    // Calculate Roughness of Clear Coat layer
-    coatBRDFData.diffuse             = kDielectricSpec.aaa; // 1 - kDielectricSpec
+    coatBRDFData.diffuse             = kDielectricSpec.aaa * INV_PI; // (1 - kDielectricSpec) with Lambertian normalization.
     coatBRDFData.specular            = kDielectricSpec.rgb;
     coatBRDFData.reflectivity        = kDielectricSpec.r;
 
+    // Calculate Roughness of Clear Coat layer
     coatBRDFData.perceptualRoughness = PerceptualSmoothnessToPerceptualRoughness(clearCoatSmoothness);
     coatBRDFData.roughness           = max(PerceptualRoughnessToRoughness(coatBRDFData.perceptualRoughness), HALF_MIN_SQRT);
     coatBRDFData.roughness2          = max(coatBRDFData.roughness * coatBRDFData.roughness, HALF_MIN);
@@ -152,7 +152,7 @@ half3 EnvironmentBRDFSpecular(BRDFData brdfData, half fresnelTerm)
     return half3(surfaceReduction * lerp(brdfData.specular, brdfData.grazingTerm, fresnelTerm));
 }
 
-URP_LIGHT_ACCUM3 EnvironmentBRDF(BRDFData brdfData, URP_LIGHT_ACCUM3 indirectDiffuse, half3 indirectSpecular, half fresnelTerm)
+URP_LIGHT_ACCUM3 EnvironmentBRDF(BRDFData brdfData, URP_LIGHT_ACCUM3 indirectDiffuse, URP_LIGHT_ACCUM3 indirectSpecular, half fresnelTerm)
 {
     URP_LIGHT_ACCUM3 c = indirectDiffuse * brdfData.diffuse;
     c += indirectSpecular * EnvironmentBRDFSpecular(brdfData, fresnelTerm);
@@ -160,7 +160,7 @@ URP_LIGHT_ACCUM3 EnvironmentBRDF(BRDFData brdfData, URP_LIGHT_ACCUM3 indirectDif
 }
 
 // Environment BRDF without diffuse for clear coat
-half3 EnvironmentBRDFClearCoat(BRDFData brdfData, half clearCoatMask, half3 indirectSpecular, half fresnelTerm)
+URP_LIGHT_ACCUM3 EnvironmentBRDFClearCoat(BRDFData brdfData, half clearCoatMask, URP_LIGHT_ACCUM3 indirectSpecular, half fresnelTerm)
 {
     return indirectSpecular * EnvironmentBRDFSpecular(brdfData, fresnelTerm) * clearCoatMask;
 }
@@ -171,14 +171,15 @@ half DirectBRDFSpecular(BRDFData brdfData, half3 normalWS, half3 lightDirectionW
 {
     // GGX Distribution multiplied by combined approximation of Visibility and Fresnel
     // BRDFspec = (D * V * F) / 4.0
-    // D = roughness^2 / ( NoH^2 * (roughness^2 - 1) + 1 )^2
+    // D = roughness^2 / (PI * ( NoH^2 * (roughness^2 - 1) + 1 )^2)
     // V * F = 1.0 / ( LoH^2 * (roughness + 0.5) )
     // See "Optimizing PBR for Mobile" from Siggraph 2015 moving mobile graphics course
     // https://community.arm.com/events/1155
 
-    // Final BRDFspec = roughness^2 / ( NoH^2 * (roughness^2 - 1) + 1 )^2 * (LoH^2 * (roughness + 0.5) * 4.0)
+    // Final BRDFspec = roughness^2 / (PI * ( NoH^2 * (roughness^2 - 1) + 1 )^2 * (LoH^2 * (roughness + 0.5) * 4.0))
     // We further optimize a few light invariant terms
     // brdfData.normalizationTerm = (roughness + 0.5) * 4.0 rewritten as roughness * 4.0 + 2.0 to a fit a MAD.
+    // The 1/PI of D is applied at the end of the function.
 #if (UNITY_PLATFORM_META_QUEST) // Platform-specific; performance verified on Meta Quest only
     // Derive NoH^2 and LoH^2 from scalar dot products.
     // This avoids computing halfDir using SafeNormalize (which has 1 rsqrt EFU and more ALU instructions) and two vec3 dot products.
@@ -238,7 +239,7 @@ half DirectBRDFSpecular(BRDFData brdfData, half3 normalWS, half3 lightDirectionW
     specularTerm = clamp(specularTerm, 0.0, 1000.0); // Prevent FP16 overflow on mobiles
 #endif
 
-    return specularTerm;
+    return specularTerm * INV_PI;
 }
 
 // Based on Minimalist CookTorrance BRDF

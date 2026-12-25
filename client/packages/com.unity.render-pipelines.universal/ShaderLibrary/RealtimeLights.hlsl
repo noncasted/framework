@@ -123,21 +123,26 @@ Light GetMainLight(float4 shadowCoord, bool receiveShadows, bool isSurfaceTypeTr
     return light;
 }
 
-void ApplyMainLightCookieAndFog(inout Light light, float3 positionWS)
+void ApplyMainLightCookie(inout Light light, float3 positionWS)
 {
     real3 cookieColor = SampleMainLightCookie(positionWS);
     light.color *= cookieColor;
-
-    // Dim the main light by how much height-fog its rays pass through to reach this fragment.
-    // Returns 1 (no change) when no Fog volume override is active.
-    light.color *= ComputeMainLightFogAttenuation(positionWS, light.direction);
 }
 
 Light GetMainLight(float4 shadowCoord, float3 positionWS, half4 shadowMask, bool receiveShadows, bool isSurfaceTypeTransparent)
 {
     Light light = GetMainLight();
     light.shadowAttenuation = MainLightShadow(shadowCoord, positionWS, shadowMask, _MainLightOcclusionProbes, receiveShadows, isSurfaceTypeTransparent);
-    ApplyMainLightCookieAndFog(light, positionWS);
+    ApplyMainLightCookie(light, positionWS);
+
+    return light;
+}
+
+Light GetMainLight(float4 shadowCoord, float3 positionWS, float3 normalWS, float2 positionSS, half4 shadowMask, bool receiveShadows, bool isSurfaceTypeTransparent)
+{
+    Light light = GetMainLight();
+    light.shadowAttenuation = MainLightShadow(shadowCoord, positionWS, normalWS, shadowMask, _MainLightOcclusionProbes, receiveShadows, isSurfaceTypeTransparent, half(0.0), positionSS, false);
+    ApplyMainLightCookie(light, positionWS);
 
     return light;
 }
@@ -145,8 +150,8 @@ Light GetMainLight(float4 shadowCoord, float3 positionWS, half4 shadowMask, bool
 Light GetMainLight(InputData inputData, half4 shadowMask, AmbientOcclusionFactor aoFactor, bool receiveShadows, bool isSurfaceTypeTransparent)
 {
     Light light = GetMainLight();
-    light.shadowAttenuation = MainLightShadow(inputData.shadowCoord, inputData.positionWS, shadowMask, _MainLightOcclusionProbes, receiveShadows, isSurfaceTypeTransparent, inputData.positionCS.xy);
-    ApplyMainLightCookieAndFog(light, inputData.positionWS);
+    light.shadowAttenuation = MainLightShadow(inputData.shadowCoord, inputData.positionWS, inputData.geometricNormalWS, shadowMask, _MainLightOcclusionProbes, receiveShadows, isSurfaceTypeTransparent, GetMainLightCascadeIndex(inputData.positionWS), inputData.positionCS.xy, true);
+    ApplyMainLightCookie(light, inputData.positionWS);
 
     if (!isSurfaceTypeTransparent && ScreenSpaceOcclusionAvailable() && IsLightingFeatureEnabled(DEBUGLIGHTINGFEATUREFLAGS_AMBIENT_OCCLUSION))
     {
@@ -161,7 +166,7 @@ Light GetAdditionalPerObjectLight(int perObjectLightIndex, float3 positionWS)
 {
     // Abstraction over Light input constants
     float4 lightPositionWS = _AdditionalLightsPosition[perObjectLightIndex];
-    half3 color = _AdditionalLightsColor[perObjectLightIndex].rgb;
+    URP_LIGHT_ACCUM3 color = _AdditionalLightsColor[perObjectLightIndex].rgb;
     half4 distanceAndSpotAttenuation = _AdditionalLightsAttenuation[perObjectLightIndex];
     half4 spotDirection = _AdditionalLightsSpotDir[perObjectLightIndex];
     uint lightLayerMask = asuint(_AdditionalLightsLayerMasks[perObjectLightIndex]);
@@ -255,9 +260,14 @@ Light GetAdditionalLight(uint i, float3 positionWS, half4 shadowMask, bool recei
     return GetAdditionalLight(i, positionWS, shadowMask, receiveShadows, normalWS, INVALID_SHADOW_SCREEN_POS, false);
 }
 
-Light GetAdditionalLight(uint i, InputData inputData, half4 shadowMask, AmbientOcclusionFactor aoFactor, bool receiveShadows, bool isSurfaceTypeTransparent, float3 geometricNormalWS)
+Light GetAdditionalLight(uint i, float3 positionWS, half4 shadowMask, bool receiveShadows)
 {
-    Light light = GetAdditionalLight(i, inputData.positionWS, shadowMask, receiveShadows, geometricNormalWS, inputData.positionCS.xy, true);
+    return GetAdditionalLight(i, positionWS, shadowMask, receiveShadows, float3(0.0, 0.0, 0.0));
+}
+
+Light GetAdditionalLight(uint i, InputData inputData, half4 shadowMask, AmbientOcclusionFactor aoFactor, bool receiveShadows, bool isSurfaceTypeTransparent)
+{
+    Light light = GetAdditionalLight(i, inputData.positionWS, shadowMask, receiveShadows, inputData.geometricNormalWS, inputData.positionCS.xy, true);
 
     if (!isSurfaceTypeTransparent && ScreenSpaceOcclusionAvailable() && IsLightingFeatureEnabled(DEBUGLIGHTINGFEATUREFLAGS_AMBIENT_OCCLUSION))
     {

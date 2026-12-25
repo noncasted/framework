@@ -21,6 +21,19 @@ namespace UnityEditor.Rendering.Universal
             }
         }
 
+        private static void ValidateRenderPipelineAssetsHaveRenderers(List<UniversalRenderPipelineAsset> renderPipelineAssets, StringBuilder failures)
+        {
+            foreach (var urpAsset in renderPipelineAssets)
+            {
+                if (urpAsset != null && !urpAsset.HasValidDefaultRenderer())
+                {
+                    failures.AppendLine(
+                        $"- Default Renderer is missing on {nameof(UniversalRenderPipelineAsset)} '{urpAsset.name}' ({AssetDatabase.GetAssetPath(urpAsset)}). " +
+                        "Assign a Renderer as the default on this URP asset.");
+                }
+            }
+        }
+
         private static void ValidateRenderPipelineGlobalSettings(UniversalRenderPipelineGlobalSettings globalSettingsInstance, StringBuilder failures)
         {
             if (globalSettingsInstance == null)
@@ -58,6 +71,7 @@ namespace UnityEditor.Rendering.Universal
                 failures.Clear();
 
                 ValidateRenderPipelineAssetsAreAtLastVersion(URPBuildData.instance.renderPipelineAssets, failures);
+                ValidateRenderPipelineAssetsHaveRenderers(URPBuildData.instance.renderPipelineAssets, failures);
                 ValidateRenderPipelineGlobalSettings(UniversalRenderPipelineGlobalSettings.Ensure(), failures);
                 ValidateSurfaceCacheSupportedOnTarget(report, failures);
 

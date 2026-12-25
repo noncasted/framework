@@ -31,7 +31,6 @@ struct Attributes
     float4 tangentOS    : TANGENT;
     float2 texcoord     : TEXCOORD0;
     float2 staticLightmapUV   : TEXCOORD1;
-    float2 dynamicLightmapUV  : TEXCOORD2;
     UNITY_VERTEX_INPUT_INSTANCE_ID
 };
 
@@ -71,10 +70,6 @@ struct Varyings
     half3 vertexSH                  : VERTEXSH;
 #endif
 
-#if USE_DYNAMICLIGHTMAP_UV_INTERPOLATOR
-    float2 dynamicLightmapUV        : DYNLIGHTMAPUV;
-#endif
-
 #ifdef USE_APV_PROBE_OCCLUSION
     float4 probeOcclusion           : PROBEOCCLUSION;
 #endif
@@ -112,6 +107,7 @@ void InitializeInputData(Varyings input, half3 normalTS, out InputData inputData
 #endif
 
     inputData.normalWS = NormalizeNormalPerPixel(inputData.normalWS, UseNormalMap());
+    inputData.geometricNormalWS = input.normalWS.xyz;
     inputData.viewDirectionWS = viewDirWS;
 
 #if USE_VERTEX_SHADOW_COORD_INTERPOLATOR
@@ -126,9 +122,6 @@ void InitializeInputData(Varyings input, half3 normalTS, out InputData inputData
     inputData.normalizedScreenSpaceUV = GetNormalizedScreenSpaceUV(input.positionCS);  
 
     #if defined(DEBUG_DISPLAY)
-    #if USE_DYNAMICLIGHTMAP_UV_INTERPOLATOR
-    inputData.dynamicLightmapUV = input.dynamicLightmapUV;
-    #endif
     #if USE_LIGHTMAP_UV_INTERPOLATOR
     inputData.staticLightmapUV = input.staticLightmapUV;
     #endif
@@ -152,9 +145,6 @@ void InitializeBakedGIData(Varyings input, inout InputData inputData)
     #endif
     #if USE_VERTEX_SH_INTERPOLATOR
     giParams.vertexSH = input.vertexSH;
-    #endif
-    #if USE_DYNAMICLIGHTMAP_UV_INTERPOLATOR
-    giParams.dynamicLightmapUV = input.dynamicLightmapUV;
     #endif
     #ifdef USE_APV_PROBE_OCCLUSION
     giParams.vertexProbeOcclusion = input.probeOcclusion;
@@ -233,10 +223,6 @@ half3 viewDirWS = GetWorldSpaceNormalizeViewDir(vertexInput.positionWS);
     }
 #endif
 
-#if USE_DYNAMICLIGHTMAP_UV_INTERPOLATOR
-    output.dynamicLightmapUV = DynamicLightmapAvailable() ? TransformLightmapUV(input.dynamicLightmapUV.xy, unity_DynamicLightmapST) : float2(0, 0);
-#endif
-
 #ifdef _ADDITIONAL_LIGHTS_VERTEX
     output.fogFactorAndVertexLight = URP_LIGHT_ACCUM4(fogFactor, vertexLight);
 #else
@@ -291,7 +277,7 @@ void LitPassFragment(
 
     URP_LIGHT_ACCUM4 color = UniversalFragmentPBR(inputData, surfaceData,
         IsSpecularSetup(), UseSpecularHighlights(), UseAlphaPremultiply(),
-        UseClearCoat() || UseClearCoatMap(), ReceiveShadows(), IsSurfaceTypeTransparent(), UseEnvironmentReflections(), input.normalWS.xyz);
+        UseClearCoat() || UseClearCoatMap(), ReceiveShadows(), IsSurfaceTypeTransparent(), UseEnvironmentReflections());
     color.rgb = ClampExposed(inputData.preExposureMultiplier * BlendDistanceFog(color.rgb, input.positionCS));
 #if defined(_TRANSPARENT_RECEIVE_FOG)
     if (IsSurfaceTypeTransparent())

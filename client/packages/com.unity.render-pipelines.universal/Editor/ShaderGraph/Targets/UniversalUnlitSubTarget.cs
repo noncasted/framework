@@ -487,7 +487,7 @@ namespace UnityEditor.Rendering.Universal.ShaderGraph
                     // Conditional State
                     renderStates = CoreRenderStates.UberSwitchedRenderState(target),
                     pragmas = CorePragmas.Forward,
-                    defines = new DefineCollection { CoreDefines.UseFragmentFog },
+                    defines = new DefineCollection { CoreDefines.UseFragmentFog, { UnlitDefines.OutputNotPreExposedDefine, 1 } },
                     keywords = new KeywordCollection { keywords },
                     includes = new IncludeCollection { UnlitIncludes.Forward },
 
@@ -498,7 +498,7 @@ namespace UnityEditor.Rendering.Universal.ShaderGraph
                 if (((target.activeSubTarget as UniversalUnlitSubTarget)?.receiveFog ?? false) && (target.surfaceType == SurfaceType.Transparent || target.allowMaterialOverride))
                 {
                     result.defines.Add(CoreKeywordDescriptors.ReceiveFog, 1);
-                    result.keywords.Add(CoreKeywordDescriptors.FogMode);
+                    result.keywords.Add(CoreKeywordDescriptors.VolumetricFog);
                 }
 
                 CorePasses.AddTargetSurfaceControlsToPass(ref result, target);
@@ -669,6 +669,16 @@ namespace UnityEditor.Rendering.Universal.ShaderGraph
                 stages = KeywordShaderStage.Fragment
             };
 
+            public static readonly KeywordDescriptor OutputNotPreExposedDefine = new KeywordDescriptor()
+            {
+                displayName = "Output Not Pre-Exposed",
+                referenceName = "UNLIT_OUTPUT_NOT_PRE_EXPOSED",
+                type = KeywordType.Boolean,
+                definition = KeywordDefinition.Predefined,
+                scope = KeywordScope.Local,
+                stages = KeywordShaderStage.Fragment
+            };
+
             public static readonly KeywordDescriptor DefaultSSAODefine = new KeywordDescriptor()
             {
                 displayName = "Default SSAO",
@@ -696,6 +706,7 @@ namespace UnityEditor.Rendering.Universal.ShaderGraph
                 CoreKeywordDescriptors.DBuffer,
                 CoreKeywordDescriptors.DebugDisplay,
                 CoreKeywordDescriptors.ScreenSpaceAmbientOcclusion,
+                CoreKeywordDescriptors.Exposure,
             };
 
             public static readonly KeywordCollection GBuffer = new KeywordCollection
@@ -704,12 +715,13 @@ namespace UnityEditor.Rendering.Universal.ShaderGraph
                 CoreKeywordDescriptors.ScreenSpaceAmbientOcclusion,
                 CoreKeywordDescriptors.RenderPassEnabled,
                 CoreKeywordDescriptors.GBufferNormalsOct,
-                CoreKeywordDescriptors.ShadowsShadowmask
+                CoreKeywordDescriptors.ShadowsShadowmask,
             };
 
             public static readonly KeywordCollection LightingVariants = new KeywordCollection()
             {
                 { CoreKeywordDescriptors.MainLightShadows },
+                { CoreKeywordDescriptors.ShadowReceiverNormalBias },
                 { CoreKeywordDescriptors.AdditionalLights },
                 { CoreKeywordDescriptors.LightFalloffQuadratic },
                 { CoreKeywordDescriptors.AdditionalLightShadows },
@@ -718,11 +730,12 @@ namespace UnityEditor.Rendering.Universal.ShaderGraph
                 { CoreKeywordDescriptors.ReflectionProbeAtlas },
                 { CoreKeywordDescriptors.ReflectionProbeRotation },
                 { CoreKeywordDescriptors.ShadowsSoft },
+                { CoreKeywordDescriptors.MainLightShadowsSoftKernelRadius },
+                { CoreKeywordDescriptors.AdditionalLightShadowsSoftKernelRadius },
                 { CoreKeywordDescriptors.LightmapShadowMixing },
                 { CoreKeywordDescriptors.ShadowsShadowmask },
                 { CoreKeywordDescriptors.LightLayers },
                 { CoreKeywordDescriptors.LightCookies },
-                { CoreKeywordDescriptors.VolumetricFog },
                 { CoreKeywordDescriptors.ClusterLightLoop },
             };
         }
@@ -744,7 +757,6 @@ namespace UnityEditor.Rendering.Universal.ShaderGraph
                 { CoreIncludes.CorePregraph },
                 { CoreIncludes.ShaderGraphPregraph },
                 { CoreIncludes.DBufferPregraph },
-                { CoreIncludes.WriteRenderLayersPregraph },
 
                 // Post-graph
                 { CoreIncludes.CorePostgraph },

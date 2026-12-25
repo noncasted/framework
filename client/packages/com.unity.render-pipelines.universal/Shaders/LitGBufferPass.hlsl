@@ -33,7 +33,6 @@ struct Attributes
     float4 tangentOS    : TANGENT;
     float2 texcoord     : TEXCOORD0;
     float2 staticLightmapUV   : TEXCOORD1;
-    float2 dynamicLightmapUV  : TEXCOORD2;
     UNITY_VERTEX_INPUT_INSTANCE_ID
 };
 
@@ -66,9 +65,6 @@ struct Varyings
 #endif
 #if USE_VERTEX_SH_INTERPOLATOR
     half3 vertexSH                  : VERTEXSH;
-#endif
-#if USE_DYNAMICLIGHTMAP_UV_INTERPOLATOR
-    float2 dynamicLightmapUV        : DYNLIGHTMAPUV;
 #endif
 
 #ifdef USE_APV_PROBE_OCCLUSION
@@ -131,9 +127,6 @@ void InitializeBakedGIData(Varyings input, inout InputData inputData)
     #endif
     #if USE_VERTEX_SH_INTERPOLATOR
     giParams.vertexSH = input.vertexSH;
-    #endif
-    #if USE_DYNAMICLIGHTMAP_UV_INTERPOLATOR
-    giParams.dynamicLightmapUV = input.dynamicLightmapUV;
     #endif
     #ifdef USE_APV_PROBE_OCCLUSION
     giParams.vertexProbeOcclusion = input.probeOcclusion;
@@ -198,9 +191,6 @@ Varyings LitGBufferPassVertex(Attributes input)
     output.vertexSH = SampleProbeSHVertex(vertexInput.positionWS, output.normalWS.xyz, GetWorldSpaceNormalizeViewDir(vertexInput.positionWS));
     #endif
 #endif
-#if USE_DYNAMICLIGHTMAP_UV_INTERPOLATOR
-    output.dynamicLightmapUV = TransformLightmapUV(input.dynamicLightmapUV.xy, unity_DynamicLightmapST);
-#endif
 
     #ifdef _ADDITIONAL_LIGHTS_VERTEX
         URP_LIGHT_ACCUM3 vertexLight = VertexLighting(vertexInput.positionWS, normalInput.normalWS);
@@ -252,7 +242,7 @@ GBufferFragOutput LitGBufferPassFragment(Varyings input)
     // in Deferred rendering we store the sum of these values (and of emission as well) in the GBuffer
     BRDFData brdfData = InitializeBRDFData(surfaceData, IsSpecularSetup(), UseAlphaPremultiply());
 
-    Light mainLight = GetMainLight(inputData.shadowCoord, inputData.positionWS, inputData.shadowMask, ReceiveShadows(), IsSurfaceTypeTransparent());
+    Light mainLight = GetMainLight(inputData.shadowCoord, inputData.positionWS, input.normalWS.xyz, inputData.positionCS.xy, inputData.shadowMask, ReceiveShadows(), IsSurfaceTypeTransparent());
     MixRealtimeAndBakedGI(mainLight, inputData.normalWS, inputData.bakedGI);
 
     URP_LIGHT_ACCUM3 color = GlobalIllumination(brdfData, (BRDFData)0, 0,

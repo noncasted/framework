@@ -21,12 +21,18 @@ namespace UnityEngine.Rendering.Universal.Internal
         private ShadowPassMode m_ShadowPassMode;
         private bool m_SetKeywordForEmptyShadowmap;
         private float m_CascadeBorder;
+        private Vector4 m_CascadeBlendParams;
         private float m_MaxShadowDistanceSq;
         private RenderTextureDescriptor m_MainLightShadowDescriptor;
         private readonly Vector4[] m_CascadeSplitDistances;
         [NoAutoStaticsCleanup] private static readonly ProfilingSampler s_ProfilingSetupSampler = new("Setup Main Shadowmap");
         [NoAutoStaticsCleanup] private static readonly ProfilingSampler s_SetKeywordsSampler = new("Set Main Light Shadow Keywords");
         private readonly ShadowSliceData[] m_CascadeSlices;
+        private bool m_UsePCSS;
+        private MainLightShadowCascadeVectors m_PCSSParams0;
+        private MainLightShadowCascadeVectors m_PCSSParams1;
+        private MainLightShadowCascadeVectors m_PCSSAtlas;
+        private Vector4 m_PCSSScalars;
 
         // Constants and Statics
         private const int k_EmptyShadowMapDimensions = 1;
@@ -62,6 +68,8 @@ namespace UnityEngine.Rendering.Universal.Internal
             public static readonly int _MainLightShadowmapID = Shader.PropertyToID(k_MainLightShadowMapTextureName);
             public static readonly int _ShadowParams = Shader.PropertyToID("_MainLightShadowParams");
             public static readonly int _ReceiverNormalBias = Shader.PropertyToID("_MainLightShadowReceiverNormalBias");
+            public static readonly int _CascadeBlendParams = Shader.PropertyToID("_MainLightCascadeBlendParams");
+            public static readonly int _SoftShadowKernelParams = Shader.PropertyToID("_MainLightSoftShadowKernelParams");
         }
 
         private class PassData
@@ -74,6 +82,10 @@ namespace UnityEngine.Rendering.Universal.Internal
             internal MainLightShadowCasterPass pass;
             internal TextureHandle shadowmapTexture;
             internal readonly RendererListHandle[] shadowRendererListsHandle = new RendererListHandle[k_MaxCascades];
+#if URP_SHADOW_CACHING
+            internal MainLightShadowMapCacheView cacheView;
+            internal TextureHandle poolTexture;
+#endif
         }
 
         /// <summary>
@@ -190,7 +202,8 @@ namespace UnityEngine.Rendering.Universal.Internal
         {
             using var profScope = new ProfilingScope(s_ProfilingSetupSampler);
 
-            m_ShadowmapDepthStencilFormat = ShadowUtils.GetShadowmapDepthStencilFormat(stencilBuffer);
+            m_ShadowmapDepthStencilFormat = ShadowUtils.GetShadowmapDepthStencilFormat(shadowData.mainLightShadowmapDepthBits, stencilBuffer);
+            shadowData.mainLightShadowmapFormat = m_ShadowmapDepthStencilFormat;
 
             bool isOffscreenDepthTexture = cameraData.camera.targetTexture != null && cameraData.camera.targetTexture.format == RenderTextureFormat.Depth;
             bool willRenderShadowGeometry = shadowsEnabledByCamera && !isOffscreenDepthTexture && ShouldRenderShadowGeometry(renderingData, cameraData, lightData, shadowData);
@@ -211,7 +224,17 @@ namespace UnityEngine.Rendering.Universal.Internal
                 SetupForEmptyRendering(cameraData, GetMainLight(lightData), shadowData);
             }
 
+#if URP_SHADOW_CACHING
+            MainLightShadowMapCacheView cacheView = shadowData.mainLightShadowMapCacheView;
+            m_RendersCacheStoreWithoutShadows = m_ShadowPassMode == ShadowPassMode.Empty
+                && !isOffscreenDepthTexture
+                && cacheView != null
+                && cacheView.isActive
+                && cacheView.rendersStore;
+            return willRenderShadowGeometry || m_RendersCacheStoreWithoutShadows;
+#else
             return willRenderShadowGeometry;
+#endif
         }
 
         // Configures the pass to render real shadow geometry into the shadow atlas
@@ -234,12 +257,35 @@ namespace UnityEngine.Rendering.Universal.Internal
                 ref readonly ShadowSliceData sliceData = ref shadowCullingInfos.slices.UnsafeElementAt(cascadeIndex);
                 m_CascadeSplitDistances[cascadeIndex] = sliceData.splitData.cullingSphere;
                 m_CascadeSlices[cascadeIndex] = sliceData;
+#if URP_SHADOW_CACHING
+                MainLightShadowMapCacheView cacheView = shadowData.mainLightShadowMapCacheView;
+                if (cacheView != null && cacheView.IsComposed(cascadeIndex))
+                {
+                    m_CascadeSlices[cascadeIndex] = cacheView.GetComposedSlice(cascadeIndex);
+                    m_CascadeSlices[cascadeIndex].splitData = sliceData.splitData;
+                }
+#endif
             }
 
             UpdateTextureDescriptorIfNeeded();
             m_MaxShadowDistanceSq = cameraData.maxShadowDistance * cameraData.maxShadowDistance;
             m_CascadeBorder = shadowData.mainLightShadowCascadeBorder;
+            m_CascadeBlendParams = ShadowUtils.GetMainLightCascadeBlendBorders(shadowData);
+            m_CascadeBlendParams.w = ShadowUtils.GetPCSSTemporalFrameIndex(cameraData);
             m_ShadowPassMode = ShadowPassMode.DrawGeometry;
+
+            SetupPCSS(ref shadowLight, shadowData);
+        }
+
+        void SetupPCSS(ref VisibleLight shadowLight, UniversalShadowData shadowData)
+        {
+            shadowLight.light.TryGetComponent(out UniversalAdditionalLightData additionalLightData);
+            m_UsePCSS = ShadowUtils.IsPCSSEnabled(ref shadowLight, additionalLightData, shadowData.supportsSoftShadows, UniversalRenderPipeline.asset);
+            if (!m_UsePCSS)
+                return;
+
+            ShadowUtils.ComputeMainLightPCSSParams(additionalLightData, m_CascadeSlices, m_ShadowCasterCascadesCount, m_RenderTargetWidth, m_RenderTargetHeight, ref m_PCSSParams0, ref m_PCSSParams1, ref m_PCSSAtlas);
+            m_PCSSScalars = ShadowUtils.GetMainLightPCSSScalars(additionalLightData, m_CascadeSlices[0].resolution);
         }
 
         static bool MainLightHasMixedShadows(Light mainLight)
@@ -262,6 +308,7 @@ namespace UnityEngine.Rendering.Universal.Internal
 #endif
 
             m_ShadowPassMode = ShadowPassMode.Empty;
+            m_UsePCSS = false;
 
             bool stripShadowsOffVariants = cameraData.renderer.stripShadowsOffVariants;
             m_SetKeywordForEmptyShadowmap = ShadowUtils.ShouldEnableKeywordForEmptyShadowmap(stripShadowsOffVariants, shadowData.mainLightShadowsEnabled);
@@ -279,11 +326,11 @@ namespace UnityEngine.Rendering.Universal.Internal
             return shadowLightIndex != -1 ? lightData.visibleLights[shadowLightIndex].light : null;
         }
 
-        static Vector4 ComputeShadowParamsForEmptyRendering(Light light, UniversalCameraData cameraData, UniversalShadowData shadowData)
+        internal static Vector4 ComputeShadowParamsForEmptyRendering(Light light, UniversalCameraData cameraData, UniversalShadowData shadowData)
         {
             bool softShadows = light.shadows == LightShadows.Soft && shadowData.supportsSoftShadows;
             ShadowUtils.GetMainLightShadowParams(light, softShadows, out float softShadowsProp, out float shadowStrength);
-            ShadowUtils.GetScaleAndBiasForLinearDistanceFade(cameraData.maxShadowDistance, shadowData.mainLightShadowCascadeBorder, out float shadowFadeScale, out float shadowFadeBias);
+            ShadowUtils.GetScaleAndBiasForLinearDistanceFade(cameraData.maxShadowDistance * cameraData.maxShadowDistance, shadowData.mainLightShadowCascadeBorder, out float shadowFadeScale, out float shadowFadeBias);
             return new Vector4(shadowStrength, softShadowsProp, shadowFadeScale, shadowFadeBias);
         }
 
@@ -314,6 +361,14 @@ namespace UnityEngine.Rendering.Universal.Internal
         {
             cmd.SetGlobalVector(MainLightShadowConstantBuffer._ShadowParams, s_EmptyShadowParams);
             cmd.SetGlobalVector(MainLightShadowConstantBuffer._ReceiverNormalBias, Vector4.zero);
+            cmd.SetGlobalVector(MainLightShadowConstantBuffer._CascadeBlendParams, Vector4.zero);
+            cmd.SetGlobalVector(MainLightShadowConstantBuffer._SoftShadowKernelParams, Vector4.zero);
+        }
+
+        internal static void SetShadowParamsForTransparentsNotReceivingShadows(IBaseCommandBuffer cmd)
+        {
+            cmd.SetGlobalVector(MainLightShadowConstantBuffer._ShadowParams, k_DefaultEmptyShadowParams);
+            cmd.SetGlobalVector(MainLightShadowConstantBuffer._ReceiverNormalBias, Vector4.zero);
         }
 
         // Binds the default (1x1) shadowmap as the global main light shadow texture. Called from the renderer's
@@ -338,7 +393,7 @@ namespace UnityEngine.Rendering.Universal.Internal
             SetShadowParamsForEmptyShadowmap(cmd);
         }
 
-        internal void UpdateGlobalShaderVariables(GlobalShaderVariablesUploader vars, UniversalLightData lightData, UniversalShadowData shadowData)
+        internal void UpdateGlobalShaderVariables(GlobalShaderVariablesUploader vars, UniversalCameraData cameraData, UniversalLightData lightData, UniversalShadowData shadowData)
         {
             if (m_ShadowPassMode == ShadowPassMode.Empty)
             {
@@ -352,6 +407,21 @@ namespace UnityEngine.Rendering.Universal.Internal
 
             VisibleLight shadowLight = lightData.visibleLights[shadowLightIndex];
             FillMainLightShadowReceiverVars(ref shadowLight, shadowData, vars);
+
+            if (m_UsePCSS)
+                FillMainLightPCSSVars(cameraData, vars);
+        }
+
+        void FillMainLightPCSSVars(UniversalCameraData cameraData, GlobalShaderVariablesUploader vars)
+        {
+            vars.SetMainLightPCSSParams0(in m_PCSSParams0);
+            vars.SetMainLightPCSSParams1(in m_PCSSParams1);
+            vars.SetMainLightPCSSAtlas(in m_PCSSAtlas);
+
+            // Per frame, so the rotation keeps advancing while a cached atlas is reused
+            Vector4 scalars = m_PCSSScalars;
+            scalars.w = ShadowUtils.GetPCSSTemporalFrameIndex(cameraData);
+            vars._MainLightPCSSScalars = scalars;
         }
 
         void FillMainLightShadowReceiverVars(ref VisibleLight shadowLight, UniversalShadowData shadowData, GlobalShaderVariablesUploader vars)
@@ -408,7 +478,7 @@ namespace UnityEngine.Rendering.Universal.Internal
                 return;
 
             VisibleLight shadowLight = data.lightData.visibleLights[shadowLightIndex];
-            SetShadowGlobalKeywordsAndConstants(cmd, ref shadowLight, shadowLightIndex, data.shadowData);
+            SetShadowGlobalKeywordsAndConstants(cmd, ref shadowLight, shadowLightIndex, data.cameraData, data.shadowData);
         }
 
         void RenderMainLightCascadeShadowmap(RasterCommandBuffer cmd, ref PassData data)
@@ -424,42 +494,64 @@ namespace UnityEngine.Rendering.Universal.Internal
                 ShadowUtils.SetCameraPosition(cmd, data.cameraData.worldSpaceCameraPos);
 
                 float slopeScaleDepthBias = ShadowUtils.GetSlopeScaleDepthBias(ref shadowLight, data.shadowData, shadowLightIndex);
+                bool useDepthClamp = ShadowUtils.ShouldUseShadowDepthClamp(isDirectional: true);
 
                 for (int cascadeIndex = 0; cascadeIndex < m_ShadowCasterCascadesCount; ++cascadeIndex)
                 {
+#if URP_SHADOW_CACHING
+                    if (data.cacheView != null && data.cacheView.IsComposed(cascadeIndex))
+                    {
+                        ComposeCachedCascade(cmd, data, cascadeIndex);
+                        if (!data.shadowRendererListsHandle[cascadeIndex].IsValid())
+                            continue;
+                    }
+#endif
                     Vector4 shadowBias = ShadowUtils.GetShadowBias(ref shadowLight, shadowLightIndex, data.shadowData, m_CascadeSlices[cascadeIndex].projectionMatrix, m_CascadeSlices[cascadeIndex].resolution);
                     ShadowUtils.SetupShadowCasterConstantBuffer(cmd, ref shadowLight, shadowBias);
                     cmd.SetKeyword(ShaderGlobalKeywords.CastingPunctualLightShadow, false);
                     RendererList shadowRendererList = data.shadowRendererListsHandle[cascadeIndex];
-                    ShadowUtils.RenderShadowSlice(cmd, ref m_CascadeSlices[cascadeIndex], ref shadowRendererList, m_CascadeSlices[cascadeIndex].projectionMatrix, m_CascadeSlices[cascadeIndex].viewMatrix, slopeScaleDepthBias);
+                    ShadowUtils.RenderShadowSlice(cmd, ref m_CascadeSlices[cascadeIndex], ref shadowRendererList, m_CascadeSlices[cascadeIndex].projectionMatrix, m_CascadeSlices[cascadeIndex].viewMatrix, slopeScaleDepthBias, useDepthClamp);
                 }
-                SetShadowGlobalKeywordsAndConstants(cmd, ref shadowLight, shadowLightIndex, data.shadowData);
+
+                SetShadowGlobalKeywordsAndConstants(cmd, ref shadowLight, shadowLightIndex, data.cameraData, data.shadowData);
             }
         }
 
-        internal void SetShadowGlobalKeywordsAndConstants(RasterCommandBuffer cmd, ref VisibleLight shadowLight, int shadowLightIndex, UniversalShadowData shadowData)
+        internal void SetShadowGlobalKeywordsAndConstants(RasterCommandBuffer cmd, ref VisibleLight shadowLight, int shadowLightIndex, UniversalCameraData cameraData, UniversalShadowData shadowData)
         {
             shadowData.isKeywordSoftShadowsEnabled = shadowLight.light.shadows == LightShadows.Soft && shadowData.supportsSoftShadows;
+            shadowData.isMainLightPCSSEnabled = m_UsePCSS;
+            shadowData.isMainLightSoftShadowKernelRadiusEnabled = shadowData.isKeywordSoftShadowsEnabled && !m_UsePCSS && shadowData.softShadowKernelRadiusPercent > 0.0f;
             cmd.SetKeyword(ShaderGlobalKeywords.MainLightShadows, shadowData.mainLightShadowCascadesCount == 1);
             cmd.SetKeyword(ShaderGlobalKeywords.MainLightShadowCascades, shadowData.mainLightShadowCascadesCount > 1);
             ShadowUtils.SetSoftShadowQualityShaderKeywords(cmd, shadowData);
 
-            SetupMainLightShadowReceiverConstants(cmd, ref shadowLight, shadowLightIndex, shadowData);
+            SetupMainLightShadowReceiverConstants(cmd, ref shadowLight, shadowLightIndex, cameraData, shadowData);
         }
 
-        void SetupMainLightShadowReceiverConstants(RasterCommandBuffer cmd, ref VisibleLight shadowLight, int shadowLightIndex, UniversalShadowData shadowData)
+        void SetupMainLightShadowReceiverConstants(RasterCommandBuffer cmd, ref VisibleLight shadowLight, int shadowLightIndex, UniversalCameraData cameraData, UniversalShadowData shadowData)
         {
             Light light = shadowLight.light;
             bool softShadows = light.shadows == LightShadows.Soft && shadowData.supportsSoftShadows;
             ShadowUtils.GetMainLightShadowParams(light, softShadows, out float softShadowsProp, out float shadowStrength);
+            if (m_UsePCSS)
+                softShadowsProp = ShadowUtils.k_SoftShadowQualityPCSS;
             ShadowUtils.GetScaleAndBiasForLinearDistanceFade(m_MaxShadowDistanceSq, m_CascadeBorder, out float shadowFadeScale, out float shadowFadeBias);
             cmd.SetGlobalVector(MainLightShadowConstantBuffer._ShadowParams,
                 new Vector4(shadowStrength, softShadowsProp, shadowFadeScale, shadowFadeBias));
 
             Vector4 receiverNormalBias = Vector4.zero;
-            for (int i = 0; i < m_ShadowCasterCascadesCount; ++i)
-                receiverNormalBias[i] = ShadowUtils.GetReceiverNormalBias(ref shadowLight, shadowLightIndex, shadowData, m_CascadeSlices[i].projectionMatrix, m_CascadeSlices[i].resolution);
+            if (shadowData.normalBiasMode == ShadowNormalBiasMode.Receiver)
+            {
+                for (int i = 0; i < m_ShadowCasterCascadesCount; ++i)
+                    receiverNormalBias[i] = ShadowUtils.GetReceiverNormalBias(ref shadowLight, shadowLightIndex, shadowData, m_CascadeSlices[i].projectionMatrix, m_CascadeSlices[i].resolution);
+            }
             cmd.SetGlobalVector(MainLightShadowConstantBuffer._ReceiverNormalBias, receiverNormalBias);
+            cmd.SetGlobalVector(MainLightShadowConstantBuffer._CascadeBlendParams, m_CascadeBlendParams);
+
+            // Every cascade tile has the same resolution
+            float softShadowKernelRadius = shadowData.isMainLightSoftShadowKernelRadiusEnabled ? ShadowUtils.GetSoftShadowKernelRadiusFromPercent(shadowData.softShadowKernelRadiusPercent, m_CascadeSlices[0].resolution) : 0.0f;
+            cmd.SetGlobalVector(MainLightShadowConstantBuffer._SoftShadowKernelParams, new Vector4(softShadowKernelRadius, ShadowUtils.GetPCSSTemporalFrameIndex(cameraData), 0.0f, 0.0f));
         }
 
         private void InitPassData(
@@ -487,8 +579,25 @@ namespace UnityEngine.Rendering.Universal.Internal
                 sortShadowcastersByRenderQueue = GraphicsFormatUtility.IsStencilFormat(m_ShadowmapDepthStencilFormat),
             };
 
+#if URP_SHADOW_CACHING
+            MainLightShadowMapCacheView cacheView = passData.cacheView;
+            int liveSplitIndex = 0;
+#endif
             for (int cascadeIndex = 0; cascadeIndex < m_ShadowCasterCascadesCount; ++cascadeIndex)
             {
+#if URP_SHADOW_CACHING
+                if (cacheView != null && cacheView.isActive)
+                {
+                    bool composed = cacheView.IsComposed(cascadeIndex);
+                    if (composed && !cacheView.drawsDynamicCastersLive)
+                    {
+                        passData.shadowRendererListsHandle[cascadeIndex] = default;
+                        continue;
+                    }
+                    settings.objectsFilter = composed ? ShadowObjectsFilter.DynamicOnly : ShadowObjectsFilter.AllObjects;
+                    settings.splitIndex = liveSplitIndex++;
+                }
+#endif
                 passData.shadowRendererListsHandle[cascadeIndex] = renderGraph.CreateShadowRendererList(ref settings);
             }
         }
@@ -532,6 +641,10 @@ namespace UnityEngine.Rendering.Universal.Internal
 
             if (m_ShadowPassMode == ShadowPassMode.Empty)
             {
+#if URP_SHADOW_CACHING
+                if (m_RendersCacheStoreWithoutShadows)
+                    RecordMainLightShadowMapCacheStore(renderGraph, shadowData.mainLightShadowMapCacheView, lightData, shadowData, cameraData);
+#endif
                 resourceData.mainShadowsTexture = renderGraph.defaultResources.defaultShadowTexture;
                 return;
             }
@@ -545,15 +658,45 @@ namespace UnityEngine.Rendering.Universal.Internal
             string passLabel = drawsGeometry ? passName : s_SetKeywordsSampler.name;
             ProfilingSampler sampler = drawsGeometry ? profilingSampler : s_SetKeywordsSampler;
 
+#if URP_SHADOW_CACHING
+            MainLightShadowMapCacheView mainLightCacheView = drawsGeometry ? shadowData.mainLightShadowMapCacheView : null;
+            if (mainLightCacheView != null && !mainLightCacheView.isActive)
+                mainLightCacheView = null;
+            if (mainLightCacheView != null)
+                RecordMainLightShadowMapCacheStore(renderGraph, mainLightCacheView, lightData, shadowData, cameraData);
+#endif
+
             using (var builder = renderGraph.AddRasterRenderPass<PassData>(passLabel, out var passData, sampler))
             {
                 InitPassData(ref passData, renderingData, cameraData, lightData, shadowData);
+#if URP_SHADOW_CACHING
+                passData.cacheView = mainLightCacheView;
+                passData.poolTexture = TextureHandle.nullHandle;
+                if (mainLightCacheView != null)
+                {
+                    for (int cascadeIndex = 0; cascadeIndex < m_ShadowCasterCascadesCount && !passData.poolTexture.IsValid(); ++cascadeIndex)
+                    {
+                        if (!mainLightCacheView.IsComposed(cascadeIndex))
+                            continue;
+                        passData.poolTexture = mainLightCacheView.ImportPool(renderGraph);
+                        builder.UseTexture(passData.poolTexture, AccessFlags.Read);
+                    }
+                }
+#endif
 
                 if (m_ShadowPassMode == ShadowPassMode.DrawGeometry)
                 {
                     InitRendererLists(ref passData, renderGraph);
+#if URP_SHADOW_CACHING
+                    for (int cascadeIndex = 0; cascadeIndex < m_ShadowCasterCascadesCount; ++cascadeIndex)
+                    {
+                        if (passData.shadowRendererListsHandle[cascadeIndex].IsValid())
+                            builder.UseRendererList(passData.shadowRendererListsHandle[cascadeIndex]);
+                    }
+#else
                     for (int cascadeIndex = 0; cascadeIndex < m_ShadowCasterCascadesCount; ++cascadeIndex)
                         builder.UseRendererList(passData.shadowRendererListsHandle[cascadeIndex]);
+#endif
                     builder.SetRenderAttachmentDepth(resourceData.mainShadowsTexture, AccessFlags.ReadWrite);
                 }
 

@@ -24,7 +24,9 @@ namespace UnityEditor.Rendering.Universal
                 s_CachedTarget = activeBuildTarget;
                 s_CachedSupported = false;
                 // The runtime assemblies compile on almost all platforms, so only the gating define signals support.
+#pragma warning disable CS0618 // GetAssemblies is obsolete; moving to CompilationPipeline.GetProjects is a follow-up
                 foreach (var assembly in CompilationPipeline.GetAssemblies(AssembliesType.Player))
+#pragma warning restore CS0618
                 {
                     if (assembly.name == k_AssemblyName)
                     {

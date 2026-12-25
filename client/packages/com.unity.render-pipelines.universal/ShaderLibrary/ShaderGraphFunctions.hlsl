@@ -75,16 +75,14 @@ float3 shadergraph_LWSampleSceneNormals(float2 uv)
 #endif
 }
 
+// uvDynamicLightmap is deprecated and ignored: Enlighten realtime GI is removed.
 float3 shadergraph_LWBakedGI(float3 positionWS, float3 normalWS, uint2 positionSS, float2 uvStaticLightmap, float2 uvDynamicLightmap, bool applyScaling)
 {
-    if (LightmapAvailable() || DynamicLightmapAvailable())
+    if (LightmapAvailable())
     {
         if (applyScaling)
-        {
             uvStaticLightmap = TransformLightmapUV(uvStaticLightmap, unity_LightmapST);
-            uvDynamicLightmap = TransformLightmapUV(uvDynamicLightmap, unity_DynamicLightmapST);
-        }
-        return SampleLightmap(uvStaticLightmap, uvDynamicLightmap, normalWS);
+        return SampleLightmap(uvStaticLightmap, normalWS);
     }
 
     #if (defined(PROBE_VOLUMES_L1) || defined(PROBE_VOLUMES_L2))
@@ -99,19 +97,31 @@ float3 shadergraph_LWBakedGI(float3 positionWS, float3 normalWS, uint2 positionS
     return SampleSH(normalWS);
 }
 
+// Unlit targets write the graph color straight to the pre-exposed color buffer, other targets pre-expose their output.
+float shadergraph_URPOutputPreExposureMultiplier()
+{
+#if defined(UNLIT_OUTPUT_NOT_PRE_EXPOSED)
+    return GetPreExposureMultiplier();
+#else
+    return 1.0;
+#endif
+}
+
 float3 shadergraph_LWReflectionProbe(float3 viewDir, float3 normalOS, float lod)
 {
     float3 reflectVec = reflect(-viewDir, normalOS);
 #if USE_CLUSTER_LIGHT_LOOP
-    return SAMPLE_TEXTURECUBE_LOD(_GlossyEnvironmentCubeMap, sampler_GlossyEnvironmentCubeMap, reflectVec, lod).rgb;
+    float3 irradiance = DecodeHDREnvironment(SAMPLE_TEXTURECUBE_LOD(_GlossyEnvironmentCubeMap, sampler_GlossyEnvironmentCubeMap, reflectVec, lod), _GlossyEnvironmentCubeMap_HDR);
 #else
-    return DecodeHDREnvironment(SAMPLE_TEXTURECUBE_LOD(unity_SpecCube0, samplerunity_SpecCube0, reflectVec, lod), unity_SpecCube0_HDR);
+    // The probe's capture exposure (EV) is carried in the decode bias (z)
+    float3 irradiance = SelectProbeExposureMultiplier(exp2((float)unity_SpecCube0_HDR.z)) * DecodeHDREnvironment(SAMPLE_TEXTURECUBE_LOD(unity_SpecCube0, samplerunity_SpecCube0, reflectVec, lod), unity_SpecCube0_HDR);
 #endif
+    return irradiance * shadergraph_URPOutputPreExposureMultiplier();
 }
 
 void shadergraph_LWFog(float3 positionOS, out float4 color, out float density)
 {
-    color = unity_FogColor;
+    color = float4(unity_FogColor.rgb * shadergraph_URPOutputPreExposureMultiplier(), unity_FogColor.a);
     density = 0.0f;
     if (DistanceFogAvailable())
     {
