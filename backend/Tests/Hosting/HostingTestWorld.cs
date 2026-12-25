@@ -53,8 +53,10 @@ public class HostingTestWorld : ILobbyFactory, ILobbyMatches, IKnownUsersMatches
             Substitute.For<IServiceSlicedState<LiveSessionsData, List<LiveSessionEntry>>>(),
             Time);
 
+        var reservations = new LobbyReservations(NullLogger<LobbyReservations>.Instance);
+
         ILobbyCodeAfterMatch afterMatch = returnsAfterMatch == true
-            ? new LobbyReturns(this, Options, NullLogger<LobbyReturns>.Instance)
+            ? new LobbyReturns(this, reservations, Options, NullLogger<LobbyReturns>.Instance)
             : new LobbyCodeRelease();
 
         Leases = new LobbyCodeLeases(Codes, afterMatch, NullLogger<LobbyCodeLeases>.Instance);
@@ -66,6 +68,7 @@ public class HostingTestWorld : ILobbyFactory, ILobbyMatches, IKnownUsersMatches
             Leases,
             EntryPolicy,
             new RunningMatchFactory.None(),
+            reservations,
             Options,
             Discovery,
             NullLogger<LobbySessions>.Instance);

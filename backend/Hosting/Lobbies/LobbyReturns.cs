@@ -12,14 +12,20 @@ namespace Game.Lobbies;
 // the failure is logged, the match goes on.
 public class LobbyReturns : ILobbyCodeAfterMatch
 {
-    public LobbyReturns(ILobbyFactory factory, LobbyOptions options, ILogger<LobbyReturns> logger)
+    public LobbyReturns(
+        ILobbyFactory factory,
+        ILobbyReservations reservations,
+        LobbyOptions options,
+        ILogger<LobbyReturns> logger)
     {
         _factory = factory;
+        _reservations = reservations;
         _maxUsers = options.MaxUsers;
         _logger = logger;
     }
 
     private readonly ILobbyFactory _factory;
+    private readonly ILobbyReservations _reservations;
     private readonly int _maxUsers;
     private readonly ILogger<LobbyReturns> _logger;
 
@@ -55,13 +61,16 @@ public class LobbyReturns : ILobbyCodeAfterMatch
             return;
         }
 
-        // Held first: a lobby closed right away releases the code.
+        // Held first: a lobby closed right away releases the code and forgets its reservations.
         code.ReturnTo(lobby);
+        lobby.Lifetime.Listen(() => _reservations.Forget(lobby));
 
         foreach (var userId in code.UserIds)
         {
             if (lobby.Reserve(userId) != SessionReservation.Reserved)
                 throw new InvalidOperationException($"Returned lobby session {lobby.Id} rejected the reservation of {userId}");
+
+            _reservations.OnReserved(lobby, userId);
         }
 
         _logger.LogInformation("[Lobby] Lobby session {SessionID} with code {Code} returned from match {MatchSessionID} for {Count} users",

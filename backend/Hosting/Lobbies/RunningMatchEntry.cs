@@ -14,7 +14,7 @@ internal class RunningMatchEntry
         ILobbyCodeLeases codeLeases,
         ILobbyEntryPolicy entryPolicy,
         RunningLobbies lobbies,
-        LobbyReservations reservations,
+        ILobbyReservations reservations,
         ILogger logger)
     {
         _collection = collection;
@@ -29,7 +29,7 @@ internal class RunningMatchEntry
     private readonly ILobbyCodeLeases _codeLeases;
     private readonly ILobbyEntryPolicy _entryPolicy;
     private readonly RunningLobbies _lobbies;
-    private readonly LobbyReservations _reservations;
+    private readonly ILobbyReservations _reservations;
     private readonly ILogger _logger;
 
     public LobbyJoinStatus JoinMatch(Guid lobbySessionId, Guid matchSessionId, Guid userId)

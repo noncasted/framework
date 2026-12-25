@@ -4,9 +4,15 @@ using Microsoft.Extensions.Logging;
 namespace Game.Lobbies;
 
 // A user holds a reserved place in one lobby of the server at a time: a place taken in another one drops the previous.
-internal class LobbyReservations
+public interface ILobbyReservations
 {
-    public LobbyReservations(ILogger logger)
+    void OnReserved(ISession session, Guid userId);
+    void Forget(ISession session);
+}
+
+public class LobbyReservations : ILobbyReservations
+{
+    public LobbyReservations(ILogger<LobbyReservations> logger)
     {
         _logger = logger;
     }

@@ -148,6 +148,12 @@ internal class SessionHolders
                 users.Add(userId);
         }
 
+        foreach (var userId in _away.Keys)
+        {
+            if (users.Contains(userId) == false)
+                users.Add(userId);
+        }
+
         return users;
     }
 

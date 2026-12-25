@@ -27,6 +27,7 @@ public class LobbyCreateFailureTests
             world.Leases,
             world.EntryPolicy,
             new RunningMatchFactory.None(),
+            new LobbyReservations(NullLogger<LobbyReservations>.Instance),
             world.Options,
             world.Discovery,
             NullLogger<LobbySessions>.Instance);

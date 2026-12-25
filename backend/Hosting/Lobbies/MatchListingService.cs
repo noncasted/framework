@@ -28,13 +28,13 @@ public class MatchListingService : Service
         _logger = logger;
     }
 
-    public const string ServiceKey = "MatchListing";
-
     private readonly ISessionOwner _owner;
     private readonly ISessionUsers _users;
     private readonly ILobbyListings _listings;
     private readonly MatchListingInfo _info;
     private readonly ILogger<MatchListingService> _logger;
+
+    public const string ServiceKey = "MatchListing";
 
     // Runs in the session queue, like everything below.
     protected override void OnStarted(IReadOnlyLifetime lifetime)

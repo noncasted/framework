@@ -52,6 +52,7 @@ public class LobbySessions : ILobbySessions
         ILobbyCodeLeases codeLeases,
         ILobbyEntryPolicy entryPolicy,
         IRunningMatchFactory runningFactory,
+        ILobbyReservations reservations,
         LobbyOptions options,
         IServiceDiscovery serviceDiscovery,
         ILogger<LobbySessions> logger)
@@ -64,8 +65,7 @@ public class LobbySessions : ILobbySessions
         _maxUsers = options.MaxUsers;
         _serviceDiscovery = serviceDiscovery;
         _logger = logger;
-
-        _reservations = new LobbyReservations(logger);
+        _reservations = reservations;
 
         var runningLobbies = new RunningLobbies(factory, _reservations, options.MaxUsers, logger);
         _runningMatches = new RunningMatchEntry(collection, codeLeases, entryPolicy, runningLobbies, _reservations, logger);
@@ -79,7 +79,7 @@ public class LobbySessions : ILobbySessions
     private readonly int _maxUsers;
     private readonly IServiceDiscovery _serviceDiscovery;
     private readonly ILogger<LobbySessions> _logger;
-    private readonly LobbyReservations _reservations;
+    private readonly ILobbyReservations _reservations;
     private readonly RunningMatchEntry _runningMatches;
 
     public async Task<LobbyCreated> Create(Guid userId)

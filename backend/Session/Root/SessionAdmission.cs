@@ -64,7 +64,7 @@ public interface ISessionAdmission
     // this very call has closed the session.
     bool CancelReservation(Guid userId, DateTime now);
 
-    // Users that hold a place without being joined: live reservations and users in the middle of joining.
+    // Users that hold a place without being joined: live reservations, users in the middle of joining and away seats.
     IReadOnlyList<Guid> GetPendingUsers(DateTime now);
 
     // Time until the last live reservation expires, null when there are none.

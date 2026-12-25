@@ -21,8 +21,9 @@ public class SessionsCollectionTests : LifetimeTest
     public async Task PushesFromTwoSessionQueues_TheLatestStateIsSentLast()
     {
         var slices = new List<List<LiveSessionEntry>>();
-        var paused = new ManualResetEventSlim();
-        var resume = new ManualResetEventSlim();
+        using var paused = new ManualResetEventSlim();
+        using var resume = new ManualResetEventSlim();
+        using var secondEntered = new ManualResetEventSlim();
         var pausedThread = -1;
         var liveData = Substitute.For<IServiceSlicedState<LiveSessionsData, List<LiveSessionEntry>>>();
 
@@ -44,21 +45,32 @@ public class SessionsCollectionTests : LifetimeTest
 
         var (first, firstUsers) = CreateSession();
         var (second, secondUsers) = CreateSession();
+        secondUsers.View(TestLifetime, (_, _) => secondEntered.Set());
         collection.Add(first);
         collection.Add(second);
 
         var firstQueue = Task.Run(() => {
             Volatile.Write(ref pausedThread, Environment.CurrentManagedThreadId);
             firstUsers.AddUser(CreateUser());
-        });
-
-        paused.Wait(TimeSpan.FromSeconds(10)).Should().BeTrue();
+        }, TestContext.Current.CancellationToken);
 
         var userOfSecond = CreateUser();
-        var secondQueue = Task.Run(() => secondUsers.AddUser(userOfSecond));
-        await Task.WhenAny(secondQueue, Task.Delay(TimeSpan.FromMilliseconds(200)));
+        Task secondQueue;
 
-        resume.Set();
+        try
+        {
+            paused.Wait(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken).Should().BeTrue();
+
+            secondQueue = Task.Run(() => secondUsers.AddUser(userOfSecond), TestContext.Current.CancellationToken);
+            secondEntered.Wait(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken).Should().BeTrue();
+            // Give secondQueue a moment to reach the serialization lock while firstQueue is paused.
+            await Task.Delay(TimeSpan.FromMilliseconds(50), TestContext.Current.CancellationToken);
+        }
+        finally
+        {
+            resume.Set();
+        }
+
         await Task.WhenAll(firstQueue, secondQueue);
 
         List<LiveSessionEntry> last;

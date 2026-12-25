@@ -8,7 +8,7 @@ namespace Game.Lobbies;
 // when it is closed or closing.
 internal class RunningLobbies
 {
-    public RunningLobbies(ILobbyFactory factory, LobbyReservations reservations, int maxUsers, ILogger logger)
+    public RunningLobbies(ILobbyFactory factory, ILobbyReservations reservations, int maxUsers, ILogger logger)
     {
         _factory = factory;
         _reservations = reservations;
@@ -17,7 +17,7 @@ internal class RunningLobbies
     }
 
     private readonly ILobbyFactory _factory;
-    private readonly LobbyReservations _reservations;
+    private readonly ILobbyReservations _reservations;
     private readonly int _maxUsers;
     private readonly ILogger _logger;
 

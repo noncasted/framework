@@ -48,6 +48,9 @@ public static class HostingExtensions
 
             builder.AddLobbyCodes();
 
+            builder.Add<LobbyReservations>()
+                   .As<ILobbyReservations>();
+
             // What becomes of the code of a lobby after its match: one rule per server.
             if (lobbies.ReturnsAfterMatch == true)
                 builder.Add<LobbyReturns>().As<ILobbyCodeAfterMatch>();

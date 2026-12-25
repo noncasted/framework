@@ -70,8 +70,6 @@ public class LobbyService : Service
         _listing = new LobbyListingReporter(_properties, _leader, users, listings, info, logger);
     }
 
-    public static readonly TimeSpan CountdownStep = TimeSpan.FromSeconds(1);
-
     private readonly ILobbyLeader _leader;
     private readonly ISessionUsers _users;
     private readonly ILobbyMatches _matches;
@@ -81,6 +79,8 @@ public class LobbyService : Service
     private readonly LobbyProperties _properties;
     private readonly LobbyCountdown _countdown;
     private readonly LobbyListingReporter _listing;
+
+    public static readonly TimeSpan CountdownStep = TimeSpan.FromSeconds(1);
 
     protected LobbySessionInfo Info => _info;
     protected ISessionUsers Users => _users;

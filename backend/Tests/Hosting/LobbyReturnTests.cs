@@ -119,6 +119,26 @@ public class LobbyReturnTests
     }
 
     [Fact]
+    public async Task Return_PlayerJoinsAnotherLobby_CancelsReturnReservation()
+    {
+        var started = await StartMatch(returnsAfterMatch: true);
+        var world = started.Lobby.World;
+        var playerId = started.Lobby.Users[2].BackendId;
+
+        world.Disconnect(started.Match, started.Players[1]);
+
+        var returned = world.Sessions[ReturnCreation(world).Id];
+        returned.Admission.GetPendingUsers(world.Time.GetUtcNow().UtcDateTime).Should().Contain(playerId);
+
+        world.Codes.SetGenerator(() => "M8P3NW");
+        var other = await TestLobby.Create(world, guests: 0);
+        world.Lobbies.Join(other.Session.Session.Id, Guid.Empty, other.Code, playerId).Status.Should().Be(LobbyJoinStatus.Ok);
+
+        // Moving to another lobby cancels the return reservation via the shared ILobbyReservations.
+        returned.Admission.GetPendingUsers(world.Time.GetUtcNow().UtcDateTime).Should().NotContain(playerId);
+    }
+
+    [Fact]
     public async Task Return_Lobby_ClosedEmpty_ReleasesTheCode()
     {
         var started = await StartMatch(returnsAfterMatch: true);
