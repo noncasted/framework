@@ -55,7 +55,10 @@ public static class SpriteStripClipsGUI
         var time = EditorGUILayout.DelayedFloatField(clip.Time, GUILayout.Width(TimeWidth));
 
         if (EditorGUI.EndChangeCheck())
-            apply(importers, next => next.SetClip(index, new SpriteCatalogClip(name, frames, Mathf.Max(time, 0.01f))));
+        {
+            var clamped = Mathf.Max(float.IsFinite(time) ? time : SpriteCatalogMetadata.DefaultTime, 0.01f);
+            apply(importers, next => next.SetClip(index, new SpriteCatalogClip(name, frames, clamped)));
+        }
 
         var remove = GUILayout.Button("x", GUILayout.Width(RemoveButtonWidth));
         EditorGUILayout.EndHorizontal();

@@ -157,7 +157,12 @@ public static class SpriteCatalogInspector
             out var framesPerSecond);
 
         if (changed)
-            Apply(importers, metadata => metadata.SetFramesPerSecond(Mathf.Max(framesPerSecond, 0.01f)));
+        {
+            var clamped = Mathf.Max(
+                float.IsFinite(framesPerSecond) ? framesPerSecond : SpriteCatalogMetadata.DefaultFramesPerSecond,
+                0.01f);
+            Apply(importers, metadata => metadata.SetFramesPerSecond(clamped));
+        }
     }
 
     private static bool AllAseprite(IReadOnlyList<AssetImporter> importers)
@@ -190,7 +195,12 @@ public static class SpriteCatalogInspector
             out var time);
 
         if (changed)
-            Apply(importers, metadata => metadata.SetTime(time));
+        {
+            var clamped = Mathf.Max(
+                float.IsFinite(time) ? time : SpriteCatalogMetadata.DefaultTime,
+                0.01f);
+            Apply(importers, metadata => metadata.SetTime(clamped));
+        }
     }
 
     private static void DrawColor(IReadOnlyList<AssetImporter> importers, CatalogStates states)

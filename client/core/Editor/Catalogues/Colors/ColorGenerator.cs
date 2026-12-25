@@ -31,6 +31,13 @@ public static class ColorGenerator
             return;
         }
 
+        if (HasCatalog() == false)
+        {
+            DeleteStale();
+            _log.Info("Colors skipped: the project has no ColorCatalog asset.");
+            return;
+        }
+
         GenerateNow();
     }
 
@@ -38,6 +45,14 @@ public static class ColorGenerator
     public static bool HasCatalog()
     {
         return AssetDatabase.FindAssets("t:ColorCatalog").Length > 0;
+    }
+
+    public static void DeleteStale()
+    {
+        var path = $"{GeneratedFolder}/{GeneratedFileName}";
+
+        if (AssetDatabase.DeleteAsset(path))
+            _log.Info("Deleted stale file: {Path}", path);
     }
 
     // Synchronous run for Tools/Framework/Codegen/Regenerate All, which checks Play mode and compilation itself.
@@ -86,37 +101,24 @@ public static class ColorGenerator
         var sourceGroups = catalog.Groups;
 
         if (sourceGroups == null)
-            return groups;
+            throw new InvalidOperationException("[ColorGenerator] ColorCatalog Groups list is null.");
 
         for (var i = 0; i < sourceGroups.Count; i++)
         {
             var source = sourceGroups[i];
 
             if (source == null)
-            {
-                _log.Error("Group at index {Index} is null", i);
-                continue;
-            }
+                throw new InvalidOperationException($"[ColorGenerator] Color group at index {i} is null.");
 
             var groupName = ToIdentifier(source.Name);
 
             if (string.IsNullOrEmpty(groupName))
-            {
-                _log.Error("Group name is empty at index {Index}", i);
-                continue;
-            }
+                throw new InvalidOperationException($"[ColorGenerator] Color group name is empty at index {i}.");
 
             if (usedGroupNames.Add(groupName) == false)
-            {
-                _log.Error("Duplicate group identifier '{Group}'. Skipping group at index {Index}.", groupName, i);
-                continue;
-            }
+                throw new InvalidOperationException($"[ColorGenerator] Duplicate color group identifier '{groupName}' at index {i}.");
 
-            var group = new ColorGroupDefinition
-            {
-                Name = groupName,
-                ClassName = groupName + "Colors"
-            };
+            var group = new ColorGroupDefinition(groupName, groupName + "Colors");
 
             if (source.Entries != null)
             {
@@ -127,38 +129,24 @@ public static class ColorGenerator
                     var entry = source.Entries[entryIndex];
 
                     if (entry == null)
-                    {
-                        _log.Error("Entry at index {Index} in group '{Group}' is null", entryIndex, groupName);
-                        continue;
-                    }
+                        throw new InvalidOperationException($"[ColorGenerator] Color entry at index {entryIndex} in group '{groupName}' is null.");
 
                     var entryName = ToIdentifier(entry.Name);
 
                     if (string.IsNullOrEmpty(entryName))
-                    {
-                        _log.Error("Color name is empty at index {Index} in group '{Group}'", entryIndex, groupName);
-                        continue;
-                    }
+                        throw new InvalidOperationException($"[ColorGenerator] Color entry name is empty at index {entryIndex} in group '{groupName}'.");
 
                     if (usedEntryNames.Add(entryName) == false)
-                    {
-                        _log.Error("Duplicate color identifier '{Color}' in group '{Group}'. Skipping.", entryName,
-                            groupName);
-                        continue;
-                    }
+                        throw new InvalidOperationException($"[ColorGenerator] Duplicate color identifier '{entryName}' at index {entryIndex} in group '{groupName}'.");
 
-                    group.Entries.Add(new ColorEntryDefinition
-                    {
-                        Name = entryName,
-                        Value = entry.Value
-                    });
+                    group.AddEntry(new ColorEntryDefinition(entryName, entry.Value));
                 }
             }
 
             if (group.Entries.Count == 0)
                 continue;
 
-            group.Entries.Sort((left, right) => string.Compare(left.Name, right.Name, StringComparison.Ordinal));
+            group.SortEntries();
             groups.Add(group);
         }
 
@@ -268,14 +256,38 @@ public static class ColorGenerator
 
     private sealed class ColorGroupDefinition
     {
-        public string Name;
-        public string ClassName;
-        public List<ColorEntryDefinition> Entries = new();
+        public ColorGroupDefinition(string name, string className)
+        {
+            Name = name;
+            ClassName = className;
+        }
+
+        private readonly List<ColorEntryDefinition> _entries = new();
+
+        public string Name { get; }
+        public string ClassName { get; }
+        public IReadOnlyList<ColorEntryDefinition> Entries => _entries;
+
+        public void AddEntry(ColorEntryDefinition entry)
+        {
+            _entries.Add(entry);
+        }
+
+        public void SortEntries()
+        {
+            _entries.Sort((left, right) => string.Compare(left.Name, right.Name, StringComparison.Ordinal));
+        }
     }
 
     private sealed class ColorEntryDefinition
     {
-        public string Name;
-        public Color Value;
+        public ColorEntryDefinition(string name, Color value)
+        {
+            Name = name;
+            Value = value;
+        }
+
+        public string Name { get; }
+        public Color Value { get; }
     }
 }

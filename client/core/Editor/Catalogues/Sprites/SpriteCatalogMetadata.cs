@@ -82,6 +82,9 @@ public sealed class SpriteCatalogMetadata
 
     public void SetTime(float time)
     {
+        if (float.IsFinite(time) == false || time <= 0f)
+            throw new ArgumentOutOfRangeException(nameof(time), time, "Animation time must be finite and positive.");
+
         Time = time;
     }
 
@@ -92,6 +95,10 @@ public sealed class SpriteCatalogMetadata
 
     public void SetFramesPerSecond(float framesPerSecond)
     {
+        if (float.IsFinite(framesPerSecond) == false || framesPerSecond <= 0f)
+            throw new ArgumentOutOfRangeException(nameof(framesPerSecond), framesPerSecond,
+                "Frames per second must be finite and positive.");
+
         FramesPerSecond = framesPerSecond;
     }
 
@@ -206,6 +213,10 @@ public sealed class SpriteCatalogMetadata
     // The speed of the file itself removes the entry: the tag follows the file again.
     public void SetFramesPerSecond(string tag, float framesPerSecond)
     {
+        if (float.IsFinite(framesPerSecond) == false || framesPerSecond <= 0f)
+            throw new ArgumentOutOfRangeException(nameof(framesPerSecond), framesPerSecond,
+                "Frames per second must be finite and positive.");
+
         _tagSpeeds.RemoveAll(speed => string.Equals(speed.Tag, tag, StringComparison.Ordinal));
 
         if (Mathf.Approximately(framesPerSecond, FramesPerSecond) == true)

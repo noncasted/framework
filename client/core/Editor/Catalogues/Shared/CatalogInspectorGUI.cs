@@ -92,6 +92,19 @@ public static class CatalogInspectorGUI
             return true;
         }
 
+        if (target is TextAsset textAsset &&
+            EditorUtility.IsPersistent(textAsset) &&
+            AssetDatabase.IsMainAsset(textAsset))
+        {
+            var textPath = AssetDatabase.GetAssetPath(textAsset);
+
+            if (string.IsNullOrEmpty(textPath))
+                return false;
+
+            importer = AssetImporter.GetAtPath(textPath);
+            return importer != null;
+        }
+
         if (target is not GameObject gameObject)
             return false;
 

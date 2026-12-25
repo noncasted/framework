@@ -100,6 +100,20 @@ public class ContainerGraphAssetScannerTests
     }
 
     [Test]
+    public void Assets_InUnityIgnoredFolders_AreSkipped()
+    {
+        Write("Source~/Hidden.prefab",
+            Component(10, "Game::Game.View", "  _register:\n  - {fileID: 11}\n"),
+            Component(11, "Game::Game.A"));
+        File.WriteAllText(Path.Combine(_assets, "Source~/Hidden.prefab.meta"),
+            $"fileFormatVersion: 2\nguid: {HeroGuid}\n");
+        Write(".hidden/Ignored.unity", Component(10, "Game::Game.ScopeEntityView"));
+
+        Assert.IsEmpty(ContainerGraphAssetScanner.Scan(_assets));
+        Assert.IsEmpty(ContainerGraphAssetScanner.BuildPrefabMap(_assets));
+    }
+
+    [Test]
     public void Scene_EntityWithoutLists_IsHolder()
     {
         Write("Level.unity", Component(10, "Game::Game.ScopeEntityView"), Component(11, "Game::Game.A"));

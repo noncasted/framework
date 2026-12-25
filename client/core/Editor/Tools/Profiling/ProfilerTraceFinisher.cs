@@ -10,6 +10,13 @@ internal static class ProfilerTraceFinisher
     static ProfilerTraceFinisher()
     {
         EditorApplication.playModeStateChanged += OnPlayModeChanged;
+        AssemblyReloadEvents.beforeAssemblyReload += OnBeforeAssemblyReload;
+    }
+
+    private static void OnBeforeAssemblyReload()
+    {
+        AssemblyReloadEvents.beforeAssemblyReload -= OnBeforeAssemblyReload;
+        EditorApplication.playModeStateChanged -= OnPlayModeChanged;
     }
 
     private static void OnPlayModeChanged(PlayModeStateChange state)

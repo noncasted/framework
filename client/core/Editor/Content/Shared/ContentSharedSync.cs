@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using UnityEditor;
 using UnityEditor.Build;
@@ -145,7 +146,9 @@ public static class ContentSharedSync
             {
                 if (bundle != null)
                 {
-                    AssetDatabase.DeleteAsset(path);
+                    if (AssetDatabase.DeleteAsset(path) == false)
+                        throw new IOException($"[{LogTag}] Failed to delete unused shared content bundle at {path}");
+
                     _log.Info("{Path}: nothing shared, deleted", path);
                     changed = true;
                 }
@@ -155,6 +158,12 @@ public static class ContentSharedSync
 
             if (bundle == null)
             {
+                if (AssetDatabase.LoadMainAssetAtPath(path) != null || File.Exists(CatalogPaths.ToFullPath(path)))
+                {
+                    throw new InvalidOperationException(
+                        $"[{LogTag}] Cannot create shared content bundle at {path}: another file or asset already exists there");
+                }
+
                 bundle = ScriptableObject.CreateInstance<ContentBundle>();
                 AssetDatabase.CreateAsset(bundle, path);
             }

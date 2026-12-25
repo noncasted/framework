@@ -1,3 +1,4 @@
+using System;
 using UnityEditor;
 using UnityEngine;
 
@@ -6,16 +7,18 @@ namespace Internal;
 // Import settings are defined by the folder: manual edits in the inspector are overwritten on reimport.
 public sealed class AudioImportPostprocessor : AssetPostprocessor
 {
-    private static string SoundsFolder => FrameworkSettings.SoundsFolder + "/";
-    private static string MusicFolder => FrameworkSettings.MusicFolder + "/";
+    private static string SoundsFolder => NormalizeFolder(FrameworkSettings.SoundsFolder);
+    private static string MusicFolder => NormalizeFolder(FrameworkSettings.MusicFolder);
 
     // Music can also ship as ready mp3 bytes "*.mp3.bytes" (EncodedAudio) and bypass this importer: for WebGL Unity
     // re-encodes any clip to AAC of at least ~100 kbps.
     private void OnPreprocessAudio()
     {
         var importer = (AudioImporter)assetImporter;
+        var musicFolder = MusicFolder;
+        var soundsFolder = SoundsFolder;
 
-        if (string.IsNullOrEmpty(FrameworkSettings.MusicFolder) == false && assetPath.StartsWith(MusicFolder))
+        if (string.IsNullOrEmpty(musicFolder) == false && assetPath.StartsWith(musicFolder, StringComparison.Ordinal))
         {
             // Decompress On Load would unpack the whole track to PCM, so music stays compressed in memory.
             Apply(importer, false, new AudioImporterSampleSettings
@@ -26,7 +29,7 @@ public sealed class AudioImportPostprocessor : AssetPostprocessor
                 sampleRateSetting = AudioSampleRateSetting.PreserveSampleRate,
             });
         }
-        else if (assetPath.StartsWith(SoundsFolder))
+        else if (string.IsNullOrEmpty(soundsFolder) == false && assetPath.StartsWith(soundsFolder, StringComparison.Ordinal))
         {
             // Short effects are decompressed in advance to play without delay.
             Apply(importer, true, new AudioImporterSampleSettings
@@ -49,8 +52,19 @@ public sealed class AudioImportPostprocessor : AssetPostprocessor
         settings.preloadAudioData = true;
         importer.defaultSampleSettings = settings;
 
-        // Platform overrides would take precedence over the common settings.
+        // Clear known platform overrides so the folder-defined common settings take effect across targets.
         importer.ClearSampleSettingOverride("WebGL");
         importer.ClearSampleSettingOverride("Standalone");
+        importer.ClearSampleSettingOverride("iPhone");
+        importer.ClearSampleSettingOverride("Android");
+    }
+
+    private static string NormalizeFolder(string folder)
+    {
+        if (string.IsNullOrEmpty(folder))
+            return string.Empty;
+
+        var normalized = folder.Replace('\\', '/').TrimEnd('/');
+        return string.IsNullOrEmpty(normalized) ? string.Empty : normalized + "/";
     }
 }

@@ -1,16 +1,13 @@
 using System;
 using System.Collections.Generic;
-using System.IO;
 using Unity.GraphToolkit.Editor;
 using UnityEditor;
 using UnityEngine;
 
 namespace Internal;
 
-/// <summary>
-/// Live Graph Toolkit tree of alive lifetimes from <see cref="LifetimeTracking"/>.
-/// The graph asset is a transient scratch file, not a source of truth.
-/// </summary>
+// Live Graph Toolkit tree of alive lifetimes from LifetimeTracking.
+// The graph asset is a transient scratch file, not a source of truth.
 [Serializable]
 [Graph(AssetExtension)]
 public sealed class LifetimeLiveGraph : Graph
@@ -21,30 +18,29 @@ public sealed class LifetimeLiveGraph : Graph
 
     private const double SyncInterval = 0.5;
 
-    [NonSerialized]
-    private Dictionary<int, LifetimeNode> _nodes;
-
-    [NonSerialized]
-    private int _syncedVersion = -1;
-
-    [NonSerialized]
-    private double _nextSyncAt;
-
-    [NonSerialized]
-    private bool _isSyncing;
-
-    [NonSerialized]
-    private LifetimeCollapsedSet _collapsed;
+    [NonSerialized] private Dictionary<int, LifetimeNode> _nodes;
+    [NonSerialized] private int _syncedVersion = -1;
+    [NonSerialized] private double _nextSyncAt;
+    [NonSerialized] private bool _isEnabled;
+    [NonSerialized] private bool _syncScheduled;
+    [NonSerialized] private bool _isSyncing;
+    [NonSerialized] private LifetimeCollapsedSet _collapsed;
 
     public string Status { get; private set; } = "No lifetimes";
 
     [MenuItem(FrameworkMenu.LifetimeGraph + "Open", priority = FrameworkMenu.GroupPriority)]
     public static void Open()
     {
-        var graph = EnsureGraph();
+        var graph = LifetimeLiveGraphAsset.Ensure();
+
+        if (graph == null)
+            return;
+
         var asset = AssetDatabase.LoadMainAssetAtPath(AssetPath);
 
-        AssetDatabase.OpenAsset(asset);
+        if (asset != null)
+            AssetDatabase.OpenAsset(asset);
+
         graph.ForceSync();
     }
 
@@ -52,6 +48,8 @@ public sealed class LifetimeLiveGraph : Graph
     {
         base.OnEnable();
 
+        _isEnabled = true;
+        _syncScheduled = false;
         _nodes = null;
         _collapsed ??= new LifetimeCollapsedSet();
         _syncedVersion = -1;
@@ -61,7 +59,10 @@ public sealed class LifetimeLiveGraph : Graph
 
     public override void OnDisable()
     {
+        _isEnabled = false;
+        _syncScheduled = false;
         EditorApplication.update -= OnUpdate;
+        EditorApplication.delayCall -= OnDelayedSync;
         _nodes = null;
         base.OnDisable();
     }
@@ -88,8 +89,27 @@ public sealed class LifetimeLiveGraph : Graph
     internal void ToggleCollapsed(int lifetimeId)
     {
         _collapsed.Toggle(lifetimeId);
+        _syncedVersion = -1;
+        ScheduleSync();
+    }
 
-        EditorApplication.delayCall += ForceSync;
+    private void ScheduleSync()
+    {
+        if (_syncScheduled)
+            return;
+
+        _syncScheduled = true;
+        EditorApplication.delayCall += OnDelayedSync;
+    }
+
+    private void OnDelayedSync()
+    {
+        _syncScheduled = false;
+
+        if (_isEnabled == false || GraphWindows.IsDisplayed(this) == false)
+            return;
+
+        Sync();
     }
 
     private void OnUpdate()
@@ -110,19 +130,26 @@ public sealed class LifetimeLiveGraph : Graph
 
     private void Sync()
     {
-        if (_isSyncing == true)
+        if (_isSyncing)
             return;
 
         _isSyncing = true;
-        UndoBeginRecordGraph("Refresh lifetime tree");
 
         try
         {
-            SyncNodes();
+            UndoBeginRecordGraph("Refresh lifetime tree");
+
+            try
+            {
+                SyncNodes();
+            }
+            finally
+            {
+                UndoEndRecordGraph();
+            }
         }
         finally
         {
-            UndoEndRecordGraph();
             _isSyncing = false;
         }
     }
@@ -265,16 +292,5 @@ public sealed class LifetimeLiveGraph : Graph
     {
         var tracking = LifetimeAnalytics.IsEnabled ? "tracking" : "not tracking";
         return $"{alive.Count} alive · {shown} shown · {orphans} orphan(s) · {tracking}";
-    }
-
-    private static LifetimeLiveGraph EnsureGraph()
-    {
-        var directory = Path.GetDirectoryName(Path.Combine(Application.dataPath, "..", AssetPath));
-        Directory.CreateDirectory(directory);
-
-        if (File.Exists(Path.Combine(Application.dataPath, "..", AssetPath)) == true)
-            return GraphDatabase.LoadGraph<LifetimeLiveGraph>(AssetPath);
-
-        return GraphDatabase.CreateGraph<LifetimeLiveGraph>(AssetPath);
     }
 }

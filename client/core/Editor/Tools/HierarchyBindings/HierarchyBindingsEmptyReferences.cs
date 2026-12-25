@@ -40,6 +40,56 @@ internal static class HierarchyBindingsEmptyReferences
         }
     }
 
+    // Checks serialized arrays on bindings for empty arrays or size divergence from a corresponding base prefab.
+    public static void CollectArrayIssues(ObjectBindings bindings, Type generatedType, List<string> problems)
+    {
+        var source = PrefabUtility.GetCorrespondingObjectFromSource(bindings);
+
+        using var serializedObject = new SerializedObject(bindings);
+        using var sourceSerialized = source != null && source != bindings ? new SerializedObject(source) : null;
+
+        foreach (var field in generatedType.GetFields(DeclaredFields))
+        {
+            if (field.IsDefined(typeof(SerializeField)) == false)
+                continue;
+
+            var root = serializedObject.FindProperty(field.Name);
+
+            if (root == null)
+                continue;
+
+            var current = root.Copy();
+            var prefix = root.propertyPath;
+
+            do
+            {
+                if (current.propertyPath != prefix &&
+                    current.propertyPath.StartsWith(prefix + ".", StringComparison.Ordinal) == false)
+                    break;
+
+                if (current.isArray == false || current.propertyType == SerializedPropertyType.String)
+                    continue;
+
+                var sourceProperty = sourceSerialized?.FindProperty(current.propertyPath);
+
+                if (sourceProperty != null &&
+                    sourceProperty.isArray &&
+                    sourceProperty.propertyType != SerializedPropertyType.String &&
+                    current.arraySize != sourceProperty.arraySize)
+                {
+                    problems.Add(
+                        $"array '{current.propertyPath}' has {current.arraySize} elements, " +
+                        $"base prefab has {sourceProperty.arraySize}.");
+                }
+                else if (current.arraySize == 0)
+                {
+                    problems.Add($"array '{current.propertyPath}' is empty. Regenerate.");
+                }
+            }
+            while (current.Next(true));
+        }
+    }
+
     private static void Collect(SerializedProperty root, List<string> empty)
     {
         // The walk is limited to the subtree of the field: everything under it has a path with its prefix.

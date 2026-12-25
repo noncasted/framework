@@ -53,12 +53,7 @@ internal static class PrefabRootResolver
         if (actualType == componentType && actualGuid == componentGuid)
             return componentType;
 
-        _metadataFixes.Add(new MetadataFix
-        {
-            Path = path,
-            ComponentType = actualType,
-            ComponentGuid = actualGuid
-        });
+        _metadataFixes.Add(new MetadataFix(path, actualType, actualGuid));
 
         if (string.IsNullOrEmpty(componentType) == false && actualType != componentType)
             _log.Info("Root type moved: '{Old}' -> '{New}' for {Path}.", componentType, actualType, path);
@@ -106,10 +101,17 @@ internal static class PrefabRootResolver
         _metadataFixes.Clear();
     }
 
-    private struct MetadataFix
+    private readonly struct MetadataFix
     {
-        public string Path;
-        public string ComponentType;
-        public string ComponentGuid;
+        public MetadataFix(string path, string componentType, string componentGuid)
+        {
+            Path = path;
+            ComponentType = componentType;
+            ComponentGuid = componentGuid;
+        }
+
+        public string Path { get; }
+        public string ComponentType { get; }
+        public string ComponentGuid { get; }
     }
 }

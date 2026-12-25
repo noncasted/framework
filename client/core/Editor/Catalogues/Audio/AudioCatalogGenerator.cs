@@ -70,6 +70,7 @@ public static class AudioCatalogGenerator
     private static void GenerateInternal()
     {
         var groups = AudioGroupBuilder.BuildGroups(AudioSourceCollector.CollectSources());
+        AudioCatalogClassGenerator.Validate(groups);
 
         AssetDatabase.StartAssetEditing();
 
@@ -82,9 +83,9 @@ public static class AudioCatalogGenerator
             AssetDatabase.StopAssetEditing();
         }
 
+        AudioCatalogClassGenerator.Generate(groups);
         // The ContentRoot lists the group assets: one written, renamed or deleted changes it.
         ContentRootGenerator.ScheduleGenerate();
-        AudioCatalogClassGenerator.Generate(groups);
         AudioGroupsRegistry.Instance.Invalidate();
         AssetDatabase.SaveAssets();
 

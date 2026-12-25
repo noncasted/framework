@@ -8,8 +8,6 @@ internal static class AudioGroupBuilder
 {
     private const string LogTag = "AudioCatalogGenerator";
 
-    private static readonly ILog _log = Logs.Of(typeof(AudioGroupBuilder));
-
     internal static List<AudioGroupDefinition> BuildGroups(List<ClipSource> sources)
     {
         sources.Sort((left, right) => string.Compare(left.Path, right.Path, StringComparison.Ordinal));
@@ -68,10 +66,17 @@ internal static class AudioGroupBuilder
             {
                 if (usedNames.Contains(key.Name))
                 {
-                    _log.Error("Variation list '{List}' in group '{Group}' clashes with a single clip. Skipping variations.",
-                        key.Name, group.Name);
-                    variations.Add(key.Name, null);
-                    continue;
+                    var clips = new List<string>();
+
+                    foreach (var candidate in group.Properties)
+                    {
+                        if (candidate.Variation != null &&
+                            string.Equals(candidate.Variation.Name, key.Name, StringComparison.Ordinal))
+                            clips.Add(candidate.PropertyName);
+                    }
+
+                    throw new InvalidOperationException(
+                        $"[{LogTag}] Variation list '{key.Name}' in group '{group.Name}' (clips: {string.Join(", ", clips)}) clashes with single clip '{key.Name}'.");
                 }
 
                 variation = new AudioVariationDefinition(key.Name, CatalogNaming.ToFieldName(key.Name));
@@ -79,7 +84,7 @@ internal static class AudioGroupBuilder
                 group.AddVariation(variation);
             }
 
-            variation?.AddEntry(property);
+            variation.AddEntry(property);
         }
 
         foreach (var variation in group.Variations)

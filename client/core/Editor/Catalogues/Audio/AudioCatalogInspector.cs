@@ -38,7 +38,8 @@ public static class AudioCatalogInspector
 
     private static bool IsCatalogTarget(AssetImporter importer)
     {
-        return importer is AudioImporter && AudioCatalogGenerator.IsSourcePath(importer.assetPath);
+        return (importer is AudioImporter && AudioCatalogGenerator.IsSourcePath(importer.assetPath)) ||
+               AudioSourcePaths.IsEncodedPath(importer.assetPath);
     }
 
     private static CatalogStates ResolveStates(IReadOnlyList<AssetImporter> importers)

@@ -44,14 +44,12 @@ public sealed class HierarchyBindingsWindow : EditorWindow
                 throw new InvalidOperationException(
                     $"{bindings.GetType().Name} on '{target.name}' does not derive from a generated class.");
 
-            _existing.Add(new ExistingBindings
-            {
-                Type = type,
-                LayerAssetPath = DeclaringAsset(bindings, _assetPath),
-                IsForeign = IsForeignLayer(bindings, _assetPath),
-                IsSceneService = bindings.IsSceneService,
-                IsEntityComponent = bindings.IsEntityComponent
-            });
+            _existing.Add(new ExistingBindings(
+                type,
+                DeclaringAsset(bindings, _assetPath),
+                IsForeignLayer(bindings, _assetPath),
+                bindings.IsSceneService,
+                bindings.IsEntityComponent));
         }
 
         _bindingsName = HierarchyBindingsNaming.ToIdentifier(target.name);
@@ -120,8 +118,8 @@ public sealed class HierarchyBindingsWindow : EditorWindow
                 return false;
             }
 
-            existing.IsSceneService = EditorGUILayout.Toggle("Is Scene Service", existing.IsSceneService);
-            existing.IsEntityComponent = EditorGUILayout.Toggle("Is Entity Component", existing.IsEntityComponent);
+            existing.SetSceneService(EditorGUILayout.Toggle("Is Scene Service", existing.IsSceneService));
+            existing.SetEntityComponent(EditorGUILayout.Toggle("Is Entity Component", existing.IsEntityComponent));
 
             if (GUILayout.Button("Regenerate") == false)
                 return false;
@@ -200,10 +198,34 @@ public sealed class HierarchyBindingsWindow : EditorWindow
 
     private sealed class ExistingBindings
     {
-        public Type Type;
-        public string LayerAssetPath;
-        public bool IsForeign;
-        public bool IsSceneService;
-        public bool IsEntityComponent;
+        public ExistingBindings(
+            Type type,
+            string layerAssetPath,
+            bool isForeign,
+            bool isSceneService,
+            bool isEntityComponent)
+        {
+            Type = type;
+            LayerAssetPath = layerAssetPath;
+            IsForeign = isForeign;
+            IsSceneService = isSceneService;
+            IsEntityComponent = isEntityComponent;
+        }
+
+        public Type Type { get; }
+        public string LayerAssetPath { get; }
+        public bool IsForeign { get; }
+        public bool IsSceneService { get; private set; }
+        public bool IsEntityComponent { get; private set; }
+
+        public void SetSceneService(bool value)
+        {
+            IsSceneService = value;
+        }
+
+        public void SetEntityComponent(bool value)
+        {
+            IsEntityComponent = value;
+        }
     }
 }

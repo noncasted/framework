@@ -125,7 +125,7 @@ public static class SceneGenerator
 
             if (char.IsLetterOrDigit(c))
             {
-                sb.Append(capitalizeNext ? char.ToUpper(c) : c);
+                sb.Append(capitalizeNext ? char.ToUpperInvariant(c) : c);
                 capitalizeNext = false;
             }
         }

@@ -52,6 +52,11 @@ internal static class ContainerGraphAssetScanner
                 0)
                 continue;
 
+            var assetPath = CatalogPaths.ToAssetPath(projectRoot, file);
+
+            if (CatalogPaths.IsIgnoredByUnity(assetPath))
+                continue;
+
             ParseFile(results, file, projectRoot, resolver, prefabs);
         }
     }
@@ -172,6 +177,7 @@ internal static class ContainerGraphAssetScanner
     internal static Dictionary<string, string> BuildPrefabMap(string assetsRoot)
     {
         var map = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var projectRoot = Path.GetDirectoryName(assetsRoot);
         // A failure to read throws: taken for an empty result, it would delete what the generator did not see.
         var metas = Directory.GetFiles(assetsRoot, "*.prefab.meta", SearchOption.AllDirectories);
 
@@ -179,6 +185,12 @@ internal static class ContainerGraphAssetScanner
 
         foreach (var meta in metas)
         {
+            var prefab = meta.Substring(0, meta.Length - ".meta".Length);
+            var assetPath = CatalogPaths.ToAssetPath(projectRoot, prefab);
+
+            if (CatalogPaths.IsIgnoredByUnity(assetPath))
+                continue;
+
             string guid = null;
 
             // A meta that cannot be read throws: skipping it would drop the entities of its prefab from the map.
@@ -194,8 +206,6 @@ internal static class ContainerGraphAssetScanner
 
             if (string.IsNullOrEmpty(guid))
                 continue;
-
-            var prefab = meta.Substring(0, meta.Length - ".meta".Length);
 
             if (File.Exists(prefab) == false)
                 continue;

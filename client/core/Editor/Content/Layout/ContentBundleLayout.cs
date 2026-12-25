@@ -103,9 +103,9 @@ public sealed class ContentBundleLayout
         foreach (var plan in plans)
         {
             var own = _ownership.Own(plan.Bundle);
-            plan.Scenes.AddRange(own.Where(ContentAssetGraph.IsScene));
-            plan.Assets.AddRange(own.Where(path => ContentAssetGraph.IsScene(path) == false));
-            plan.Roots.AddRange(plan.Bundle.Roots.Where(root => root != null && ContentAssetGraph.IsScene(AssetDatabase.GetAssetPath(root)) == false)
+            plan.AddScenes(own.Where(ContentAssetGraph.IsScene));
+            plan.AddAssets(own.Where(path => ContentAssetGraph.IsScene(path) == false));
+            plan.AddRoots(plan.Bundle.Roots.Where(root => root != null && ContentAssetGraph.IsScene(AssetDatabase.GetAssetPath(root)) == false)
                 .Select(root => AssetDatabase.AssetPathToGUID(AssetDatabase.GetAssetPath(root))));
 
             var fromAssets = Reach(plan.Bundle, plan.Assets, lazyReach);
@@ -115,7 +115,7 @@ public sealed class ContentBundleLayout
             // without a holder: another bundle that needs it too makes it a duplicate.
             foreach (var shared in fromAssets.Keys.Intersect(fromScenes.Keys).OrderBy(path => path, StringComparer.Ordinal).ToArray())
             {
-                plan.Assets.Add(shared);
+                plan.AddAsset(shared);
                 AddOwner(implicitOwners, shared, plan.Bundle, fromAssets[shared]);
                 fromAssets.Remove(shared);
                 fromScenes.Remove(shared);
@@ -123,7 +123,7 @@ public sealed class ContentBundleLayout
 
             foreach (var entry in fromAssets.Concat(fromScenes))
             {
-                plan.Implicit[entry.Key] = entry.Value;
+                plan.SetImplicit(entry.Key, entry.Value);
                 AddOwner(implicitOwners, entry.Key, plan.Bundle, entry.Value);
             }
         }
@@ -212,7 +212,7 @@ public sealed class ContentBundleLayout
     private void AddEntries(ContentBundlePlan plan)
     {
         foreach (var scene in plan.Scenes)
-            plan.SceneEntries.Add(new ContentCatalogSceneEntry(AssetDatabase.AssetPathToGUID(scene), plan.Name, scene));
+            plan.AddSceneEntry(new ContentCatalogSceneEntry(AssetDatabase.AssetPathToGUID(scene), plan.Name, scene));
 
         foreach (var entry in _objectReferences.OrderBy(entry => entry.Key))
         {
@@ -227,7 +227,7 @@ public sealed class ContentBundleLayout
             if (subName == null)
                 _errors.Add($"{entry.Value}: {error}");
             else
-                plan.Objects.Add(new ContentCatalogObjectEntry(guid, localId, plan.Name, subName));
+                plan.AddObject(new ContentCatalogObjectEntry(guid, localId, plan.Name, subName));
         }
     }
 

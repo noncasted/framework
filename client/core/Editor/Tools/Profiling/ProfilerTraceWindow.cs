@@ -102,6 +102,7 @@ public class ProfilerTraceWindow : EditorWindow
                 return;
 
             ProfilerTraceStorage.Clear();
+            _external = null;
             _trace = null;
             _selectedFile = null;
             Refresh();
@@ -147,13 +148,31 @@ public class ProfilerTraceWindow : EditorWindow
                                      .Where(file => string.IsNullOrEmpty(file) == false)
                                      .ToList();
 
+        if (string.IsNullOrEmpty(_external) == false && File.Exists(_external) == false)
+            _external = null;
+
         if (string.IsNullOrEmpty(_external) == false && _files.Contains(_external) == false)
             _files.Insert(0, _external);
 
         if (string.IsNullOrEmpty(_selectedFile) || _files.Contains(_selectedFile) == false)
             _selectedFile = _files.FirstOrDefault();
 
-        _trace = _selectedFile == null ? ProfilerTraceStorage.Last : ProfilerTraceStorage.Load(_selectedFile);
+        if (_selectedFile == null)
+        {
+            _trace = ProfilerTraceStorage.Last;
+        }
+        else
+        {
+            try
+            {
+                _trace = ProfilerTraceStorage.Load(_selectedFile);
+            }
+            catch (Exception exception)
+            {
+                _log.Warning(exception, "Failed to load profiler trace {Path}", _selectedFile);
+                _trace = null;
+            }
+        }
 
         RebuildTracesMenu();
         _axis.Rebuild(_trace);

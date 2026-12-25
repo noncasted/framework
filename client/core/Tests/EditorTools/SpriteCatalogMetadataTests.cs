@@ -219,6 +219,19 @@ public class SpriteCatalogMetadataTests
         Assert.That(metadata.Time, Is.EqualTo(SpriteCatalogMetadata.DefaultTime));
     }
 
+    [TestCase(0f)]
+    [TestCase(-1f)]
+    [TestCase(float.NaN)]
+    [TestCase(float.PositiveInfinity)]
+    public void SetTimeAndFps_InvalidValues_Throw(float value)
+    {
+        var metadata = new SpriteCatalogMetadata();
+
+        Assert.Throws<ArgumentOutOfRangeException>(() => metadata.SetTime(value));
+        Assert.Throws<ArgumentOutOfRangeException>(() => metadata.SetFramesPerSecond(value));
+        Assert.Throws<ArgumentOutOfRangeException>(() => metadata.SetFramesPerSecond("Idle", value));
+    }
+
     private static AssetImporter Importer(string userData)
     {
         var importer = AssetImporter.GetAtPath(HolderPath);

@@ -8,14 +8,12 @@ namespace Internal;
 // Sorts the sources by priority and turns them into groups with unique property names.
 internal static class SpriteGroupBuilder
 {
-    private static readonly ILog _log = Logs.Of(typeof(SpriteGroupBuilder));
-
     internal static List<SpriteGroupDefinition> BuildGroups(List<SpriteSource> sources)
     {
         sources.Sort(CompareSources);
 
         var groups = new Dictionary<string, SpriteGroupDefinition>(StringComparer.Ordinal);
-        var usedNames = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
+        var usedNames = new Dictionary<string, Dictionary<string, string>>(StringComparer.Ordinal);
 
         foreach (var source in sources)
         {
@@ -26,40 +24,48 @@ internal static class SpriteGroupBuilder
                     source.Group,
                     CatalogNaming.ToGroupKey(source.Group) + "Sprites");
                 groups.Add(source.Group, group);
-                usedNames.Add(source.Group, new HashSet<string>(StringComparer.Ordinal));
+                usedNames.Add(source.Group, new Dictionary<string, string>(StringComparer.Ordinal));
             }
+
+            var groupNames = usedNames[source.Group];
 
             if (source.IsMultipleAnimations)
             {
                 // The file's animations are a nested object of the group: Sprites.Game.Players.Grand.IdleFace.
                 // In the group asset the key stays flat ("GrandIdleFace"); it is unique within the group.
-                if (usedNames[source.Group].Add(source.PropertyName) == false)
+                if (groupNames.TryGetValue(source.PropertyName, out var existingPath))
                 {
-                    _log.Error("Duplicate identifier '{Name}' in group '{Group}'. Skipping {Path}.", source.PropertyName,
-                        group.Path, source.Path);
-                    continue;
+                    throw new InvalidOperationException(
+                        $"Duplicate identifier '{source.PropertyName}' in group '{group.Path}' between '{existingPath}' and '{source.Path}'.");
                 }
+
+                groupNames.Add(source.PropertyName, source.Path);
 
                 foreach (var animation in source.BakedAnimations)
                 {
                     var memberName = CatalogNaming.ToGroupName(animation.Name);
-                    var propertyName = source.PropertyName + memberName;
 
-                    if (TryAddProperty(
-                            group,
-                            usedNames[source.Group],
-                            propertyName,
-                            SpriteKind.Animation,
-                            animation.Sprites,
-                            animation.Time,
-                            source.Color,
-                            source.Path))
+                    if (string.IsNullOrEmpty(memberName))
                     {
-                        group.Properties[group.Properties.Count - 1].NestInOwner(
-                            source.PropertyName,
-                            memberName,
-                            CatalogNaming.ToFieldName(memberName));
+                        throw new InvalidOperationException(
+                            $"Identifier is empty for animation '{animation.Name}' in group '{group.Path}': {source.Path}");
                     }
+
+                    var propertyName = source.PropertyName + memberName;
+                    var property = AddProperty(
+                        group,
+                        groupNames,
+                        propertyName,
+                        SpriteKind.Animation,
+                        animation.Sprites,
+                        animation.Time,
+                        source.Color,
+                        source.Path);
+
+                    property.NestInOwner(
+                        source.PropertyName,
+                        memberName,
+                        CatalogNaming.ToFieldName(memberName));
                 }
 
                 continue;
@@ -72,9 +78,15 @@ internal static class SpriteGroupBuilder
 
             if (source.Kind == SpriteKind.Animation)
             {
-                TryAddProperty(
+                if (float.IsFinite(source.Time) == false || source.Time <= 0f)
+                {
+                    throw new InvalidOperationException(
+                        $"Animation sprite has invalid time {source.Time}: {source.Path}");
+                }
+
+                AddProperty(
                     group,
-                    usedNames[source.Group],
+                    groupNames,
                     source.PropertyName,
                     SpriteKind.Animation,
                     sprites,
@@ -91,13 +103,13 @@ internal static class SpriteGroupBuilder
 
                 if (string.IsNullOrEmpty(propertyName))
                 {
-                    _log.Error("Identifier is empty for sprite '{Sprite}' in {Path}", sprite.name, source.Path);
-                    continue;
+                    throw new InvalidOperationException(
+                        $"Identifier is empty for sprite '{sprite.name}' in group '{group.Path}': {source.Path}");
                 }
 
-                TryAddProperty(
+                AddProperty(
                     group,
-                    usedNames[source.Group],
+                    groupNames,
                     propertyName,
                     SpriteKind.Sheet,
                     new[] { sprite },
@@ -137,9 +149,9 @@ internal static class SpriteGroupBuilder
         return string.Compare(left.Path, right.Path, StringComparison.Ordinal);
     }
 
-    private static bool TryAddProperty(
+    private static SpritePropertyDefinition AddProperty(
         SpriteGroupDefinition group,
-        HashSet<string> usedNames,
+        Dictionary<string, string> usedNames,
         string propertyName,
         SpriteKind kind,
         Sprite[] sprites,
@@ -147,21 +159,23 @@ internal static class SpriteGroupBuilder
         Color color,
         string sourcePath)
     {
-        if (usedNames.Add(propertyName) == false)
+        if (usedNames.TryGetValue(propertyName, out var existingPath))
         {
-            _log.Error("Duplicate identifier '{Name}' in group '{Group}'. Skipping lower-priority source {Path}.",
-                propertyName, group.Name, sourcePath);
-            return false;
+            throw new InvalidOperationException(
+                $"Duplicate identifier '{propertyName}' in group '{group.Path}' between '{existingPath}' and '{sourcePath}'.");
         }
 
-        group.AddProperty(new SpritePropertyDefinition(
+        usedNames.Add(propertyName, sourcePath);
+
+        var property = new SpritePropertyDefinition(
             propertyName,
             CatalogNaming.ToFieldName(propertyName),
             kind,
             sprites,
             time,
-            color));
-        return true;
+            color);
+        group.AddProperty(property);
+        return property;
     }
 
     private static string ToSheetPropertyName(string assetPath, string spriteName)

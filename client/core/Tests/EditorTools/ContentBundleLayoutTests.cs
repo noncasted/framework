@@ -201,8 +201,8 @@ public class ContentBundleLayoutTests
         var plan = Lay(ContentTestBundles.Create("Main", holder, AssetDatabase.LoadAssetAtPath<SceneAsset>(scene))).Single();
 
         Assert.AreEqual(new[] { scene }, plan.Scenes.ToArray());
-        Assert.Contains(PathOf(target), plan.Assets, "The lazy target of the scene");
-        Assert.Contains(PathOf(shared), plan.Assets, "Needed by the assets and the scenes: into the assets");
+        CollectionAssert.Contains(plan.Assets, PathOf(target), "The lazy target of the scene");
+        CollectionAssert.Contains(plan.Assets, PathOf(shared), "Needed by the assets and the scenes: into the assets");
         Assert.IsFalse(plan.Implicit.ContainsKey(PathOf(shared)));
         Assert.AreEqual(Guid(target), plan.Objects.Single().Guid);
         Assert.AreEqual(scene, plan.SceneEntries.Single().Path);

@@ -8,6 +8,11 @@ public static class SpritesClassGenerator
 {
     public static string GeneratedFolder => FrameworkSettings.Content("Runtime/Catalogues/Sprites");
 
+    internal static void Validate(IReadOnlyList<SpriteGroupDefinition> groups)
+    {
+        BuildSources(groups);
+    }
+
     internal static void Generate(IReadOnlyList<SpriteGroupDefinition> groups)
     {
         CatalogPaths.EnsureFolder(GeneratedFolder);

@@ -10,13 +10,26 @@ internal static class SpriteCatalogMetadataJson
 {
     internal static SpriteCatalogMetadata Read(JObject catalog)
     {
+        var kind = ParseKind(catalog.Value<string>("kind"));
+        var time = catalog["time"] != null ? catalog.Value<float>("time") : SpriteCatalogMetadata.DefaultTime;
+
+        if (kind == SpriteCatalogKind.Animation && (float.IsFinite(time) == false || time <= 0f))
+            throw new InvalidOperationException($"An animation sprite markup has invalid time: {time}");
+
+        var framesPerSecond = catalog["fps"] != null
+            ? catalog.Value<float>("fps")
+            : SpriteCatalogMetadata.DefaultFramesPerSecond;
+
+        if (float.IsFinite(framesPerSecond) == false || framesPerSecond <= 0f)
+            throw new InvalidOperationException($"A sprite markup has invalid fps: {framesPerSecond}");
+
         return new SpriteCatalogMetadata(
             catalog["included"] != null && catalog.Value<bool>("included"),
             catalog.Value<string>("group") ?? string.Empty,
-            ParseKind(catalog.Value<string>("kind")),
-            catalog["time"] != null ? catalog.Value<float>("time") : SpriteCatalogMetadata.DefaultTime,
+            kind,
+            time,
             ReadColor(catalog["color"]),
-            catalog["fps"] != null ? catalog.Value<float>("fps") : SpriteCatalogMetadata.DefaultFramesPerSecond,
+            framesPerSecond,
             ReadAnimations(catalog["animations"]),
             ReadCustomAnimations(catalog["customAnimations"]),
             ReadTagSpeeds(catalog["tagSpeeds"]),
@@ -127,7 +140,7 @@ internal static class SpriteCatalogMetadataJson
             if (item is not JObject speed)
                 continue;
 
-            speeds.Add(new SpriteCatalogTagSpeed(Required(speed, "tag"), RequiredFloat(speed, "fps")));
+            speeds.Add(new SpriteCatalogTagSpeed(Required(speed, "tag"), RequiredPositiveFloat(speed, "fps")));
         }
 
         return speeds;
@@ -149,7 +162,7 @@ internal static class SpriteCatalogMetadataJson
             clips.Add(new SpriteCatalogClip(
                 Required(clip, "name"),
                 Required(clip, "frames"),
-                RequiredFloat(clip, "time")));
+                RequiredPositiveFloat(clip, "time")));
         }
 
         return clips;
@@ -180,11 +193,16 @@ internal static class SpriteCatalogMetadataJson
                ?? throw new InvalidOperationException($"An entry of the sprite markup has no {key}: {entry}");
     }
 
-    // A speed without its value is read as 0 and baked as the duration of every frame: a broken markup, not a default.
-    private static float RequiredFloat(JObject entry, string key)
+    // A speed or clip duration must be finite and positive; zero or negative values corrupt playback timing.
+    private static float RequiredPositiveFloat(JObject entry, string key)
     {
-        return entry.Value<float?>(key)
-               ?? throw new InvalidOperationException($"An entry of the sprite markup has no {key}: {entry}");
+        var value = entry.Value<float?>(key)
+                    ?? throw new InvalidOperationException($"An entry of the sprite markup has no {key}: {entry}");
+
+        if (float.IsFinite(value) == false || value <= 0f)
+            throw new InvalidOperationException($"An entry of the sprite markup has invalid {key} {value}: {entry}");
+
+        return value;
     }
 
     private static JArray WriteTagSpeeds(IReadOnlyList<SpriteCatalogTagSpeed> speeds)

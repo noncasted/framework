@@ -79,7 +79,10 @@ public static class SpriteMultipleAnimationsGUI
             if (EditorGUI.EndChangeCheck())
             {
                 var speedTag = tag.Name;
-                apply(importers, next => next.SetFramesPerSecond(speedTag, Mathf.Max(framesPerSecond, 0.01f)));
+                var clamped = Mathf.Max(
+                    float.IsFinite(framesPerSecond) ? framesPerSecond : SpriteCatalogMetadata.DefaultFramesPerSecond,
+                    0.01f);
+                apply(importers, next => next.SetFramesPerSecond(speedTag, clamped));
             }
 
             EditorGUILayout.EndHorizontal();

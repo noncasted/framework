@@ -44,7 +44,7 @@ public abstract class CatalogGroupsRegistry
 
         var names = new SortedSet<string>(StringComparer.Ordinal);
 
-        foreach (var group in ReadFile().groups)
+        foreach (var group in ReadFile().Groups)
             names.Add(group);
 
         foreach (var group in DiscoverGroups())
@@ -65,19 +65,17 @@ public abstract class CatalogGroupsRegistry
             return false;
         }
 
-        var file = ReadFile();
-
-        foreach (var existing in file.groups)
+        foreach (var existing in GetGroups())
         {
             if (string.Equals(existing, groupName, StringComparison.OrdinalIgnoreCase))
             {
                 groupName = existing;
-                Invalidate();
                 return true;
             }
         }
 
-        file.groups.Add(groupName);
+        var file = ReadFile();
+        file.AddGroup(groupName);
         WriteFile(file);
         Invalidate();
         return true;
@@ -86,7 +84,7 @@ public abstract class CatalogGroupsRegistry
     // A group loads on Retain by default: the json lists only the preloaded ones (ContentRoot.PreloadedGroups).
     public bool IsPreloaded(string group)
     {
-        _cachedPreloaded ??= new HashSet<string>(ReadFile().preloaded ?? new List<string>(), StringComparer.Ordinal);
+        _cachedPreloaded ??= new HashSet<string>(ReadFile().Preloaded ?? Array.Empty<string>(), StringComparer.Ordinal);
 
         return _cachedPreloaded.Contains(CatalogNaming.ToGroupName(group));
     }
@@ -100,7 +98,7 @@ public abstract class CatalogGroupsRegistry
             return false;
 
         var file = ReadFile();
-        var preloaded = file.preloaded ?? new List<string>();
+        var preloaded = file.Preloaded != null ? new List<string>(file.Preloaded) : new List<string>();
 
         if (isPreloaded)
             preloaded.Add(groupName);
@@ -108,7 +106,7 @@ public abstract class CatalogGroupsRegistry
             preloaded.RemoveAll(name => string.Equals(name, groupName, StringComparison.Ordinal));
 
         preloaded.Sort(StringComparer.Ordinal);
-        file.preloaded = preloaded.Count > 0 ? preloaded : null;
+        file.SetPreloaded(preloaded);
         WriteFile(file);
         Invalidate();
         return true;
@@ -153,9 +151,6 @@ public abstract class CatalogGroupsRegistry
         if (file == null)
             throw new InvalidOperationException($"[{LogTag}] {AssetPath} is empty. Fix or delete the file.");
 
-        file.groups = file.groups?.FindAll(group => string.IsNullOrWhiteSpace(group) == false) ??
-                      new List<string>();
-
         return file;
     }
 
@@ -171,10 +166,41 @@ public abstract class CatalogGroupsRegistry
         AssetDatabase.ImportAsset(AssetPath);
     }
 
-    [Serializable]
     private sealed class RegistryFile
     {
-        public List<string> groups = new();
-        public List<string> preloaded;
+        public RegistryFile()
+        {
+        }
+
+        [JsonConstructor]
+        public RegistryFile(
+            [JsonProperty("groups")] List<string> groups,
+            [JsonProperty("preloaded")] List<string> preloaded)
+        {
+            _groups = groups?.FindAll(group => string.IsNullOrWhiteSpace(group) == false) ?? new List<string>();
+            _preloaded = preloaded;
+        }
+
+        [JsonProperty("groups")]
+        private List<string> _groups = new();
+
+        [JsonProperty("preloaded")]
+        private List<string> _preloaded;
+
+        [JsonIgnore]
+        public IReadOnlyList<string> Groups => _groups;
+
+        [JsonIgnore]
+        public IReadOnlyList<string> Preloaded => _preloaded;
+
+        public void AddGroup(string group)
+        {
+            _groups.Add(group);
+        }
+
+        public void SetPreloaded(List<string> preloaded)
+        {
+            _preloaded = preloaded != null && preloaded.Count > 0 ? preloaded : null;
+        }
     }
 }

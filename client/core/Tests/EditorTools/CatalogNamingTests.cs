@@ -49,6 +49,8 @@ public class CatalogNamingTests
     [TestCase("IsLoaded")]
     [TestCase("Loader")]
     [TestCase("UIAudio")]
+    [TestCase("AudioGroup")]
+    [TestCase("UniTask")]
     public void SoundNamedAsMember_CompilesOrIsRefused(string name)
     {
         var group = new AudioGroupDefinition("UI", "UIAudio");
@@ -111,7 +113,7 @@ public class CatalogNamingTests
 
         foreach (var name in names)
         {
-            var property = new PrefabPropertyDefinition(name, ToFieldName(name), null, null, null);
+            var property = new PrefabPropertyDefinition(name, ToFieldName(name), null, null);
             property.SetGameObjectType();
             group.AddProperty(property);
         }

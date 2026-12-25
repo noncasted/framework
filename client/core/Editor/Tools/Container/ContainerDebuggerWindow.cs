@@ -39,14 +39,7 @@ public class ContainerDebuggerWindow : EditorWindow
         _lifetime?.Terminate();
         _lifetime = new Lifetime();
 
-        try
-        {
-            ContainerRegistryDebug.Changed.Advise(_lifetime, Refresh);
-        }
-        catch (Exception exception)
-        {
-            _log.Exception(exception);
-        }
+        ContainerRegistryDebug.Changed.Advise(_lifetime, Refresh);
 
         EditorApplication.playModeStateChanged += OnPlayModeChanged;
     }

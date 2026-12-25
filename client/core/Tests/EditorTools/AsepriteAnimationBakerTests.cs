@@ -2,12 +2,10 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using System.Text.RegularExpressions;
 using Newtonsoft.Json.Linq;
 using NUnit.Framework;
 using UnityEditor;
 using UnityEngine;
-using UnityEngine.TestTools;
 
 namespace Internal.EditorTests;
 
@@ -116,15 +114,88 @@ public class AsepriteAnimationBakerTests
     }
 
     [Test]
-    public void Bake_CustomOfAMissingTag_LogsAndSkips()
+    public void Bake_CustomOfAMissingTag_Throws()
     {
         var metadata = new SpriteCatalogMetadata();
         metadata.AddCustomAnimation(new SpriteCatalogCustomAnimation("Lost", "Nope", new List<string> { "A" }));
-        LogAssert.Expect(LogType.Error, new Regex("Custom animation 'Lost' .* refers to missing tag 'Nope'"));
 
-        var animations = AsepriteAnimationBaker.Bake(_path, "Game", "Hero", metadata, new HashSet<string>());
+        var exception = Assert.Throws<InvalidOperationException>(() =>
+            AsepriteAnimationBaker.Bake(_path, "Game", "Hero", metadata, new HashSet<string>()));
 
-        Assert.That(animations.Count, Is.EqualTo(2));
+        Assert.That(exception.Message, Does.Contain("Lost"));
+        Assert.That(exception.Message, Does.Contain("Nope"));
+        Assert.That(exception.Message, Does.Contain(_path));
+    }
+
+    [Test]
+    public void Bake_AnimationWithMissingLayer_Throws()
+    {
+        var metadata = new SpriteCatalogMetadata();
+        metadata.AddAnimation(new SpriteCatalogAnimation("Idle", new List<string> { "A", "Ghost" }));
+
+        var exception = Assert.Throws<InvalidOperationException>(() =>
+            AsepriteAnimationBaker.Bake(_path, "Game", "Hero", metadata, new HashSet<string>()));
+
+        Assert.That(exception.Message, Does.Contain("Idle"));
+        Assert.That(exception.Message, Does.Contain("Ghost"));
+        Assert.That(exception.Message, Does.Contain(_path));
+    }
+
+    [TestCase(0f)]
+    [TestCase(-4f)]
+    [TestCase(float.NaN)]
+    public void Bake_InvalidFps_Throws(float fps)
+    {
+        var metadata = new SpriteCatalogMetadata(
+            true,
+            "Game",
+            SpriteCatalogKind.MultipleAnimations,
+            SpriteCatalogMetadata.DefaultTime,
+            SpriteCatalogMetadata.DefaultColor,
+            fps,
+            new List<SpriteCatalogAnimation>(),
+            new List<SpriteCatalogCustomAnimation>(),
+            new List<SpriteCatalogTagSpeed>(),
+            new List<SpriteCatalogClip>());
+
+        var exception = Assert.Throws<InvalidOperationException>(() =>
+            AsepriteAnimationBaker.Bake(_path, "Game", "Hero", metadata, new HashSet<string>()));
+
+        Assert.That(exception.Message, Does.Contain(_path));
+        Assert.That(exception.Message, Does.Contain("Idle"));
+    }
+
+    [Test]
+    public void ValidateBakedPaths_Collision_ThrowsNamingBothSourcesAndBakedPath()
+    {
+        var first = new SpriteSource(
+            "Assets/Art/Game/Hero.ase",
+            "Game",
+            "Hero",
+            SpriteKind.Sheet,
+            true,
+            new SpriteCatalogMetadata(),
+            SpriteCatalogMetadata.DefaultTime,
+            SpriteCatalogMetadata.DefaultColor,
+            0);
+        var second = new SpriteSource(
+            "Assets/Art/Game/Hero.aseprite",
+            "Game",
+            "Hero",
+            SpriteKind.Sheet,
+            true,
+            new SpriteCatalogMetadata(),
+            SpriteCatalogMetadata.DefaultTime,
+            SpriteCatalogMetadata.DefaultColor,
+            0);
+
+        var exception = Assert.Throws<InvalidOperationException>(() =>
+            SpriteGenerator.ValidateBakedPaths(new[] { first, second }));
+
+        var expectedBakedPath = AsepriteAnimationBaker.GetBakedPath("Game", "Hero");
+        Assert.That(exception.Message, Does.Contain(first.Path));
+        Assert.That(exception.Message, Does.Contain(second.Path));
+        Assert.That(exception.Message, Does.Contain(expectedBakedPath));
     }
 
     // An empty result would be taken for a file without animations and delete its textures.

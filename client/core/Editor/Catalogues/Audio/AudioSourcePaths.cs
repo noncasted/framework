@@ -44,7 +44,8 @@ internal static class AudioSourcePaths
     // A clip shipped as ready mp3 bytes (EncodedAudio): Unity does not re-encode it to AAC for WebGL.
     internal static bool IsEncodedPath(string path)
     {
-        return path.EndsWith(EncodedAudioDecoder.Extension, StringComparison.OrdinalIgnoreCase);
+        return string.IsNullOrEmpty(path) == false &&
+               path.EndsWith(EncodedAudioDecoder.Extension, StringComparison.OrdinalIgnoreCase);
     }
 
     internal static string GetSourceName(string path)

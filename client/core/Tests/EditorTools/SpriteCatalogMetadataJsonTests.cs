@@ -79,4 +79,25 @@ public class SpriteCatalogMetadataJsonTests
     {
         Assert.That(SpriteCatalogMetadataJson.Read(new JObject()).Group, Is.Empty);
     }
+
+    [TestCase(@"{ ""kind"": ""Animation"", ""time"": 0 }")]
+    [TestCase(@"{ ""kind"": ""Animation"", ""time"": -1 }")]
+    [TestCase(@"{ ""fps"": 0 }")]
+    [TestCase(@"{ ""fps"": -12 }")]
+    [TestCase(@"{ ""tagSpeeds"": [ { ""tag"": ""Idle"", ""fps"": 0 } ] }")]
+    [TestCase(@"{ ""tagSpeeds"": [ { ""tag"": ""Idle"", ""fps"": -6 } ] }")]
+    [TestCase(@"{ ""clips"": [ { ""name"": ""Run"", ""frames"": ""0"", ""time"": 0 } ] }")]
+    [TestCase(@"{ ""clips"": [ { ""name"": ""Run"", ""frames"": ""0"", ""time"": -0.5 } ] }")]
+    public void Read_NonPositiveTimeOrFps_Throws(string json)
+    {
+        Assert.Throws<InvalidOperationException>(() => SpriteCatalogMetadataJson.Read(JObject.Parse(json)));
+    }
+
+    [Test]
+    public void Read_LegacySheetWithZeroTime_IsAllowed()
+    {
+        var metadata = SpriteCatalogMetadataJson.Read(JObject.Parse(@"{ ""kind"": ""Sheet"", ""time"": 0 }"));
+
+        Assert.That(metadata.Kind, Is.EqualTo(SpriteCatalogKind.Sheet));
+    }
 }

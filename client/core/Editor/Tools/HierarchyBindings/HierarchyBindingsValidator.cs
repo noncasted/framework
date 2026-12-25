@@ -75,7 +75,7 @@ public static class HierarchyBindingsValidator
                 // The prefab contents are unloaded right after the check, so the context is the asset
                 // itself, and the object inside it is named by its path.
                 var context = assetContext != null ? assetContext : bindings;
-                var location = $"{assetPath} > {PathOf(bindings.transform)} ({bindings.GetType().Name})";
+                var location = $"{assetPath} > {HierarchyBindingsTarget.NamePath(bindings.gameObject)} ({bindings.GetType().Name})";
 
                 foreach (var problem in problems)
                     Debug.LogError($"[{LogTag}] {location}: {problem}", context);
@@ -139,6 +139,8 @@ public static class HierarchyBindingsValidator
         foreach (var path in empty)
             problems.Add($"reference '{path}' is null. The object or component is " +
                          "missing (removed in a variant, renamed or deleted without Regenerate).");
+
+        HierarchyBindingsEmptyReferences.CollectArrayIssues(bindings, generatedType, problems);
     }
 
     private static void ValidateEntityRegistration(ObjectBindings bindings, List<string> problems)
@@ -197,16 +199,71 @@ public static class HierarchyBindingsValidator
         if (hash != bindings.StructureHash)
             problems.Add($"structure is stale (stored {bindings.StructureHash}, live {hash}). " +
                          "The hierarchy changed after generation: Regenerate.");
+
+        using var serializedObject = new SerializedObject(bindings);
+        ValidateNodeArrays(serializedObject, null, node, problems);
     }
 
-    private static string PathOf(Transform target)
+    private static void ValidateNodeArrays(
+        SerializedObject serializedObject,
+        SerializedProperty parent,
+        HierarchyBindingsNode node,
+        List<string> problems)
     {
-        var names = new List<string>();
+        foreach (var field in node.Fields)
+        {
+            if (field.IsArray == false)
+                continue;
 
-        for (var current = target; current != null; current = current.parent)
-            names.Add(current.name);
+            var property = Find(serializedObject, parent, field.FieldName);
 
-        names.Reverse();
-        return string.Join("/", names);
+            if (property == null || property.isArray == false || property.propertyType == SerializedPropertyType.String)
+                continue;
+
+            if (property.arraySize != field.Targets.Count)
+            {
+                problems.Add(
+                    $"array '{property.propertyPath}' has {property.arraySize} elements, " +
+                    $"expected {field.Targets.Count}. Regenerate.");
+            }
+        }
+
+        foreach (var child in node.Children)
+        {
+            var property = Find(serializedObject, parent, child.FieldName);
+
+            if (property == null)
+                continue;
+
+            if (child.IsArray == false)
+            {
+                ValidateNodeArrays(serializedObject, property, child, problems);
+                continue;
+            }
+
+            if (property.isArray == false || property.propertyType == SerializedPropertyType.String)
+                continue;
+
+            if (property.arraySize != child.Elements.Count)
+            {
+                problems.Add(
+                    $"array '{property.propertyPath}' has {property.arraySize} elements, " +
+                    $"expected {child.Elements.Count}. Regenerate.");
+                continue;
+            }
+
+            for (var i = 0; i < child.Elements.Count; i++)
+                ValidateNodeArrays(serializedObject, property.GetArrayElementAtIndex(i), child.Elements[i], problems);
+        }
+    }
+
+    private static SerializedProperty Find(
+        SerializedObject serializedObject,
+        SerializedProperty parent,
+        string fieldName)
+    {
+        return parent == null
+            ? serializedObject.FindProperty(fieldName)
+            : parent.FindPropertyRelative(fieldName);
     }
 }

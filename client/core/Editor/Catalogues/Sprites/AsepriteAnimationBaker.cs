@@ -25,39 +25,125 @@ public static class AsepriteAnimationBaker
         SpriteCatalogMetadata metadata,
         HashSet<string> writtenPaths)
     {
-        var result = new List<BakedAnimation>();
+        var prepared = Prepare(assetPath, group, fileIdentifier, metadata);
+        return BakePrepared(prepared, writtenPaths);
+    }
+
+    internal static string GetBakedPath(string group, string fileIdentifier)
+    {
+        return $"{BakedFolder}/{group}_{fileIdentifier}.asset";
+    }
+
+    internal static PreparedBake Prepare(
+        string assetPath,
+        string group,
+        string fileIdentifier,
+        SpriteCatalogMetadata metadata)
+    {
         var document = AsepriteDocument.Read(assetPath);
         var requests = AsepriteBakePlan.ResolveRequests(assetPath, document, metadata);
 
         if (requests.Count == 0)
-        {
             throw new InvalidOperationException($"[{LogTag}] No animations to bake in {assetPath}");
-        }
 
         var frames = AsepriteBakePlan.CollectFrames(requests);
         var settings = AsepriteBakeSettings.From(AssetImporter.GetAtPath(assetPath));
-        var bakedPath = $"{BakedFolder}/{group}_{fileIdentifier}.asset";
-        writtenPaths.Add(bakedPath);
-
-        var hash = ComputeHash(assetPath, document, settings, frames);
-        var sprites = AsepriteBakedTexture.LoadIfUpToDate(bakedPath, hash, frames.Count) ??
-                      AsepriteBakedTexture.Write(BakedFolder, bakedPath, hash, fileIdentifier, document, settings, frames);
+        var bakedPath = GetBakedPath(group, fileIdentifier);
+        var placeholders = new List<BakedAnimation>(requests.Count);
 
         foreach (var request in requests)
+        {
+            // A custom animation plays at the speed of its source tag.
+            var framesPerSecond = metadata.GetFramesPerSecond(request.Tag.Name);
+
+            if (float.IsFinite(framesPerSecond) == false || framesPerSecond <= 0f)
+            {
+                throw new InvalidOperationException(
+                    $"[{LogTag}] Invalid FPS {framesPerSecond} for tag '{request.Tag.Name}' in {assetPath}");
+            }
+
+            placeholders.Add(new BakedAnimation(
+                request.Name,
+                Array.Empty<Sprite>(),
+                request.FrameIndices.Length / framesPerSecond));
+        }
+
+        return new PreparedBake(
+            assetPath,
+            fileIdentifier,
+            bakedPath,
+            document,
+            settings,
+            requests,
+            frames,
+            metadata,
+            placeholders);
+    }
+
+    internal static List<BakedAnimation> BakePrepared(PreparedBake prepared, HashSet<string> writtenPaths)
+    {
+        writtenPaths.Add(prepared.BakedPath);
+
+        var hash = ComputeHash(prepared.AssetPath, prepared.Document, prepared.Settings, prepared.Frames);
+        var sprites = AsepriteBakedTexture.LoadIfUpToDate(prepared.BakedPath, hash, prepared.Frames.Count) ??
+                      AsepriteBakedTexture.Write(
+                          BakedFolder,
+                          prepared.BakedPath,
+                          hash,
+                          prepared.FileIdentifier,
+                          prepared.Document,
+                          prepared.Settings,
+                          prepared.Frames);
+
+        var result = new List<BakedAnimation>(prepared.Requests.Count);
+
+        foreach (var request in prepared.Requests)
         {
             var animationSprites = new Sprite[request.FrameIndices.Length];
 
             for (var i = 0; i < animationSprites.Length; i++)
                 animationSprites[i] = sprites[request.FrameIndices[i]];
 
-            // A custom animation plays at the speed of its source tag.
-            var framesPerSecond = metadata.GetFramesPerSecond(request.Tag.Name);
-            var time = framesPerSecond > 0f ? 1f / framesPerSecond : 0f;
-
-            result.Add(new BakedAnimation(request.Name, animationSprites, animationSprites.Length * time));
+            var framesPerSecond = prepared.Metadata.GetFramesPerSecond(request.Tag.Name);
+            result.Add(new BakedAnimation(request.Name, animationSprites, animationSprites.Length / framesPerSecond));
         }
 
         return result;
+    }
+
+    internal sealed class PreparedBake
+    {
+        public PreparedBake(
+            string assetPath,
+            string fileIdentifier,
+            string bakedPath,
+            AsepriteDocument document,
+            AsepriteBakeSettings settings,
+            List<AsepriteBakeRequest> requests,
+            List<AsepriteFrameKey> frames,
+            SpriteCatalogMetadata metadata,
+            List<BakedAnimation> placeholderAnimations)
+        {
+            AssetPath = assetPath;
+            FileIdentifier = fileIdentifier;
+            BakedPath = bakedPath;
+            Document = document;
+            Settings = settings;
+            Requests = requests;
+            Frames = frames;
+            Metadata = metadata;
+            PlaceholderAnimations = placeholderAnimations;
+        }
+
+        public string AssetPath { get; }
+        public string FileIdentifier { get; }
+        public string BakedPath { get; }
+        public AsepriteDocument Document { get; }
+        public AsepriteBakeSettings Settings { get; }
+        public List<AsepriteBakeRequest> Requests { get; }
+        public List<AsepriteFrameKey> Frames { get; }
+        public SpriteCatalogMetadata Metadata { get; }
+        public List<BakedAnimation> PlaceholderAnimations { get; }
     }
 
     public static void DeleteStale(HashSet<string> writtenPaths)

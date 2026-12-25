@@ -452,6 +452,21 @@ public class HierarchyBindingsBatchTests
         Assert.That(HierarchyBindingsGenerator.Prepare(root, "!!!", MenuNamespace, false, false, out _), Is.False);
     }
 
+    [TestCase("123.Invalid")]
+    [TestCase("Foo Bar")]
+    [TestCase("class")]
+    public void Prepare_NotANamespace_IsRefused(string invalidNamespace)
+    {
+        var shop = MakePrefab(TempRoot + "/Menu/Shop.prefab", _ => { });
+        var root = AssetDatabase.LoadAssetAtPath<GameObject>(shop);
+
+        LogAssert.Expect(LogType.Error, new Regex("is not a C# namespace"));
+
+        Assert.That(HierarchyBindingsGenerator.Prepare(root, "ShopBindings", invalidNamespace, false, false, out _),
+            Is.False);
+        Assert.That(HierarchyBindingsQueue.IsEmpty(), Is.True);
+    }
+
     // Without bindUnchanged the same code binds again only for a stale object.
     [Test]
     public void Prepare_SameCode_BindsOnlyAStaleObject()

@@ -78,14 +78,7 @@ public sealed class ContainerLiveGraph : Graph
         _lifetime?.Terminate();
         _lifetime = new Lifetime();
 
-        try
-        {
-            ContainerRegistryDebug.Changed.Advise(_lifetime, ScheduleRebuild);
-        }
-        catch (Exception exception)
-        {
-            _log.Exception(exception);
-        }
+        ContainerRegistryDebug.Changed.Advise(_lifetime, ScheduleRebuild);
 
         EditorApplication.playModeStateChanged -= OnPlayModeChanged;
         EditorApplication.playModeStateChanged += OnPlayModeChanged;

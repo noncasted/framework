@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Runtime.ExceptionServices;
 using UnityEditor;
 using UnityEditor.Build;
 
@@ -88,6 +89,8 @@ public sealed class ContentBuild : IPlayerBuildStep
 
         // A step whose BeforeLayout threw gets no AfterBundles: its exception is the failure of the build.
         var started = new List<IContentLayoutStep>();
+        var errors = new List<Exception>();
+        ContentBuiltContent result = null;
 
         try
         {
@@ -97,13 +100,36 @@ public sealed class ContentBuild : IPlayerBuildStep
                 started.Add(step);
             }
 
-            return ContentBundleBuilder.Build(ContentBundleLayout.Lay(bundles, build.Excluded).Plans, target, folder, isTypeTree);
+            result = ContentBundleBuilder.Build(ContentBundleLayout.Lay(bundles, build.Excluded).Plans, target, folder, isTypeTree);
+        }
+        catch (Exception exception)
+        {
+            // Rethrown below, after all started steps finish their cleanup.
+            errors.Add(exception);
         }
         finally
         {
             for (var i = started.Count - 1; i >= 0; i--)
-                started[i].AfterBundles(build);
+            {
+                try
+                {
+                    started[i].AfterBundles(build);
+                }
+                catch (Exception exception)
+                {
+                    // One failed cleanup must not skip the others; rethrown below.
+                    errors.Add(exception);
+                }
+            }
         }
+
+        if (errors.Count == 1)
+            ExceptionDispatchInfo.Capture(errors[0]).Throw();
+
+        if (errors.Count > 1)
+            throw new AggregateException($"[ContentBuild] {target} build: {errors.Count} errors", errors);
+
+        return result;
     }
 
     // The ContentBundle assets of these names.

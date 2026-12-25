@@ -17,8 +17,13 @@ internal static class SpriteArtRoots
 
             foreach (var moduleRoot in FrameworkSettings.ModuleRoots)
             {
-                var name = Path.GetFileName(moduleRoot.TrimEnd('/'));
-                Add(roots, moduleRoot.TrimEnd('/') + "/Assets", CatalogNaming.ToGroupName(name), false);
+                var normalized = moduleRoot?.Replace('\\', '/').TrimEnd('/');
+
+                if (string.IsNullOrEmpty(normalized))
+                    continue;
+
+                var name = Path.GetFileName(normalized);
+                Add(roots, normalized + "/Assets", CatalogNaming.ToGroupName(name), false);
             }
 
             return roots;
@@ -61,6 +66,11 @@ internal static class SpriteArtRoots
 
     private static void Add(List<SpriteArtRoot> roots, string folder, string groupPrefix, bool offersFolderGroups)
     {
+        if (string.IsNullOrEmpty(folder))
+            return;
+
+        folder = folder.Replace('\\', '/').TrimEnd('/');
+
         if (string.IsNullOrEmpty(folder))
             return;
 

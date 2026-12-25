@@ -15,6 +15,13 @@ public sealed class ContentBundlePlan
         IsGzip = bundle.IsGzip;
     }
 
+    private readonly List<string> _assets = new();
+    private readonly List<string> _scenes = new();
+    private readonly List<string> _roots = new();
+    private readonly List<ContentCatalogObjectEntry> _objects = new();
+    private readonly List<ContentCatalogSceneEntry> _sceneEntries = new();
+    private readonly Dictionary<string, string> _implicit = new();
+
     // The asset, for the layout only: the bundle build unloads the assets it does not use, the plan keeps what it read.
     internal ContentBundle Bundle { get; }
 
@@ -22,12 +29,47 @@ public sealed class ContentBundlePlan
     public bool IsPreloaded { get; }
     public bool IsGzip { get; }
 
-    public List<string> Assets { get; } = new();
-    public List<string> Scenes { get; } = new();
-    public List<string> Roots { get; } = new();
-    public List<ContentCatalogObjectEntry> Objects { get; } = new();
-    public List<ContentCatalogSceneEntry> SceneEntries { get; } = new();
+    public IReadOnlyList<string> Assets => _assets;
+    public IReadOnlyList<string> Scenes => _scenes;
+    public IReadOnlyList<string> Roots => _roots;
+    public IReadOnlyList<ContentCatalogObjectEntry> Objects => _objects;
+    public IReadOnlyList<ContentCatalogSceneEntry> SceneEntries => _sceneEntries;
 
     // The assets the engine copies into the bundle (no other bundle holds them), with the asset that needs each first.
-    public Dictionary<string, string> Implicit { get; } = new();
+    public IReadOnlyDictionary<string, string> Implicit => _implicit;
+
+    internal void AddAsset(string path)
+    {
+        _assets.Add(path);
+    }
+
+    internal void AddAssets(IEnumerable<string> paths)
+    {
+        _assets.AddRange(paths);
+    }
+
+    internal void AddScenes(IEnumerable<string> paths)
+    {
+        _scenes.AddRange(paths);
+    }
+
+    internal void AddRoots(IEnumerable<string> guids)
+    {
+        _roots.AddRange(guids);
+    }
+
+    internal void AddObject(ContentCatalogObjectEntry entry)
+    {
+        _objects.Add(entry);
+    }
+
+    internal void AddSceneEntry(ContentCatalogSceneEntry entry)
+    {
+        _sceneEntries.Add(entry);
+    }
+
+    internal void SetImplicit(string path, string through)
+    {
+        _implicit[path] = through;
+    }
 }

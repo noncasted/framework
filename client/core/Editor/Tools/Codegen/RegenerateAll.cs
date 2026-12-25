@@ -41,9 +41,14 @@ public static class RegenerateAll
             _log.Warning("The last compile failed: the previous domain is running, type names are read from the script sources.");
 
         if (ColorGenerator.HasCatalog())
+        {
             Step("Colors", ColorGenerator.GenerateNow);
+        }
         else
+        {
+            ColorGenerator.DeleteStale();
             _log.Info("Colors skipped: the project has no ColorCatalog asset.");
+        }
 
         Step("Scenes", SceneGenerator.Generate);
         Step("Sprites", SpriteGenerator.GenerateNow);

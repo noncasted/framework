@@ -1,5 +1,7 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
+using UnityEditor;
 
 namespace Internal;
 
@@ -24,15 +26,30 @@ public static class ContentBuildLog
 
             _log.Info("{Bundle}: {Files}, {Delivery}; {Contents}", bundle.Name, files, delivery, contents);
 
-            var builtIn = BuiltIn(bundle.Plan.Implicit.Keys);
+            var builtIn = BuiltIn(bundle.Plan);
 
             if (builtIn.Count > 0)
                 _log.Warning("{Bundle}: built-in resources in the bundle: {Resources}", bundle.Name, string.Join(", ", builtIn));
         }
     }
 
+    private static IReadOnlyList<string> BuiltIn(ContentBundlePlan plan)
+    {
+        var dependencies = plan.Assets
+            .Concat(plan.Scenes)
+            .Concat(plan.Implicit.Keys)
+            .SelectMany(path => AssetDatabase.GetDependencies(path, false));
+
+        return BuiltIn(dependencies);
+    }
+
     private static IReadOnlyList<string> BuiltIn(IEnumerable<string> paths)
     {
-        return paths.Where(path => path.StartsWith("Resources/unity_builtin_extra") || path.StartsWith("Library/unity default resources")).ToArray();
+        return paths
+            .Where(path => path.StartsWith("Resources/unity_builtin_extra", StringComparison.Ordinal) ||
+                           path.StartsWith("Library/unity default resources", StringComparison.Ordinal))
+            .Distinct(StringComparer.Ordinal)
+            .OrderBy(path => path, StringComparer.Ordinal)
+            .ToArray();
     }
 }

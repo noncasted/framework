@@ -38,7 +38,7 @@ public static class ContentLinkXml
 
         var entries = types
             .Where(type => type.Assembly.IsDynamic == false)
-            .Select(type => (Assembly: type.Assembly.GetName().Name, Line: TypeLine(type.FullName, "preserve=\"nothing\"")))
+            .Select(type => (Assembly: type.Assembly.GetName().Name, Line: TypeLine(type.FullName.Replace('+', '/'), "preserve=\"nothing\"")))
             .Concat(content.SerializedTypes.Select(type => (type.Assembly, Line: TypeLine(type.FullName, "preserve=\"nothing\" serialized=\"true\""))));
 
         var assemblies = entries

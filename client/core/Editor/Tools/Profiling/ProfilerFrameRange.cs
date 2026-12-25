@@ -7,20 +7,40 @@ namespace Internal;
 // Finds the frames of the profiler buffer covered by a trace.
 internal static class ProfilerFrameRange
 {
-    /// <summary>Main thread. Loading runs on it, and dumping all threads bloats the file by an order of magnitude.</summary>
+    internal delegate bool TryGetFrameBounds(int profilerFrame, out long startNs, out long endNs);
+
+    // Main thread. Loading runs on it, and dumping all threads bloats the file by an order of magnitude.
     public const int MainThreadIndex = 0;
 
-    /// <summary>
-    /// Profiler frames covered by the trace, and the offset of their numbers to engine frames.
-    ///
-    /// Computed by the profiler clock: its frame numbering starts at editor startup and
-    /// stands still while recording is off, so the difference between it and <see cref="Time.frameCount"/>
-    /// is not constant, and old frames from a previous recording sit in the buffer as if nothing happened.
-    /// Time, however, is the same on both sides, and binding by it is exact.
-    /// </summary>
+    private static readonly ILog _log = Logs.Of(typeof(ProfilerFrameRange));
+
+    // Profiler frames covered by the trace, and the offset of their numbers to engine frames.
+    // Computed by the profiler clock: its frame numbering starts at editor startup and stands still while
+    // recording is off, so time binding is exact while frame offsets are only a fallback.
     public static bool TryResolveRange(
         ProfilerTraceData trace,
         ProfilerFrameOffsets offsets,
+        out int first,
+        out int last,
+        out int frameOffset)
+    {
+        return TryResolveRange(
+            trace,
+            offsets,
+            ProfilerDriver.firstFrameIndex,
+            ProfilerDriver.lastFrameIndex,
+            TryGetBounds,
+            out first,
+            out last,
+            out frameOffset);
+    }
+
+    internal static bool TryResolveRange(
+        ProfilerTraceData trace,
+        ProfilerFrameOffsets offsets,
+        int oldest,
+        int newest,
+        TryGetFrameBounds getBounds,
         out int first,
         out int last,
         out int frameOffset)
@@ -29,10 +49,7 @@ internal static class ProfilerFrameRange
         last = -1;
         frameOffset = 0;
 
-        var oldest = ProfilerDriver.firstFrameIndex;
-        var newest = ProfilerDriver.lastFrameIndex;
-
-        if (newest < oldest)
+        if (newest < oldest || newest < 0)
             return false;
 
         if (trace.StartNs <= 0L || trace.EndNs <= trace.StartNs)
@@ -40,18 +57,18 @@ internal static class ProfilerFrameRange
 
         for (var frame = newest; frame >= oldest; frame--)
         {
-            if (TryGetBounds(frame, out var startNs, out var endNs) == false)
+            if (getBounds(frame, out var startNs, out var endNs) == false)
                 continue;
 
             // The frame is entirely after the trace: its end has not been reached yet.
             if (startNs > trace.EndNs)
                 continue;
 
-            if (last < 0)
-                last = frame;
-
             if (endNs < trace.StartNs)
                 break;
+
+            if (last < 0)
+                last = frame;
 
             first = frame;
 
@@ -72,11 +89,7 @@ internal static class ProfilerFrameRange
         return true;
     }
 
-    /// <summary>
-    /// Fallback for traces without the profiler clock: from a build or captured before
-    /// time started being recorded. The offset here is approximate - the profiler callback arrives
-    /// a frame or two late - so it does not always converge.
-    /// </summary>
+    // Fallback for traces without the profiler clock: from a build or captured before time started being recorded.
     private static bool TryResolveByFrameCount(
         ProfilerTraceData trace,
         ProfilerFrameOffsets offsets,
@@ -119,8 +132,9 @@ internal static class ProfilerFrameRange
 
             return true;
         }
-        catch (Exception)
+        catch (Exception exception) when (exception is ArgumentOutOfRangeException or InvalidOperationException)
         {
+            _log.Debug("Profiler frame {Frame} is unavailable in the ring buffer: {Error}", profilerFrame, exception.Message);
             return false;
         }
         finally

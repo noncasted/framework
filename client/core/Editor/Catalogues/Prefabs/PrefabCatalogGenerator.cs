@@ -39,6 +39,7 @@ public static class PrefabCatalogGenerator
         PrefabRootResolver.Reset();
 
         var groups = PrefabGroupBuilder.BuildGroups(PrefabSourceCollector.CollectSources());
+        PrefabsCatalogClassGenerator.Validate(groups);
 
         AssetDatabase.StartAssetEditing();
 
@@ -53,9 +54,9 @@ public static class PrefabCatalogGenerator
 
         PrefabRootResolver.ApplyMetadataFixes();
 
+        PrefabsCatalogClassGenerator.Generate(groups);
         // The ContentRoot lists the group assets: one written, renamed or deleted changes it.
         ContentRootGenerator.ScheduleGenerate();
-        PrefabsCatalogClassGenerator.Generate(groups);
         PrefabGroupsRegistry.Instance.Invalidate();
         AssetDatabase.SaveAssets();
 

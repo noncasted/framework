@@ -14,11 +14,17 @@ public class CurrentSceneTab : ProjectToolsTab
     public override void OnEnable()
     {
         EditorSceneManager.sceneOpened += OnSceneOpened;
+        EditorSceneManager.sceneClosed += OnSceneClosed;
+        EditorSceneManager.activeSceneChangedInEditMode += OnActiveSceneChanged;
+        EditorSceneManager.newSceneCreated += OnNewSceneCreated;
     }
 
     public override void OnDisable()
     {
         EditorSceneManager.sceneOpened -= OnSceneOpened;
+        EditorSceneManager.sceneClosed -= OnSceneClosed;
+        EditorSceneManager.activeSceneChangedInEditMode -= OnActiveSceneChanged;
+        EditorSceneManager.newSceneCreated -= OnNewSceneCreated;
     }
 
     protected override void BuildContent(VisualElement parent)
@@ -37,6 +43,21 @@ public class CurrentSceneTab : ProjectToolsTab
     }
 
     private void OnSceneOpened(Scene scene, OpenSceneMode mode)
+    {
+        Refresh();
+    }
+
+    private void OnSceneClosed(Scene scene)
+    {
+        Refresh();
+    }
+
+    private void OnActiveSceneChanged(Scene previous, Scene current)
+    {
+        Refresh();
+    }
+
+    private void OnNewSceneCreated(Scene scene, NewSceneSetup setup, NewSceneMode mode)
     {
         Refresh();
     }

@@ -14,4 +14,8 @@ public sealed class ContentTestTarget : ScriptableObject
     {
         _direct = direct;
     }
+
+    public sealed class Nested : ScriptableObject
+    {
+    }
 }

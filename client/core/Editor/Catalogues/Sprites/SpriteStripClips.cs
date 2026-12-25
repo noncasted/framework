@@ -55,7 +55,7 @@ internal static class SpriteStripClips
             if (names.Add(clip.Name) == false)
                 throw new InvalidOperationException($"{assetPath} has two clips {clip.Name}");
 
-            if (clip.Time <= 0f)
+            if (float.IsFinite(clip.Time) == false || clip.Time <= 0f)
                 throw new InvalidOperationException($"The clip {clip.Name} of {assetPath} has the time {clip.Time}");
 
             if (SpriteClipFrames.TryParse(clip.Frames, file => strips(file).Count, out var frames, out var error) ==

@@ -44,8 +44,7 @@ internal static class PrefabGroupBuilder
                 source.PropertyName,
                 CatalogNaming.ToFieldName(source.PropertyName),
                 source.Prefab,
-                source.ComponentType,
-                ToComponentDisplayName(source.ComponentType)));
+                source.ComponentType));
         }
 
         var result = new List<PrefabGroupDefinition>();
@@ -102,19 +101,5 @@ internal static class PrefabGroupBuilder
 
         CatalogAssemblies.ParseTypeName(property.ComponentType, out var fullName, out var assemblyName);
         property.SetComponentType(fullName.Replace('+', '.'), assemblyName);
-    }
-
-    private static string ToComponentDisplayName(string componentType)
-    {
-        if (string.IsNullOrEmpty(componentType))
-            return "UnityEngine.GameObject";
-
-        var display = componentType;
-        var comma = display.IndexOf(',');
-
-        if (comma > 0)
-            display = display.Substring(0, comma).Trim();
-
-        return display;
     }
 }

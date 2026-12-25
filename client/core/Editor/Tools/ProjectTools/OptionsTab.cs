@@ -70,7 +70,12 @@ public class OptionsTab : ProjectToolsTab
         parent.Add(backendSection);
 
         var platformSection = BuildSubSection("Platform Options");
-        var platformField = new EnumField("Platform Type", options.PlatformOptions.PlatformType);
+        PlatformType storedPlatform;
+
+        using (var serialized = new SerializedObject(options))
+            storedPlatform = (PlatformType)serialized.FindProperty(PlatformPath).intValue;
+
+        var platformField = new EnumField("Platform Type", storedPlatform);
 
         platformField.RegisterValueChangedCallback(e =>
             Write(options, PlatformPath, p => p.intValue = (int)(PlatformType)e.newValue));

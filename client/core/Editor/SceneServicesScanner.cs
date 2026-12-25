@@ -1,4 +1,5 @@
 ﻿using UnityEditor;
+using UnityEditor.SceneManagement;
 using UnityEngine.SceneManagement;
 
 namespace Internal;
@@ -12,8 +13,8 @@ public static class SceneServicesScanner
         {
             var scene = SceneManager.GetSceneAt(i);
 
-            if (scene.isLoaded)
-                HierarchyBindingsEntityViews.SyncSceneServices(scene);
+            if (scene.isLoaded && HierarchyBindingsEntityViews.SyncSceneServices(scene))
+                EditorSceneManager.MarkSceneDirty(scene);
         }
     }
 }

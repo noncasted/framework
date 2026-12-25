@@ -123,6 +123,26 @@ public class ContentBuildTests
         StringAssert.Contains($"<type fullname=\"{typeof(ContentTestManaged).FullName}\" preserve=\"nothing\" />", linkXml, "The asset type in the same assembly");
     }
 
+    [Test]
+    public void LinkXml_NestedScriptableObject_UsesSlashSeparator()
+    {
+        var nestedPath = $"{Folder}/Nested.asset";
+        var nested = ScriptableObject.CreateInstance<ContentTestTarget.Nested>();
+        AssetDatabase.CreateAsset(nested, nestedPath);
+        AssetDatabase.SaveAssets();
+
+        var plan = new ContentBundlePlan(ContentTestBundles.Create("ContentBuildTests", nested));
+        plan.AddAsset(nestedPath);
+        var built = new ContentBuiltBundle(plan, System.Array.Empty<ContentBuiltFile>(), System.Array.Empty<string>());
+        var content = new ContentBuiltContent(new[] { built }, System.Array.Empty<ContentSerializedType>());
+
+        var linkXml = File.ReadAllText(ContentLinkXml.Write(content, ContentLinkXml.Output));
+
+        var expected = typeof(ContentTestTarget.Nested).FullName.Replace('+', '/');
+        StringAssert.Contains($"<type fullname=\"{expected}\" preserve=\"nothing\" />", linkXml);
+        StringAssert.DoesNotContain("+", linkXml);
+    }
+
     [TestCase("GamePlay:GamePlay.Enemies.ChaseEnemyBehaviour", "GamePlay", "GamePlay.Enemies.ChaseEnemyBehaviour")]
     [TestCase("Unity.RenderPipelines.Core.Runtime:UnityEngine.Rendering.AlphaUpscaler/RuntimeResources", "Unity.RenderPipelines.Core.Runtime", "UnityEngine.Rendering.AlphaUpscaler/RuntimeResources")]
     [TestCase("Game:Global", "Game", "Global")]

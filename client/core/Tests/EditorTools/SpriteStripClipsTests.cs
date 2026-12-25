@@ -125,10 +125,13 @@ public class SpriteStripClipsTests
         Assert.Throws<InvalidOperationException>(() => SpriteStripClips.Cut("Strip.png", Strip, clips));
     }
 
-    [Test]
-    public void Cut_ZeroTime_Throws()
+    [TestCase(0f)]
+    [TestCase(-0.5f)]
+    [TestCase(float.NaN)]
+    [TestCase(float.PositiveInfinity)]
+    public void Cut_InvalidTime_Throws(float time)
     {
-        var clips = new[] { new SpriteCatalogClip("Run", "", 0f) };
+        var clips = new[] { new SpriteCatalogClip("Run", "", time) };
 
         Assert.Throws<InvalidOperationException>(() => SpriteStripClips.Cut("Strip.png", Strip, clips));
     }

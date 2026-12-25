@@ -39,6 +39,7 @@ public static class ProfilerFrameCapture
         ProfilerDriver.NewProfilerFrameRecorded += OnProfilerFrameRecorded;
         EditorApplication.playModeStateChanged += OnPlayModeChanged;
         ProfilerTraceStorage.Saved += OnTraceSaved;
+        AssemblyReloadEvents.beforeAssemblyReload += OnBeforeAssemblyReload;
 
         StartRecording();
     }
@@ -139,8 +140,17 @@ public static class ProfilerFrameCapture
         }
         catch (Exception e)
         {
-            _log.Warning("Failed to capture profiler frames: {Error}", e.Message);
+            _log.Warning(e, "Failed to capture profiler frames");
         }
+    }
+
+    private static void OnBeforeAssemblyReload()
+    {
+        AssemblyReloadEvents.beforeAssemblyReload -= OnBeforeAssemblyReload;
+        ProfilerDriver.NewProfilerFrameRecorded -= OnProfilerFrameRecorded;
+        EditorApplication.playModeStateChanged -= OnPlayModeChanged;
+        EditorApplication.update -= WaitForTail;
+        ProfilerTraceStorage.Saved -= OnTraceSaved;
     }
 
     /// <summary>The last recorded frame covered the end of the trace - nothing more to wait for.</summary>

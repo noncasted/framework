@@ -10,14 +10,6 @@ namespace Internal;
 [NoAutoStaticsCleanup]
 public sealed class SpriteGroupsRegistry : CatalogGroupsRegistry
 {
-    private static readonly string[] SourceExtensions =
-    {
-        ".aseprite",
-        ".ase",
-        ".psd",
-        ".png"
-    };
-
     private SpriteGroupsRegistry()
         : base("SpriteGroupsRegistry", FrameworkSettings.Content("Runtime/Catalogues/Sprites/SpriteGroups.json"))
     {
@@ -48,7 +40,7 @@ public sealed class SpriteGroupsRegistry : CatalogGroupsRegistry
 
             foreach (var file in files)
             {
-                if (IsSourceFile(file) == false)
+                if (SpriteSourcePaths.IsSourceFile(file) == false)
                     continue;
 
                 var assetPath = CatalogPaths.ToAssetPath(projectRoot, file);
@@ -73,18 +65,5 @@ public sealed class SpriteGroupsRegistry : CatalogGroupsRegistry
                     yield return metadata.Group;
             }
         }
-    }
-
-    private static bool IsSourceFile(string path)
-    {
-        var extension = Path.GetExtension(path);
-
-        foreach (var sourceExtension in SourceExtensions)
-        {
-            if (extension.Equals(sourceExtension, StringComparison.OrdinalIgnoreCase))
-                return true;
-        }
-
-        return false;
     }
 }

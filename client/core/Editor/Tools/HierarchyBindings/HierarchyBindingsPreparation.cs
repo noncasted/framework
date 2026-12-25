@@ -26,12 +26,19 @@ internal static class HierarchyBindingsPreparation
         bool bindUnchanged = true)
     {
         changed = false;
+        namespaceName ??= string.Empty;
 
         var typeName = HierarchyBindingsGeneratedTypes.ToTypeName(bindingsName);
 
         if (string.IsNullOrEmpty(typeName))
         {
             _log.Error("'{Name}' is not a C# identifier.", bindingsName);
+            return false;
+        }
+
+        if (string.IsNullOrEmpty(namespaceName) == false && CodeIdentifiers.IsNamespace(namespaceName) == false)
+        {
+            _log.Error("'{Namespace}' is not a C# namespace.", namespaceName);
             return false;
         }
 

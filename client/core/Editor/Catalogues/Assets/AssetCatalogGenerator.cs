@@ -38,6 +38,7 @@ public static class AssetCatalogGenerator
     private static void GenerateInternal()
     {
         var groups = AssetGroupBuilder.BuildGroups(AssetSourceCollector.CollectSources());
+        AssetsCatalogClassGenerator.Validate(groups);
 
         AssetDatabase.StartAssetEditing();
 
@@ -50,9 +51,9 @@ public static class AssetCatalogGenerator
             AssetDatabase.StopAssetEditing();
         }
 
+        AssetsCatalogClassGenerator.Generate(groups);
         // The ContentRoot lists the group assets: one written, renamed or deleted changes it.
         ContentRootGenerator.ScheduleGenerate();
-        AssetsCatalogClassGenerator.Generate(groups);
         AssetGroupsRegistry.Instance.Invalidate();
         AssetDatabase.SaveAssets();
 
