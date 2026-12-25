@@ -18,6 +18,8 @@ namespace UnityEngine.Rendering.RenderGraphModule.NativeRenderPassCompiler
             public bool disablePassCulling;
             public bool disablePassMerging;
             public RenderTextureUVOriginStrategy renderTextureUVOriginStrategy;
+            public List<IPassSplitController> passSplitControllers;
+            public List<string> passSplitControllerNames;
         }
 
         internal RenderGraphInputInfo graph;
@@ -32,6 +34,10 @@ namespace UnityEngine.Rendering.RenderGraphModule.NativeRenderPassCompiler
 
         RenderTargetIdentifier[][] m_TempMRTArrays = null;
 
+#if UNITY_ENABLE_CHECKS
+        HashSet<string> m_LoggedMemorylessAcrossNativePasses = new HashSet<string>();
+#endif
+
         internal const int k_EstimatedPassCount = 100;
         internal const int k_MaxSubpass = 8; // Needs to match with RenderPassSetup.h
 
@@ -40,8 +46,26 @@ namespace UnityEngine.Rendering.RenderGraphModule.NativeRenderPassCompiler
         // Contains the index of the non culled passes for native render passes that has at least one pass culled.
         internal NativeList<int> m_NonCulledPassIndicesForRasterPasses;
 
+        // Graph pass index of every forced native render pass break, mapped to the audit to report for it: the cuts
+        // controllers requested, and the boundaries of the grouping a rebuild started from, so rebuilds only divide.
+        // Only populated while SplitNativePassesByUserPolicy is running, so graphs without controllers pay nothing.
+        readonly Dictionary<int, PassBreakAudit> m_ForcedBreaks = new Dictionary<int, PassBreakAudit>();
+        readonly NativePassSplitSet m_PendingSplits = new NativePassSplitSet();
+        readonly PassSplitLookup m_SplitLookup = new PassSplitLookup();
+
+        // A controller asks again for a refused cut on every uncached compile, so each refusal is only logged once.
+        // Capped so pass names that change every frame cannot grow it or keep logging in players.
+        internal const int k_MaxLoggedRefusedCuts = 64;
+        readonly HashSet<(int controllerIndex, string passName)> m_LoggedRefusedCuts = new HashSet<(int controllerIndex, string passName)>();
+
         [NoAutoStaticsCleanup]
         internal static bool s_ForceGenerateAuditsForTests = false;
+
+        internal static bool? s_SupportsMemorylessTexturesOverride;
+        internal static bool? s_CanStoreMemorylessTexturesOverride;
+
+        static bool supportsMemorylessTextures => s_SupportsMemorylessTexturesOverride ?? SystemInfo.supportsMemorylessTextures;
+        static bool canStoreMemorylessTextures => s_CanStoreMemorylessTexturesOverride ?? SystemInfoBridge.canStoreMemorylessTextures;
 
         public NativePassCompiler(RenderGraphCompilationCache cache)
         {
@@ -86,7 +110,8 @@ namespace UnityEngine.Rendering.RenderGraphModule.NativeRenderPassCompiler
         }
 
         public bool Initialize(RenderGraphResourceRegistry resources, List<RenderGraphPass> renderPasses, RenderGraphDebugParams debugParams, string debugName, bool useCompilationCaching,
-            int graphHash, int frameIndex, RenderTextureUVOriginStrategy renderTextureUVOriginStrategy)
+            int graphHash, int frameIndex, RenderTextureUVOriginStrategy renderTextureUVOriginStrategy, List<IPassSplitController> passSplitControllers = null,
+            List<string> passSplitControllerNames = null)
         {
             bool cached = false;
             if (!useCompilationCaching)
@@ -100,6 +125,8 @@ namespace UnityEngine.Rendering.RenderGraphModule.NativeRenderPassCompiler
             graph.disablePassMerging = debugParams.disablePassMerging;
             graph.debugName = debugName;
             graph.renderTextureUVOriginStrategy = renderTextureUVOriginStrategy;
+            graph.passSplitControllers = passSplitControllers;
+            graph.passSplitControllerNames = passSplitControllerNames;
 
             Clear(clearContextData: !useCompilationCaching);
 
@@ -152,6 +179,8 @@ namespace UnityEngine.Rendering.RenderGraphModule.NativeRenderPassCompiler
 
             TryMergeNativePasses();
 
+            SplitNativePassesByUserPolicy();
+
             HandleExtendedFeatureFlags();
 
             FindResourceUsageRangeAndSynchronization();
@@ -170,6 +199,9 @@ namespace UnityEngine.Rendering.RenderGraphModule.NativeRenderPassCompiler
         {
             if (clearContextData)
                 contextData.Clear();
+
+            // Must be cleared before phase 1 runs again, it is only consulted while phase 2 rebuilds the grouping
+            m_ForcedBreaks.Clear();
 
             m_HasSideEffectPassIdCullingStack.Clear();
 
@@ -576,6 +608,11 @@ namespace UnityEngine.Rendering.RenderGraphModule.NativeRenderPassCompiler
                     ref var producerData = ref ctx.passData.ElementAt(unusedVersionedDataRes.writePassId);
                     if (producerData.culled) continue; // Producer has been culled already
 
+                    if (unusedVersionedDataRes.countedAsUnused) continue;
+
+                    // Each unused version decrements its producer's tag exactly once. Skip versions already counted
+                    unusedVersionedDataRes.countedAsUnused = true;
+
                     // Decrement the number of written resources that are used for this pass
                     producerData.tag--;
 
@@ -670,8 +707,23 @@ namespace UnityEngine.Rendering.RenderGraphModule.NativeRenderPassCompiler
                     // There is an native pass currently open, try to add the current graph pass to it
                     else
                     {
-                        var mergeTestResult = graph.disablePassMerging ? new PassBreakAudit(PassBreakReason.PassMergingDisabled, passIdx)
-                                                                       : NativePassData.TryMerge(contextData, activeNativePassId, passIdx);
+                        PassBreakAudit mergeTestResult;
+                        if (graph.disablePassMerging)
+                            mergeTestResult = new PassBreakAudit(PassBreakReason.PassMergingDisabled, passIdx);
+                        else if (TryGetForcedBreak(passIdx, ref passToAdd, out mergeTestResult))
+                        {
+#if UNITY_ENABLE_CHECKS
+                            // Report the compiler's own reason for the current grouping where it would break here anyway, CanMerge has no side effects
+                            if (generatePassBreakAudits)
+                            {
+                                var compilerResult = NativePassData.CanMerge(contextData, activeNativePassId, passIdx);
+                                if (compilerResult.reason != PassBreakReason.Merged)
+                                    mergeTestResult = compilerResult;
+                            }
+#endif
+                        }
+                        else
+                            mergeTestResult = NativePassData.TryMerge(contextData, activeNativePassId, passIdx);
 
                         // Merge failed, close current native render pass and create a new one
                         if (mergeTestResult.reason != PassBreakReason.Merged)
@@ -736,6 +788,232 @@ namespace UnityEngine.Rendering.RenderGraphModule.NativeRenderPassCompiler
 #endif
                 }
             }
+        }
+
+        bool TryGetForcedBreak(int passIdx, ref PassData passToAdd, out PassBreakAudit audit)
+        {
+            audit = default;
+
+            // A non-raster pass breaks the merge on its own
+            if (m_ForcedBreaks.Count == 0 || passToAdd.type != RenderGraphPassType.Raster)
+                return false;
+
+            return m_ForcedBreaks.TryGetValue(passIdx, out audit);
+        }
+
+        // Phase 2 of merging: hand the finished native render passes to the registered controllers and honour the
+        // cut points they request. Controllers are processed one at a time and the grouping is re-derived after each
+        // of them, so every controller only ever looks at real, fully formed native render passes.
+        void SplitNativePassesByUserPolicy()
+        {
+            var controllers = graph.passSplitControllers;
+
+            contextData.passSplitControllerNames = graph.passSplitControllerNames;
+
+            if (controllers == null || controllers.Count == 0)
+                return;
+
+            using (k_SplitNativePassesByUserPolicy.Auto())
+            {
+                contextData.splitPolicyRenderPasses = graph.m_RenderPasses;
+                contextData.splitPolicyResources = graph.m_ResourcesForDebugOnly;
+                contextData.splitPolicyLookup = m_SplitLookup;
+                try
+                {
+                    RunPassSplitControllers(controllers);
+                }
+                finally
+                {
+                    contextData.splitPolicyRenderPasses = null;
+                    contextData.splitPolicyResources = null;
+                    contextData.splitPolicyLookup = null;
+                    m_PendingSplits.Reset();
+                }
+            }
+        }
+
+        void RunPassSplitControllers(List<IPassSplitController> controllers)
+        {
+            for (int controllerIndex = 0; controllerIndex < controllers.Count; ++controllerIndex)
+            {
+                var controller = controllers[controllerIndex];
+                var validNativePassCount = CountValidNativePasses();
+                var requestedCut = false;
+                var nextValidNativePassIdx = 0;
+
+                // Info structs created from here on stay readable until this controller's sweep ends
+                contextData.splitPolicyGeneration++;
+                try
+                {
+                    // The grouping changes between sweeps, so the lookup the info structs index into is rebuilt for each
+                    m_SplitLookup.Build(contextData);
+                    controller.BeginSplit(validNativePassCount);
+
+                    for (int nativePassIdx = 0; nativePassIdx < contextData.nativePassData.Length; ++nativePassIdx)
+                    {
+                        ref var nativePass = ref contextData.nativePassData.ElementAt(nativePassIdx);
+                        if (!nativePass.IsValid())
+                            continue;
+
+                        var validNativePassIdx = nextValidNativePassIdx++;
+
+                        // A native render pass holding a single graph pass has nothing to cut
+                        if (nativePass.numGraphPasses <= 1)
+                            continue;
+
+                        var callToken = m_PendingSplits.BeginNativePass(contextData, nativePassIdx);
+
+                        var mergedPass = new NativePassMergeInfo(contextData, nativePassIdx, contextData.splitPolicyGeneration, validNativePassIdx, validNativePassCount);
+                        controller.SplitNativePass(mergedPass, new NativePassSplitBuilder(m_PendingSplits, nativePassIdx, callToken));
+
+                        requestedCut |= AddPendingCuts(nativePassIdx, controllerIndex);
+                    }
+
+                    // A builder kept from the last call must not be accepted during EndSplit
+                    m_PendingSplits.EndNativePass();
+                    controller.EndSplit();
+                }
+                finally
+                {
+                    // The grouping is about to be rebuilt, so every info struct of this sweep becomes invalid
+                    contextData.splitPolicyGeneration++;
+                    m_PendingSplits.EndNativePass();
+                }
+
+                if (requestedCut)
+                    RebuildNativePasses(controllerIndex);
+            }
+        }
+
+        // Returns true when at least one cut was added, i.e. when the grouping actually has to be rebuilt
+        bool AddPendingCuts(int nativePassIdx, int controllerIndex)
+        {
+            var addedCut = false;
+            foreach (var graphPassId in m_PendingSplits.pendingCuts)
+            {
+                if (m_ForcedBreaks.ContainsKey(graphPassId) || IsCutRefused(nativePassIdx, graphPassId, controllerIndex))
+                    continue;
+
+                m_ForcedBreaks.Add(graphPassId, new PassBreakAudit(PassBreakReason.UserPolicySplit, graphPassId, controllerIndex));
+                addedCut = true;
+            }
+
+            m_PendingSplits.ClearPendingCuts();
+            return addedCut;
+        }
+
+        // Some attachments must stay in tile memory for the whole native render pass, a cut cannot give them storage
+        bool IsCutRefused(int nativePassIdx, int graphPassId, int controllerIndex)
+        {
+            ref readonly var pass = ref contextData.passData.ElementAt(graphPassId);
+            if (pass.extendedFeatureFlags.HasFlag(ExtendedFeatureFlags.MultisampledShaderResolve))
+            {
+                WarnRefusedCut(controllerIndex, graphPassId, "the pass resolves the multisampled attachments on tile, so it must stay in the native render pass that rendered them");
+                return true;
+            }
+
+            ref readonly var nativePass = ref contextData.nativePassData.ElementAt(nativePassIdx);
+            for (int attachmentIdx = 0; attachmentIdx < nativePass.fragments.size; ++attachmentIdx)
+            {
+                var resource = nativePass.fragments[attachmentIdx].resource;
+
+                // Only memoryless requested by an imported surface or a descriptor, the compiler detects its own memoryless resources after the split
+                if (!contextData.UnversionedResourceData(resource).memoryLess)
+                    continue;
+
+                if (IsAttachmentUsed(nativePass.firstGraphPass, graphPassId, resource) && IsAttachmentUsed(graphPassId, nativePass.lastGraphPass + 1, resource))
+                {
+                    WarnRefusedCut(controllerIndex, graphPassId, $"the memoryless attachment '{PassSplitInfoUtils.ResourceName(contextData, resource)}' is used on both sides of the cut and cannot keep its contents across native render passes");
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        bool IsAttachmentUsed(int firstGraphPassId, int endGraphPassId, in ResourceHandle resource)
+        {
+            for (int graphPassId = firstGraphPassId; graphPassId < endGraphPassId; ++graphPassId)
+            {
+                ref readonly var pass = ref contextData.passData.ElementAt(graphPassId);
+                if (pass.culled)
+                    continue;
+
+                foreach (ref readonly var fragment in pass.Fragments(contextData))
+                {
+                    if (fragment.resource.index == resource.index && fragment.resource.type == resource.type)
+                        return true;
+                }
+
+                foreach (ref readonly var fragmentInput in pass.FragmentInputs(contextData))
+                {
+                    if (fragmentInput.resource.index == resource.index && fragmentInput.resource.type == resource.type)
+                        return true;
+                }
+            }
+
+            return false;
+        }
+
+        void WarnRefusedCut(int controllerIndex, int graphPassId, string reason)
+        {
+            if (!RenderGraph.enableValidityChecks)
+                return;
+
+            if (m_LoggedRefusedCuts.Count >= k_MaxLoggedRefusedCuts)
+                return;
+
+            var passName = PassSplitInfoUtils.GraphPassName(contextData, graphPassId);
+            if (!m_LoggedRefusedCuts.Add((controllerIndex, passName)))
+                return;
+
+            Debug.LogWarning($"The pass split controller '{contextData.GetPassSplitControllerName(controllerIndex)}' requested a split before pass '{passName}', which was refused: {reason}.");
+
+            if (m_LoggedRefusedCuts.Count == k_MaxLoggedRefusedCuts)
+                Debug.LogWarning($"{k_MaxLoggedRefusedCuts} refused pass split requests were logged for this render graph, further ones are not logged.");
+        }
+
+        int CountValidNativePasses()
+        {
+            var count = 0;
+            for (int i = 0; i < contextData.nativePassData.Length; ++i)
+            {
+                if (contextData.nativePassData.ElementAt(i).IsValid())
+                    count++;
+            }
+
+            return count;
+        }
+
+        // Re-runs the phase 1 merge loop from scratch instead of performing surgery on the existing NativePassData.
+        // Splitting a native pass by hand would have to undo attachment set merging, subpass descriptor generation
+        // and the depth-at-index-0 handling, i.e. duplicate all of TryMerge in reverse.
+        void RebuildNativePasses(int controllerIndex)
+        {
+            var ctx = contextData;
+
+            // Keep every current boundary, a break that depended on the old grouping must not disappear and let passes
+            // regroup in a way no controller has reviewed. With audits on, the merge loop reports the compiler's own
+            // reason instead wherever the boundary is still needed.
+            for (int nativePassIdx = 1; nativePassIdx < ctx.nativePassData.Length; ++nativePassIdx)
+            {
+                var firstGraphPass = ctx.nativePassData.ElementAt(nativePassIdx).firstGraphPass;
+                m_ForcedBreaks.TryAdd(firstGraphPass, new PassBreakAudit(PassBreakReason.KeptAfterUserPolicySplit, firstGraphPass, controllerIndex));
+            }
+
+            ctx.nativePassData.Clear();
+            ctx.nativeSubPassData.Clear();
+
+            for (int passIdx = 0; passIdx < ctx.passData.Length; ++passIdx)
+            {
+                ref var pass = ref ctx.passData.ElementAt(passIdx);
+                pass.mergeState = PassMergeState.None;
+                pass.nativePassIndex = -1;
+                pass.nativeSubPassIndex = -1;
+                pass.beginNativeSubpass = false;
+            }
+
+            TryMergeNativePasses();
         }
 
         void CollectNonCulledPassIndicesForRasterPasses(int currentPassIdx, int indexSinceLastCulledPass, bool usePreviousNativePass = false, bool clearList = false)
@@ -1169,16 +1447,36 @@ namespace UnityEngine.Rendering.RenderGraphModule.NativeRenderPassCompiler
                     // Find a texture attachment that is storing to find out the orientation for this pass.
                     int attachmentsCount = nativePassData.attachments.size;
                     int firstStoreAttachmentIndex = 0;
+                    bool hasStore = false;
                     TextureUVOriginSelection storeUVOrigin = TextureUVOriginSelection.Unknown;
                     for (int attIdx = 0; attIdx < attachmentsCount; ++attIdx)
                     {
                         ref NativePassAttachment nativePassAttachment = ref nativePassData.attachments[attIdx];
+                        if (nativePassAttachment.handle.type != RenderGraphResourceType.Texture) // Only textures have orientation
+                            continue;
+
+                        ref ResourceUnversionedData resData = ref contextData.UnversionedResourceData(nativePassAttachment.handle);
                         if (nativePassAttachment.storeAction != RenderBufferStoreAction.DontCare)
                         {
-                            if (nativePassAttachment.handle.type == RenderGraphResourceType.Texture) // Only textures have orientation
+                            storeUVOrigin = resData.textureUVOrigin; // Inherit the orientation of the store if we are currently storing to an unknown orientation.
+                            firstStoreAttachmentIndex = attIdx;
+                            hasStore = true;
+                            break;
+                        }
+                    }
+
+                    if (!hasStore)
+                    {
+                        for (int attIdx = 0; attIdx < attachmentsCount; ++attIdx)
+                        {
+                            ref NativePassAttachment nativePassAttachment = ref nativePassData.attachments[attIdx];
+                            if (nativePassAttachment.handle.type != RenderGraphResourceType.Texture)
+                                continue;
+
+                            ref ResourceUnversionedData resData = ref contextData.UnversionedResourceData(nativePassAttachment.handle);
+                            if (resData.textureUVOrigin != TextureUVOriginSelection.Unknown)
                             {
-                                ref ResourceUnversionedData resData = ref contextData.UnversionedResourceData(nativePassAttachment.handle);
-                                storeUVOrigin = resData.textureUVOrigin; // Inherit the orientation of the store if we are currently storing to an unknown orientation.
+                                storeUVOrigin = resData.textureUVOrigin;
                                 firstStoreAttachmentIndex = attIdx;
                                 break;
                             }
@@ -1195,8 +1493,16 @@ namespace UnityEngine.Rendering.RenderGraphModule.NativeRenderPassCompiler
                         if (nativePassAttachment.handle.type == RenderGraphResourceType.Texture)
                         {
                             ref ResourceUnversionedData resData = ref contextData.UnversionedResourceData(nativePassAttachment.handle);
-                            ValidateConflictingUVOrigins(ref nativePassData, ref nativePassAttachment, ref resData, storeUVOrigin, firstStoreAttachmentIndex);
-                            resData.textureUVOrigin = storeUVOrigin;
+                            if (hasStore)
+                            {
+                                ValidateConflictingUVOrigins(ref nativePassData, ref nativePassAttachment, ref resData, storeUVOrigin, firstStoreAttachmentIndex);
+                                if (storeUVOrigin != TextureUVOriginSelection.Unknown)
+                                    resData.textureUVOrigin = storeUVOrigin;
+                            }
+                            else if (resData.textureUVOrigin == TextureUVOriginSelection.Unknown)
+                            {
+                                resData.textureUVOrigin = storeUVOrigin;
+                            }
                         }
                     }
                 }
@@ -1216,24 +1522,21 @@ namespace UnityEngine.Rendering.RenderGraphModule.NativeRenderPassCompiler
             return false;
         }
 
-        // An imported memoryless surface only retains its contents within a single native render pass. The graph does not
-        // own the surface, so it cannot make the contents survive a pass boundary - all it can do is tell the pipeline
-        // that it asked for something the hardware will not give it.
-        [Conditional("UNITY_ENABLE_CHECKS")]
-        void ValidateImportedMemorylessLifetimes()
+        // An imported memoryless surface only retains its contents within a single native render pass. Where the platform
+        // backs memoryless surfaces with memory on demand, the graph falls back to a regular store and load across the pass boundary.
+        void HandleImportedMemorylessLifetimes()
         {
-            if (!RenderGraph.enableValidityChecks)
-                return;
+            bool canStoreMemoryless = canStoreMemorylessTextures;
 
             var textureData = contextData.resources.unversionedData[(int)RenderGraphResourceType.Texture];
             for (int i = 1; i < textureData.Length; ++i)
             {
-                ref readonly var resourceData = ref textureData.ElementAt(i);
+                ref var resourceData = ref textureData.ElementAt(i);
 
                 if (!resourceData.isImported || !resourceData.memoryLess)
                     continue;
 
-                // Unused or culled, nothing to validate.
+                // Unused or culled, nothing to handle.
                 if (resourceData.firstUsePassID < 0 || resourceData.lastUsePassID < 0)
                     continue;
 
@@ -1243,11 +1546,33 @@ namespace UnityEngine.Rendering.RenderGraphModule.NativeRenderPassCompiler
                 if (firstNativePass == lastNativePass)
                     continue;
 
-                var name = graph.m_ResourcesForDebugOnly.GetRenderGraphResourceName(RenderGraphResourceType.Texture, i);
-                Debug.LogWarning($"Imported memoryless resource '{name}' is used from pass '{contextData.GetPassName(resourceData.firstUsePassID)}' to pass '{contextData.GetPassName(resourceData.lastUsePassID)}', which span different native render passes. "
-                    + "A memoryless surface does not retain its contents across a native render pass boundary, so the later pass reads undefined data. "
-                    + "Either avoid the pass break, or render into a resource the render graph owns instead of importing a memoryless one.");
+                if (canStoreMemoryless)
+                    resourceData.memoryLess = false;
+
+                LogImportedMemorylessAcrossNativePasses(i, resourceData.firstUsePassID, resourceData.lastUsePassID, canStoreMemoryless);
             }
+        }
+
+        [Conditional("UNITY_ENABLE_CHECKS")]
+        void LogImportedMemorylessAcrossNativePasses(int resourceIndex, int firstUsePassID, int lastUsePassID, bool canStoreMemoryless)
+        {
+#if UNITY_ENABLE_CHECKS
+            if (!RenderGraph.enableValidityChecks)
+                return;
+
+            var name = graph.m_ResourcesForDebugOnly.GetRenderGraphResourceName(RenderGraphResourceType.Texture, resourceIndex);
+            if (!m_LoggedMemorylessAcrossNativePasses.Add(name))
+                return;
+
+            var usage = $"Imported memoryless resource '{name}' is used from pass '{contextData.GetPassName(firstUsePassID)}' to pass '{contextData.GetPassName(lastUsePassID)}', which span different native render passes. ";
+
+            if (canStoreMemoryless)
+                Debug.Log(usage + "Its contents are stored and loaded across the pass boundary, so it gets backed by regular memory, for all samples if it is multisampled, for as long as the surface exists. "
+                    + "Avoid the pass break to keep the memory savings.");
+            else
+                Debug.LogWarning(usage + "A memoryless surface does not retain its contents across a native render pass boundary, so the later pass reads undefined data. "
+                    + "Avoid the pass break, or don't request memoryless storage for this surface.");
+#endif
         }
 
         void DetectMemoryLessResources()
@@ -1255,12 +1580,10 @@ namespace UnityEngine.Rendering.RenderGraphModule.NativeRenderPassCompiler
             using (k_DetectMemorylessResources.Auto())
             {
                 // No need to go further if we don't support memoryless textures
-                if (!SystemInfo.supportsMemorylessTextures)
+                if (!supportsMemorylessTextures)
                     return;
 
-                // Note: memoryless on an imported resource is imposed by whoever created the surface (PlayerSettings for
-                // the Metal backbuffer depth, the provider for XR eye textures), so the graph cannot retract it here.
-                ValidateImportedMemorylessLifetimes();
+                HandleImportedMemorylessLifetimes();
 
                 // Native renderpasses and create/destroy lists have now been set-up. Detect memoryless resources, i.e resources that are created/destroyed
                 // within the scope of an nrp
@@ -1395,7 +1718,7 @@ namespace UnityEngine.Rendering.RenderGraphModule.NativeRenderPassCompiler
                                 }
                                 else // Imported resource
                                 {
-                                    if (resInfo.clear && !resInfo.memoryLess && resources.forceManualClearOfResource)
+                                    if (resInfo.clear && !resInfo.createdMemoryless && resources.forceManualClearOfResource)
                                     {
                                         haveGfxCommandsBeenAddedToCmd |= resources.ClearResource(rgContext, res.iType, res.index);
                                     }
@@ -1541,7 +1864,7 @@ namespace UnityEngine.Rendering.RenderGraphModule.NativeRenderPassCompiler
                                         currLoadAudit = new LoadAudit(LoadReason.ClearImported);
 #endif
                                 }
-                                else if (resourceData.memoryLess)
+                                else if (resourceData.createdMemoryless)
                                 {
                                     loadAction = RenderBufferLoadAction.DontCare;
 #if UNITY_ENABLE_CHECKS

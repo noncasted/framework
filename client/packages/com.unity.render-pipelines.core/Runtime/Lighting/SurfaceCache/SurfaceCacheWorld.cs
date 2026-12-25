@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Unity.Collections;
 using Unity.Collections.LowLevel.Unsafe;
 using UnityEngine.PathTracing.Core;
 using UnityEngine.Rendering.UnifiedRayTracing;
@@ -62,6 +63,7 @@ namespace UnityEngine.Rendering
                 private Dictionary<int, Handle<Light>> _indexToHandle = new();
                 private bool _gpuDirty = true;
                 private GraphicsBuffer _buffer;
+                private NativeArray<T> _upload;
 
                 internal uint Count => (uint)_list.Count;
                 internal List<T> Values => _list;
@@ -111,13 +113,25 @@ namespace UnityEngine.Rendering
                             _buffer?.Dispose();
                             _buffer = new GraphicsBuffer(GraphicsBuffer.Target.Structured, Math.Max(1, _list.Count), UnsafeUtility.SizeOf<T>());
                         }
-                        cmd.SetBufferData(_buffer, _list);
+
+                        if (!_upload.IsCreated || _upload.Length < _list.Count)
+                        {
+                            if (_upload.IsCreated)
+                                _upload.Dispose();
+                            _upload = new NativeArray<T>(_buffer.count, Allocator.Persistent, NativeArrayOptions.UninitializedMemory);
+                        }
+
+                        for (int i = 0; i < _list.Count; ++i)
+                            _upload[i] = _list[i];
+                        cmd.SetBufferData(_buffer, _upload, 0, 0, _list.Count);
                     }
                 }
 
                 public void Dispose()
                 {
                     _buffer?.Dispose();
+                    if (_upload.IsCreated)
+                        _upload.Dispose();
                 }
             }
 
@@ -305,14 +319,13 @@ namespace UnityEngine.Rendering
             {
                 public static readonly int _EmissiveTriangles = Shader.PropertyToID("_EmissiveTriangles");
                 public static readonly int _EmissiveTriangleCounter = Shader.PropertyToID("_EmissiveTriangleCounter");
-                public static readonly int _SubmeshInstanceId = Shader.PropertyToID("_SubmeshInstanceId");
-                public static readonly int _SubmeshTriangleCount = Shader.PropertyToID("_SubmeshTriangleCount");
                 public static readonly int _SrcTriangles = Shader.PropertyToID("_SrcTriangles");
                 public static readonly int _SrcTriangleCount = Shader.PropertyToID("_SrcTriangleCount");
                 public static readonly int _DstTriangles = Shader.PropertyToID("_DstTriangles");
                 public static readonly int _DstTriangleCount = Shader.PropertyToID("_DstTriangleCount");
                 public static readonly int _RemovedInstanceIds = Shader.PropertyToID("_RemovedInstanceIds");
-                public static readonly int _RemovedInstanceIdCount = Shader.PropertyToID("_RemovedInstanceIdCount");
+                public static readonly int SurfaceCacheEmissiveTriangleAdditionConstants = Shader.PropertyToID("SurfaceCacheEmissiveTriangleAdditionConstants");
+                public static readonly int SurfaceCacheEmissiveTriangleRemovalConstants = Shader.PropertyToID("SurfaceCacheEmissiveTriangleRemovalConstants");
             }
 
             // Dependencies
@@ -337,6 +350,9 @@ namespace UnityEngine.Rendering
 
             // Temporary buffer used during removal of triangles
             GraphicsBuffer _removedInstanceIds;
+
+            readonly ConstantBuffer<SurfaceCacheEmissiveTriangleAdditionConstants> _additionConstants = new();
+            readonly ConstantBuffer<SurfaceCacheEmissiveTriangleRemovalConstants> _removalConstants = new();
 
             public EmissiveTriangleList(ComputeShader additionShader, ComputeShader removalShader)
             {
@@ -441,7 +457,9 @@ namespace UnityEngine.Rendering
                 cmd.SetComputeBufferParam(_removalShader, _removeKernel, ShaderIDs._DstTriangles, _emissiveTrianglesScratch);
                 cmd.SetComputeBufferParam(_removalShader, _removeKernel, ShaderIDs._DstTriangleCount, _emissiveTriangleCounterScratch);
                 cmd.SetComputeBufferParam(_removalShader, _removeKernel, ShaderIDs._RemovedInstanceIds, _removedInstanceIds);
-                cmd.SetComputeIntParam(_removalShader, ShaderIDs._RemovedInstanceIdCount, removedCount);
+                var constants = new SurfaceCacheEmissiveTriangleRemovalConstants { _RemovedInstanceIdCount = (uint)removedCount };
+                _removalConstants.UpdateData(cmd, constants);
+                _removalConstants.Set(cmd, _removalShader, ShaderIDs.SurfaceCacheEmissiveTriangleRemovalConstants);
                 cmd.DispatchCompute(_removalShader, _removeKernel, GraphicsHelpers.DivUp(_emissiveTriangles.count, _removeGroupSize), 1, 1);
 
                 // Swap scratch and active buffers
@@ -459,8 +477,13 @@ namespace UnityEngine.Rendering
                 foreach (int instanceID in _pendingAdds)
                 {
                     int triangleCount = _submeshInstanceTriangleCounts[instanceID];
-                    cmd.SetComputeIntParam(_additionShader, ShaderIDs._SubmeshInstanceId, instanceID);
-                    cmd.SetComputeIntParam(_additionShader, ShaderIDs._SubmeshTriangleCount, triangleCount);
+                    var constants = new SurfaceCacheEmissiveTriangleAdditionConstants
+                    {
+                        _SubmeshInstanceId = (uint)instanceID,
+                        _SubmeshTriangleCount = (uint)triangleCount,
+                    };
+                    _additionConstants.UpdateData(cmd, constants);
+                    _additionConstants.Set(cmd, _additionShader, ShaderIDs.SurfaceCacheEmissiveTriangleAdditionConstants);
                     cmd.DispatchCompute(_additionShader, _addKernel, GraphicsHelpers.DivUp(triangleCount, _addGroupSize), 1, 1);
                 }
             }
@@ -476,6 +499,8 @@ namespace UnityEngine.Rendering
                 _emissiveTriangleCounter?.Dispose();
                 _emissiveTriangleCounterScratch?.Dispose();
                 _removedInstanceIds?.Dispose();
+                _additionConstants.Release();
+                _removalConstants.Release();
             }
         }
 
@@ -505,17 +530,18 @@ namespace UnityEngine.Rendering
 
         private MaterialPool _materialPool;
         private AccelStructAdapter _rayTracingAccelerationStructure;
-        private CubemapRender _cubemapRender;
+        private Texture _environmentCubemap;
+        private int _environmentCubemapHash;
         private float _environmentIntensityMultiplier = 1.0f;
 
         public void Init(RayTracingContext ctx, WorldResourceSet worldResources, ComputeShader emissiveTriangleAdditionShader, ComputeShader emissiveTriangleRemovalShader)
         {
-            Init(ctx, worldResources, emissiveTriangleAdditionShader, emissiveTriangleRemovalShader, GeometryPoolDesc.NewDefault());
+            Init(ctx, worldResources, emissiveTriangleAdditionShader, emissiveTriangleRemovalShader, GeometryPoolDesc.NewDefault(), SystemInfo.maxTextureArraySlices);
         }
 
-        internal void Init(RayTracingContext ctx, WorldResourceSet worldResources, ComputeShader emissiveTriangleAdditionShader, ComputeShader emissiveTriangleRemovalShader, in GeometryPoolDesc geometryPoolDesc)
+        internal void Init(RayTracingContext ctx, WorldResourceSet worldResources, ComputeShader emissiveTriangleAdditionShader, ComputeShader emissiveTriangleRemovalShader, in GeometryPoolDesc geometryPoolDesc, int materialAtlasMaxSliceCount)
         {
-            _materialPool = new MaterialPool(worldResources.SetAlphaChannelShader, worldResources.BlitCubemap, worldResources.BlitGrayScaleCookie);
+            _materialPool = new MaterialPool(worldResources.SetAlphaChannelShader, worldResources.BlitCubemap, worldResources.BlitGrayScaleCookie, materialAtlasMaxSliceCount);
 
             var options = new AccelerationStructureOptions()
             {
@@ -524,18 +550,11 @@ namespace UnityEngine.Rendering
             _rayTracingAccelerationStructure = new AccelStructAdapter(ctx.CreateAccelerationStructure(options), new GeometryPool(geometryPoolDesc, ctx.Resources.geometryPoolKernels, ctx.Resources.copyBuffer));
 
             _emissiveTriangles = new EmissiveTriangleList(emissiveTriangleAdditionShader, emissiveTriangleRemovalShader);
-
-            _cubemapRender = new CubemapRender(worldResources.SkyBoxMesh, worldResources.SixFaceSkyBoxMesh, worldResources.SolidColorShader);
         }
 
         public DirectionalLight? GetDirectionalLight()
         {
             return _lights.DirectionalLight;
-        }
-
-        public void SetEnvironmentMode(CubemapRender.Mode mode)
-        {
-            _cubemapRender.SetMode(mode);
         }
 
         public GraphicsBuffer GetPunctualLightBuffer()
@@ -566,34 +585,34 @@ namespace UnityEngine.Rendering
             return _materialHandleSet.Count;
         }
 
+        internal void GetMaterialAtlasUsage(out AtlasUsage albedo, out AtlasUsage emission, out AtlasUsage transmission)
+        {
+            _materialPool.GetAtlasUsage(out albedo, out emission, out transmission);
+        }
+
         internal int GetTrackedEmissiveTriangleCount()
         {
             return _emissiveTriangles.TrackedTriangleCount;
         }
 
-        public void SetEnvironmentMaterial(Material mat)
+#if UNITY_INCLUDE_TESTS
+        internal List<Vector3> ReadBackMaterialEmissionColors()
         {
-            _cubemapRender.SetMaterial(mat);
-        }
+            using (var cmd = new CommandBuffer())
+            {
+                _materialPool.Build(cmd);
+                Graphics.ExecuteCommandBuffer(cmd);
+            }
 
-        public void SetEnvironmentColor(Color color)
-        {
-            _cubemapRender.SetColor(color);
+            return _materialPool.ReadBackEmissionColors();
         }
+#endif
 
-        public void SetEnvironmentGradientColors(Color skyColor, Color equatorColor, Color groundColor)
+        public void SetEnvironment(Texture cubemap, int contentHash, float intensityMultiplier)
         {
-            _cubemapRender.SetFaceColor(CubemapFace.PositiveX, equatorColor);
-            _cubemapRender.SetFaceColor(CubemapFace.NegativeX, equatorColor);
-            _cubemapRender.SetFaceColor(CubemapFace.PositiveY, skyColor);
-            _cubemapRender.SetFaceColor(CubemapFace.NegativeY, groundColor);
-            _cubemapRender.SetFaceColor(CubemapFace.PositiveZ, equatorColor);
-            _cubemapRender.SetFaceColor(CubemapFace.NegativeZ, equatorColor);
-        }
-
-        public void SetEnvironmentIntensityMultiplier(float multiplier)
-        {
-            _environmentIntensityMultiplier = multiplier;
+            _environmentCubemap = cubemap;
+            _environmentCubemapHash = contentHash;
+            _environmentIntensityMultiplier = intensityMultiplier;
         }
 
         public float GetEnvironmentIntensityMultiplier()
@@ -623,19 +642,18 @@ namespace UnityEngine.Rendering
 
         public Texture GetEnvironmentCubemap()
         {
-            return _cubemapRender.GetCubemap();
+            return _environmentCubemap != null ? _environmentCubemap : CoreUtils.blackCubeTexture;
         }
 
         public int GetEnvironmentCubemapHash()
         {
-            return _cubemapRender.Hash;
+            return _environmentCubemapHash;
         }
 
         public void Dispose()
         {
             _rayTracingAccelerationStructure?.Dispose();
             _materialPool?.Dispose();
-            _cubemapRender?.Dispose();
             _lights.Dispose();
             _emissiveTriangles?.Dispose();
         }
@@ -666,7 +684,11 @@ namespace UnityEngine.Rendering
         public MaterialHandle AddMaterial(in MaterialPool.MaterialDescriptor material, UVChannel albedoAndEmissionUVChannel)
         {
             MaterialHandle handle = _materialHandleSet.Add();
-            _materialPool.AddMaterial(handle.Value, in material, albedoAndEmissionUVChannel);
+            if (!_materialPool.AddMaterial(handle.Value, in material, albedoAndEmissionUVChannel))
+            {
+                _materialHandleSet.Remove(handle);
+                return MaterialHandle.Invalid;
+            }
 
             Debug.Assert(!_trackedMaterials.ContainsKey(handle), "Material handle is already tracked.");
             _trackedMaterials.Add(handle, new MaterialInfo
@@ -677,9 +699,10 @@ namespace UnityEngine.Rendering
             return handle;
         }
 
-        public void UpdateMaterial(MaterialHandle materialHandle, in MaterialPool.MaterialDescriptor material, UVChannel albedoAndEmissionUVChannel)
+        public bool UpdateMaterial(MaterialHandle materialHandle, in MaterialPool.MaterialDescriptor material, UVChannel albedoAndEmissionUVChannel)
         {
-            _materialPool.UpdateMaterial(materialHandle.Value, in material, albedoAndEmissionUVChannel);
+            if (!_materialPool.UpdateMaterial(materialHandle.Value, in material, albedoAndEmissionUVChannel))
+                return false;
 
             // If a material goes from non-emissive to emissive or vice versa,
             // we need to update any instances referencing the material.
@@ -699,6 +722,8 @@ namespace UnityEngine.Rendering
                 }
                 _instancesToRetrack.Clear();
             }
+
+            return true;
         }
 
         void RetrackInstance(InstanceHandle instanceHandle)
@@ -717,18 +742,23 @@ namespace UnityEngine.Rendering
             Mesh mesh,
             Span<MaterialHandle> materials,
             Span<uint> masks,
-            in Matrix4x4 localToWorldMatrix)
+            in Matrix4x4 localToWorldMatrix,
+            int meshLod = 0)
         {
             Debug.Assert(mesh.vertexCount > 0);
             Debug.Assert(mesh.subMeshCount == materials.Length);
             Debug.Assert(mesh.subMeshCount == masks.Length);
+            Debug.Assert(meshLod >= 0 && meshLod < mesh.lodCount);
 
+            Span<uint> validMasks = stackalloc uint[mesh.subMeshCount];
             Span<uint> materialIndices = stackalloc uint[mesh.subMeshCount];
             Span<bool> isOpaque = stackalloc bool[mesh.subMeshCount];
             for (int i = 0; i < materials.Length; ++i)
             {
                 if (materials[i] == MaterialHandle.Invalid)
                     continue;
+
+                validMasks[i] = masks[i];
 
                 bool isTransmissive = false;
                 _materialPool.GetMaterialInfo(materials[i].Value, out materialIndices[i], out isTransmissive);
@@ -738,13 +768,13 @@ namespace UnityEngine.Rendering
             Span<int> subMeshTriangleCounts = stackalloc int[mesh.subMeshCount];
             for (int i = 0; i < subMeshTriangleCounts.Length; ++i)
             {
-                uint indexCount = mesh.GetIndexCount(i);
+                uint indexCount = mesh.GetIndexCount(i, meshLod);
                 Debug.Assert(indexCount % 3 == 0, "Mesh should contain triangles.");
                 subMeshTriangleCounts[i] = (int)(indexCount / 3);
             }
 
             InstanceHandle instance = _instanceHandleSet.Add();
-            _rayTracingAccelerationStructure.AddInstance(instance.Value, mesh, localToWorldMatrix, masks, materialIndices, isOpaque, 0);
+            _rayTracingAccelerationStructure.AddInstance(instance.Value, mesh, localToWorldMatrix, validMasks, materialIndices, isOpaque, 0, meshLod);
             TrackInstance(instance, subMeshTriangleCounts, materials);
             return instance;
         }
@@ -790,13 +820,19 @@ namespace UnityEngine.Rendering
             Span<uint> materialIndices = stackalloc uint[materials.Length];
             for (int i = 0; i < materials.Length; ++i)
             {
+                if (materials[i] == MaterialHandle.Invalid)
+                    continue;
+
                 _materialPool.GetMaterialInfo(materials[i].Value, out materialIndices[i], out bool isTransmissive);
             }
 
             _rayTracingAccelerationStructure.UpdateInstanceMaterialIDs(instance.Value, materialIndices);
 
-            Debug.Assert(_trackedInstances.ContainsKey(instance), "Cannot update an instance that is not tracked.");
-            int[] trackedTriangleCounts = _trackedInstances[instance].SubMeshTriangleCounts;
+            // Terrain instances are not tracked.
+            if (!_trackedInstances.TryGetValue(instance, out var trackedInfo))
+                return;
+
+            int[] trackedTriangleCounts = trackedInfo.SubMeshTriangleCounts;
             Span<int> copiedTriangleCounts = stackalloc int[trackedTriangleCounts.Length];
             trackedTriangleCounts.CopyTo(copiedTriangleCounts);
             UntrackInstance(instance);
@@ -817,8 +853,7 @@ namespace UnityEngine.Rendering
             int subMeshCount = Math.Min(subMeshTriangleCounts.Length, materialHandles.Length);
             for (int subMeshIdx = 0; subMeshIdx < subMeshCount; subMeshIdx++)
             {
-                Debug.Assert(materialHandles[subMeshIdx] != MaterialHandle.Invalid, "Material referenced by instance is invalid");
-                if (!_materialPool.IsEmissive(materialHandles[subMeshIdx].Value, out _))
+                if (materialHandles[subMeshIdx] == MaterialHandle.Invalid || !_materialPool.IsEmissive(materialHandles[subMeshIdx].Value, out _))
                     continue;
 
                 info.SubMeshEmissiveMask[subMeshIdx] = true;
@@ -828,6 +863,9 @@ namespace UnityEngine.Rendering
 
             foreach (var materialHandle in materialHandles)
             {
+                if (materialHandle == MaterialHandle.Invalid)
+                    continue;
+
                 Debug.Assert(_trackedMaterials.ContainsKey(materialHandle), "Cannot reference an untracked material.");
                 _trackedMaterials[materialHandle].Instances.Add(instanceHandle);
             }
@@ -840,6 +878,9 @@ namespace UnityEngine.Rendering
 
             foreach (var materialHandle in info.SubMeshMaterials)
             {
+                if (materialHandle == MaterialHandle.Invalid)
+                    continue;
+
                 Debug.Assert(_trackedMaterials.ContainsKey(materialHandle), "Instance references a material that is not tracked.");
                 _trackedMaterials[materialHandle].Instances.Remove(instanceHandle);
             }
@@ -927,12 +968,11 @@ namespace UnityEngine.Rendering
             _lights.Remove(handle);
         }
 
-        public void Commit(CommandBuffer cmdBuf, ref GraphicsBuffer scratchBuffer, uint envCubemapResolution, UnityEngine.Light sun, out bool viewAndProjectionMatricesChanged)
+        public void Commit(CommandBuffer cmdBuf, ref GraphicsBuffer scratchBuffer)
         {
             Debug.Assert(_rayTracingAccelerationStructure != null);
             _materialPool.Build(cmdBuf);
             _rayTracingAccelerationStructure.Build(cmdBuf, ref scratchBuffer);
-            _cubemapRender.Update(cmdBuf, sun, (int)envCubemapResolution, out viewAndProjectionMatricesChanged);
             _lights.Commit(cmdBuf);
             _emissiveTriangles.Commit(cmdBuf);
         }

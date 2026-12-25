@@ -33,9 +33,14 @@
             "define": "HAS_TEST_FRAMEWORK"
         },
         {
-            "name": "com.unity.modules.uielements",
+            "name": "com.unity.modules.physics",
             "expression": "1.0.0",
-            "define": "ENABLE_UIELEMENTS_MODULE"
+            "define": "ENABLE_PHYSICS_MODULE"
+        },
+        {
+            "name": "com.unity.modules.uielementscontrols",
+            "expression": "1.0.0",
+            "define": "ENABLE_UIELEMENTS_CONTROLS_MODULE"
         },
         {
             "name": "com.unity.modules.nvidia",
@@ -46,6 +51,16 @@
             "name": "com.unity.modules.amd",
             "expression": "1.0.0",
             "define": "ENABLE_AMD_MODULE"
+        },
+        {
+            "name": "com.unity.modules.metalfx",
+            "expression": "1.0.0",
+            "define": "ENABLE_METALFX_MODULE"
+        },
+        {
+            "name": "com.unity.modules.intelxess",
+            "expression": "1.0.0",
+            "define": "ENABLE_INTELXESS_MODULE"
         },
         {
             "name": "com.unity.modules.terrain",

@@ -50,15 +50,25 @@ namespace UnityEngine.Rendering
         // We use a constant to define the debug view arrays to guarantee that they're exactly the same length at compile time
         const int kNumDebugViews = 6;
 
-        // We define a fixed array of GUIContent values here which map to supported debug views within the STP shader code
+        // We define a fixed array of names here which map to supported debug views within the STP shader code
+        static readonly string[] s_DebugViewNames = new string[kNumDebugViews]
+        {
+            "Clipped Input Color",
+            "Log Input Depth",
+            "Reversible Tonemapped Input Color",
+            "Shaped Absolute Input Motion",
+            "Motion Reprojection {R=Prior G=This Sqrt Luma Feedback Diff, B=Offscreen}",
+            "Sensitivity {G=No motion match, R=Responsive, B=Luma}",
+        };
+
         static readonly GUIContent[] s_DebugViewDescriptions = new GUIContent[kNumDebugViews]
         {
-            new GUIContent("Clipped Input Color", "Shows input color clipped to {0 to 1}"),
-            new GUIContent("Log Input Depth", "Shows input depth in log scale"),
-            new GUIContent("Reversible Tonemapped Input Color", "Shows input color after conversion to reversible tonemaped space"),
-            new GUIContent("Shaped Absolute Input Motion", "Visualizes input motion vectors"),
-            new GUIContent("Motion Reprojection {R=Prior G=This Sqrt Luma Feedback Diff, B=Offscreen}", "Visualizes reprojected frame difference"),
-            new GUIContent("Sensitivity {G=No motion match, R=Responsive, B=Luma}", "Visualize pixel sensitivities"),
+            new GUIContent(s_DebugViewNames[0], "Shows input color clipped to {0 to 1}"),
+            new GUIContent(s_DebugViewNames[1], "Shows input depth in log scale"),
+            new GUIContent(s_DebugViewNames[2], "Shows input color after conversion to reversible tonemaped space"),
+            new GUIContent(s_DebugViewNames[3], "Visualizes input motion vectors"),
+            new GUIContent(s_DebugViewNames[4], "Visualizes reprojected frame difference"),
+            new GUIContent(s_DebugViewNames[5], "Visualize pixel sensitivities"),
         };
 
         // Unfortunately we must maintain a sequence of index values that map to the supported debug view indices
@@ -76,7 +86,13 @@ namespace UnityEngine.Rendering
         /// <summary>
         /// Array of debug view descriptions expected to be used in the rendering debugger UI
         /// </summary>
+        [Obsolete("Use debugViewNames instead. #from(7000.0)")]
         public static GUIContent[] debugViewDescriptions { get { return s_DebugViewDescriptions; } }
+
+        /// <summary>
+        /// Array of debug view names expected to be used in the rendering debugger UI
+        /// </summary>
+        public static string[] debugViewNames { get { return s_DebugViewNames; } }
 
         /// <summary>
         /// Array of debug view indices expected to be used in the rendering debugger UI

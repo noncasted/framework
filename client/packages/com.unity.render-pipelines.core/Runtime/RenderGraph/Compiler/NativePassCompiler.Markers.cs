@@ -42,6 +42,15 @@ namespace UnityEngine.Rendering.RenderGraphModule.NativeRenderPassCompiler
             new ProfilerMarker(ProfilerCategory.Render, "Inl_NRPRGComp_TryMergeNativePasses");
 
         /// <summary>
+        /// Marks the user policy phase that hands the merged native render passes to the registered
+        /// IPassSplitController implementations and re-derives the grouping honouring the cut points
+        /// they request. Cost scales with the number of controllers that actually request a cut, each
+        /// of them adding one extra run of the merge loop.
+        /// </summary>
+        internal static readonly ProfilerMarker k_SplitNativePassesByUserPolicy =
+            new ProfilerMarker(ProfilerCategory.Render, "Inl_NRPRGComp_SplitNativePassesByUserPolicy");
+
+        /// <summary>
         /// Marks the forward and backward traversal that computes the first and last use of
         /// each resource. Results drive resource lifetime, async-compute fence placement, and
         /// memoryless eligibility. Cost scales with pass count and total resource reference count.

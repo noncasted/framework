@@ -28,7 +28,7 @@ namespace UnityEngine.Rendering.UnifiedRayTracing
 
             if (accelStruct is HardwareRayTracingAccelStruct hwAccelStruct)
             {
-                cmd.SetRayTracingAccelerationStructure(shader, kernelIndex, Shader.PropertyToID(name + "accelStruct"), hwAccelStruct.accelStruct);
+                cmd.SetRayTracingAccelerationStructure(shader, kernelIndex, AccelStructPropertyIds.Get(name).accelStruct, hwAccelStruct.accelStruct);
             }
             else if (accelStruct is ComputeRayTracingAccelStruct computeAccelStruct)
             {

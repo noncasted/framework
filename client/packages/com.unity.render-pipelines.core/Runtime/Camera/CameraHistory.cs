@@ -174,7 +174,7 @@ namespace UnityEngine.Rendering
             // Simplified for typical history textures:
             // No shadows, no mipmaps, no aniso.
             m_Owner.AllocBuffer(id, count, ref desc, filterMode, TextureWrapMode.Clamp, false, 0, 0, name);
-            return GetCurrentFrameRT(0);
+            return GetCurrentFrameRT(id);
         }
 
         /// <summary>

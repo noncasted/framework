@@ -290,7 +290,7 @@ namespace UnityEngine.Rendering
 
         // Returns every counter name this class registers, in stable enumeration order.
         // Used by GRDProfilerCounterNamesTests to verify the editor-side mirror in
-        // Modules/ProfilerEditor/.../GRDCounterNames.cs has not drifted.
+        // Editor/Modules/ProfilerEditor/.../GRDCounterNames.cs has not drifted.
         internal static string[] GetCounterNamesForValidation()
         {
             var names = new System.Collections.Generic.List<string>(48)

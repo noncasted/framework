@@ -114,6 +114,7 @@ namespace UnityEditor.Rendering
             RefreshEditors();
 
             // Keep track of undo/redo to redraw the inspector when that happens
+            Undo.undoRedoPerformed -= OnUndoRedoPerformed;
             Undo.undoRedoPerformed += OnUndoRedoPerformed;
         }
 
@@ -510,12 +511,13 @@ namespace UnityEditor.Rendering
             m_SerializedObject.Update();
 
             var component = VolumeProfileUtils.CreateNewComponent(type);
-            Undo.RegisterCreatedObjectUndo(component, "Add Volume Override");
 
             // Store this new effect as a subasset so we can reference it safely afterwards
             // Only when we're not dealing with an instantiated asset
             if (EditorUtility.IsPersistent(asset))
                 AssetDatabase.AddObjectToAsset(component, asset);
+
+            Undo.RegisterCreatedObjectUndo(component, "Add Volume Override");
 
             // Grow the list first, then add - that's how serialized lists work in Unity
             m_ComponentsProperty.arraySize++;

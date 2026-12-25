@@ -396,7 +396,7 @@ namespace UnityEngine.Rendering
 
         internal static ProbeVolumeBakingSet GetBakingSetForScene(Dictionary<GUID, ProbeVolumeBakingSetWeakReference> mapping, GUID sceneGuid) { return mapping.GetValueOrDefault(sceneGuid, null)?.Get(); }
         internal static ProbeVolumeBakingSet GetBakingSetForScene(GUID sceneGuid) { return SceneToBakingSet.Instance.GetValueOrDefault(sceneGuid, null)?.Get(); }
-        internal static ProbeVolumeBakingSet GetBakingSetForScene(Scene scene) => GetBakingSetForScene(scene.guid);
+        internal static ProbeVolumeBakingSet GetBakingSetForScene(Scene scene) => GetBakingSetForScene(ProbeReferenceVolume.GetSceneGuid(scene));
 
         internal void SetDefaults()
         {
@@ -639,8 +639,10 @@ namespace UnityEngine.Rendering
                 {
                     var go = new GameObject("ProbeVolumePerSceneData");
                     go.hideFlags |= HideFlags.HideInHierarchy;
-                    var perSceneData = go.AddComponent<ProbeVolumePerSceneData>();
+
+                    // Move before adding the component so OnEnable picks up the GUID of the target scene
                     SceneManager.MoveGameObjectToScene(go, scene);
+                    go.AddComponent<ProbeVolumePerSceneData>();
                 }
             }
         }

@@ -224,7 +224,7 @@ namespace UnityEngine.Rendering
             var debugDisplay = probeRefVolume.probeVolumeDebug;
             if (debugDisplay.realtimeSubdivision)
             {
-                var bakingSet = ProbeVolumeBakingSet.GetBakingSetForScene(sceneToBakingSetMap, gameObject.scene.guid);
+                var bakingSet = ProbeVolumeBakingSet.GetBakingSetForScene(sceneToBakingSetMap, ProbeReferenceVolume.GetSceneGuid(gameObject.scene));
                 if (bakingSet == null)
                     return true;
 

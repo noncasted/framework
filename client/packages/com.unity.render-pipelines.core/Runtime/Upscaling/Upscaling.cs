@@ -183,7 +183,7 @@ namespace UnityEngine.Rendering
         /// <param name="upscalerId">Stable identifier for the upscaler, serialized by render pipeline assets.</param>
         /// <param name="displayName">Name shown for the upscaler in the editor.</param>
         public static void Register<TUpscaler, TOptions>(string upscalerId, string displayName)
-            where TUpscaler : IUpscaler
+            where TUpscaler : IUpscaler, new()
             where TOptions : UpscalerOptions
         {
             Register(typeof(TUpscaler), typeof(TOptions), upscalerId, displayName);
@@ -294,7 +294,7 @@ namespace UnityEngine.Rendering
                 UpscalerOptions? options = optionsNotFound ? null: upscalerOptions[optionsIndex];
 
                 // construct upscaler (always parameterless; options are owned by the framework, not the instance)
-                IUpscaler upscaler = (IUpscaler)Activator.CreateInstance(upscalerType);
+                IUpscaler upscaler = (IUpscaler)Activator.CreateInstance(upscalerType)!;
 
                 // The registered ID is what assets serialize, so an upscaler disagreeing with it would never resolve.
                 if (upscaler.upscalerId != upscalerId)

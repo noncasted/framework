@@ -164,6 +164,23 @@ namespace UnityEngine.Rendering.RenderGraphModule.NativeRenderPassCompiler
         public NativeList<NativePassData> nativePassData;
         public NativeList<SubPassDescriptor> nativeSubPassData; //Tighty packed list of per nrp subpasses
 
+        // Type names of the active pass split controllers, indexed by PassBreakAudit.userPolicyControllerIndex. Owned
+        // by the RenderGraph, which builds it once when it creates its controllers.
+        public List<string> passSplitControllerNames;
+
+        public string GetPassSplitControllerName(int controllerIndex)
+            => passSplitControllerNames != null && (uint)controllerIndex < (uint)passSplitControllerNames.Count ? passSplitControllerNames[controllerIndex] : "";
+
+        // The recorded graph, only set while the pass split controllers run. Unlike passNames and resourceNames it is
+        // available without UNITY_ENABLE_CHECKS, so controllers can match on names in release players.
+        public List<RenderGraphPass> splitPolicyRenderPasses;
+        public RenderGraphResourceRegistry splitPolicyResources;
+        public PassSplitLookup splitPolicyLookup;
+
+        // Identifies the pass split controller sweep in progress. Info structs record it when created and are only valid
+        // while it is unchanged; it is bumped when a sweep starts and again when it ends, never reset.
+        public int splitPolicyGeneration;
+
         // resources can be added as fragment both as input and output so make sure not to add them twice (return true upon new addition)
         public bool TryAddToFragmentList(in TextureAccess access, int listFirstIndex, int numItems, out string errorMessage)
         {

@@ -19,7 +19,7 @@ namespace UnityEngine.Rendering
         private Quaternion m_OriginalCameraRotation;
         private Camera m_CurrentCamera = null;
 
-        GUIContent[] m_CameraNames = null;
+        string[] m_CameraNames = null;
         int[] m_CameraIndices = null;
 
         DebugUI.EnumField m_DebugEntry;
@@ -40,7 +40,7 @@ namespace UnityEngine.Rendering
 
             m_CurrentCameraIndex = GetCameraCount() - 1;
 
-            m_CameraNames = new GUIContent[GetCameraCount()];
+            m_CameraNames = new string[GetCameraCount()];
             m_CameraIndices = new int[GetCameraCount()];
 
             for (int i = 0; i < m_Cameras.Length; ++i)
@@ -48,19 +48,19 @@ namespace UnityEngine.Rendering
                 Camera cam = m_Cameras[i];
                 if (cam != null)
                 {
-                    m_CameraNames[i] = new GUIContent(cam.name);
+                    m_CameraNames[i] = cam.name;
                 }
                 else
                 {
-                    m_CameraNames[i] = new GUIContent("null");
+                    m_CameraNames[i] = "null";
                 }
                 m_CameraIndices[i] = i;
             }
 
-            m_CameraNames[GetCameraCount() - 1] = new GUIContent("Original Camera");
+            m_CameraNames[GetCameraCount() - 1] = "Original Camera";
             m_CameraIndices[GetCameraCount() - 1] = GetCameraCount() - 1;
 
-            m_DebugEntry = new DebugUI.EnumField { displayName = "Camera Switcher", getter = () => m_CurrentCameraIndex, setter = value => SetCameraIndex(value), enumNames = m_CameraNames, enumValues = m_CameraIndices, getIndex = () => m_DebugEntryEnumIndex, setIndex = value => m_DebugEntryEnumIndex = value };
+            m_DebugEntry = new DebugUI.EnumField { displayName = "Camera Switcher", getter = () => m_CurrentCameraIndex, setter = value => SetCameraIndex(value), enumDisplayNames = m_CameraNames, enumValues = m_CameraIndices, getIndex = () => m_DebugEntryEnumIndex, setIndex = value => m_DebugEntryEnumIndex = value };
             var panel = DebugManager.instance.GetPanel("Camera", true);
             panel.children.Add(m_DebugEntry);
         }

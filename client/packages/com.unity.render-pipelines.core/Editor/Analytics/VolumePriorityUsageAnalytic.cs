@@ -51,7 +51,7 @@ namespace UnityEditor.Rendering.Analytics
             if (volume == null)
                 return;
 
-            var sceneGuid = EditorSceneManager.GetActiveScene().guid;
+            var sceneGuid = AssetDatabase.GUIDFromAssetPath(EditorSceneManager.GetActiveScene().path);
             if (sceneGuid.Empty())
                 return;
 

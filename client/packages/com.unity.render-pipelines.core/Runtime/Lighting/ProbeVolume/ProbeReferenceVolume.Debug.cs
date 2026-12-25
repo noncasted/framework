@@ -247,10 +247,15 @@ namespace UnityEngine.Rendering
         Material m_DebugFragmentationMaterial;
         readonly Plane[] m_DebugFrustumPlanes = new Plane[6];
 
+        static Vector4 DebugScreenSize(Camera camera)
+        {
+            return new Vector4(camera.pixelWidth, camera.pixelHeight, 1.0f / camera.pixelWidth, 1.0f / camera.pixelHeight);
+        }
+
         // Scenario blending debug data
-        GUIContent[] m_DebugScenarioNames = new GUIContent[0];
+        string[] m_DebugScenarioNames = new string[0];
         int[] m_DebugScenarioValues = new int[0];
-        GUID m_DebugActiveSceneGuid;
+        ProbeVolumeBakingSet m_DebugActiveBakingSet;
         string m_DebugActiveScenario;
         DebugUI.EnumField m_DebugScenarioField;
 
@@ -737,38 +742,28 @@ namespace UnityEngine.Rendering
                 blendingContainer.children.Add(new DebugUI.IntField { displayName = "Number Of Cells Blended Per Frame", getter = () => instance.numberOfCellsBlendedPerFrame, setter = value => instance.numberOfCellsBlendedPerFrame = value, min = () => 0 });
                 blendingContainer.children.Add(new DebugUI.FloatField { displayName = "Turnover Rate", getter = () => instance.turnoverRate, setter = value => instance.turnoverRate = value, min = () => 0, max = () => 1 });
 
-                void RefreshScenarioNames(GUID guid)
+                void RefreshScenarioNames()
                 {
-                    HashSet<string> allScenarios = new();
-                    foreach (var set in Resources.FindObjectsOfTypeAll<ProbeVolumeBakingSet>())
-                    {
-                        if (!set.HasScene(guid))
-                            continue;
-                        foreach (var scenario in set.lightingScenarios)
-                        {
-                            allScenarios.Add(scenario);
-                        }
-                    }
-
+                    HashSet<string> allScenarios = new(m_CurrentBakingSet.lightingScenarios);
                     allScenarios.Remove(m_CurrentBakingSet.lightingScenario);
-                    if (m_DebugActiveSceneGuid == guid && allScenarios.Count + 1 == m_DebugScenarioNames.Length && m_DebugActiveScenario == m_CurrentBakingSet.lightingScenario)
+                    if (m_DebugActiveBakingSet == m_CurrentBakingSet && allScenarios.Count + 1 == m_DebugScenarioNames.Length && m_DebugActiveScenario == m_CurrentBakingSet.lightingScenario)
                         return;
 
                     int i = 0;
                     ArrayExtensions.ResizeArray(ref m_DebugScenarioNames, allScenarios.Count + 1);
                     ArrayExtensions.ResizeArray(ref m_DebugScenarioValues, allScenarios.Count + 1);
-                    m_DebugScenarioNames[0] = new GUIContent("None");
+                    m_DebugScenarioNames[0] = "None";
                     m_DebugScenarioValues[0] = 0;
                     foreach (var scenario in allScenarios)
                     {
                         i++;
-                        m_DebugScenarioNames[i] = new GUIContent(scenario);
+                        m_DebugScenarioNames[i] = scenario;
                         m_DebugScenarioValues[i] = i;
                     }
 
-                    m_DebugActiveSceneGuid = guid;
+                    m_DebugActiveBakingSet = m_CurrentBakingSet;
                     m_DebugActiveScenario = m_CurrentBakingSet.lightingScenario;
-                    m_DebugScenarioField.enumNames = m_DebugScenarioNames;
+                    m_DebugScenarioField.enumDisplayNames = m_DebugScenarioNames;
                     m_DebugScenarioField.enumValues = m_DebugScenarioValues;
                     if (probeVolumeDebug.otherStateIndex >= m_DebugScenarioNames.Length)
                         probeVolumeDebug.otherStateIndex = 0;
@@ -778,20 +773,20 @@ namespace UnityEngine.Rendering
                 {
                     displayName = "Scenario Blend Target",
                     tooltip = "Select another lighting scenario to blend with the active lighting scenario.",
-                    enumNames = m_DebugScenarioNames,
+                    enumDisplayNames = m_DebugScenarioNames,
                     enumValues = m_DebugScenarioValues,
                     getIndex = () =>
                     {
                         if (m_CurrentBakingSet == null)
                             return 0;
-                        RefreshScenarioNames(GetSceneGuid(SceneManagement.SceneManager.GetActiveScene()));
+                        RefreshScenarioNames();
 
                         probeVolumeDebug.otherStateIndex = 0;
                         if (!string.IsNullOrEmpty(m_CurrentBakingSet.otherScenario))
                         {
                             for (int i = 1; i < m_DebugScenarioNames.Length; i++)
                             {
-                                if (m_DebugScenarioNames[i].text == m_CurrentBakingSet.otherScenario)
+                                if (m_DebugScenarioNames[i] == m_CurrentBakingSet.otherScenario)
                                 {
                                     probeVolumeDebug.otherStateIndex = i;
                                     break;
@@ -802,7 +797,7 @@ namespace UnityEngine.Rendering
                     },
                     setIndex = value =>
                     {
-                        string other = value == 0 ? null : m_DebugScenarioNames[value].text;
+                        string other = value == 0 ? null : m_DebugScenarioNames[value];
                         m_CurrentBakingSet.BlendLightingScenario(other, m_CurrentBakingSet.scenarioBlendingFactor);
                         probeVolumeDebug.otherStateIndex = value;
                     },
@@ -1033,6 +1028,7 @@ namespace UnityEngine.Rendering
                 m_ProbeSamplingDebugMaterial.SetFloat("_ProbeSize", probeVolumeDebug.probeSamplingDebugSize);
                 m_ProbeSamplingDebugMaterial.SetTexture("_NumbersTex", m_DisplayNumbersTexture);
                 m_ProbeSamplingDebugMaterial.SetInt("_DebugSamplingNoise", Convert.ToInt32(probeVolumeDebug.debugWithSamplingNoise));
+                m_ProbeSamplingDebugMaterial.SetVector("_ProbeVolumeDebugScreenSize", DebugScreenSize(camera));
                 m_ProbeSamplingDebugMaterial.SetInt("_ForceDebugNormalViewBias", 0); // Add a secondary locator to show intermediate position (with no Anti-Leak) when Anti-Leak is active
 
                 m_ProbeSamplingDebugMaterial.SetBuffer("_positionNormalBuffer", s_ProbeSamplingDebugData.positionNormalBuffer);
@@ -1084,7 +1080,7 @@ namespace UnityEngine.Rendering
                     {
                         m_DebugMaterial.SetVectorArray("_TouchupVolumeBounds", adjustmentVolumeBounds);
                         m_DebugMaterial.SetInt("_AdjustmentVolumeCount", probeVolumeDebug.isolationProbeDebug ? adjustmentVolumeCount : 0);
-                        m_DebugMaterial.SetVector("_ScreenSize", new Vector4(camera.pixelWidth, camera.pixelHeight, 1.0f/camera.pixelWidth, 1.0f/camera.pixelHeight));
+                        m_DebugMaterial.SetVector("_ProbeVolumeDebugScreenSize", DebugScreenSize(camera));
 
                         var probeBuffer = debug.probeBuffers[i];
                         m_DebugMaterial.SetInt("_DebugProbeVolumeSampling", 0);
@@ -1096,6 +1092,7 @@ namespace UnityEngine.Rendering
                     {
                         var probeBuffer = debug.probeBuffers[i];
                         m_ProbeSamplingDebugMaterial02.SetInt("_DebugProbeVolumeSampling", 1);
+                        m_ProbeSamplingDebugMaterial02.SetVector("_ProbeVolumeDebugScreenSize", DebugScreenSize(camera));
                         props.SetInt("_ShadingMode", (int)DebugProbeShadingMode.SH);
                         props.SetFloat("_ProbeSize", probeVolumeDebug.probeSamplingDebugSize);
                         props.SetInt("_DebugSamplingNoise", Convert.ToInt32(probeVolumeDebug.debugWithSamplingNoise));
@@ -1433,7 +1430,7 @@ namespace UnityEngine.Rendering
                             validity[idxInBatch] = cell.data.validity[probeFlatIndex];
                             dilationThreshold[idxInBatch] = baseThreshold;
                             texels[idxInBatch] = new Vector4(texelLoc.x, texelLoc.y, texelLoc.z, brickSize);
-                            relativeSize[idxInBatch] = brickSize / maxSubdiv;
+                            relativeSize[idxInBatch] = (float)brickSize / maxSubdiv;
 
                             layer[idxInBatch] = Unity.Mathematics.math.asfloat(cell.data.layer.Length > 0 ? cell.data.layer[probeFlatIndex] : 0xFFFFFFFF);
 

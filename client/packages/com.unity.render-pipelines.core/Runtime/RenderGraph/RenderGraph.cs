@@ -383,6 +383,10 @@ namespace UnityEngine.Rendering.RenderGraphModule
         RenderGraphState m_RenderGraphState;
         RenderTextureUVOriginStrategy m_renderTextureUVOriginStrategy;
 
+        // Controllers created from PassSplitControllerRegistry for this instance, filtered by IsActive()
+        internal/*for tests*/ List<IPassSplitController> m_ActivePassSplitControllers;
+        List<string> m_ActivePassSplitControllerNames;
+
         // Global container of registered render graphs, associated with the list of executions that have been registered for them.
         // When a RenderGraph is created, an entry is added to this dictionary. When that RenderGraph renders something,
         // and a debug session is active, an entry is added to the list of executions for that RenderGraph using the executionId
@@ -461,6 +465,12 @@ namespace UnityEngine.Rendering.RenderGraphModule
                 m_CompilationCache = new RenderGraphCompilationCache();
 
             m_Resources = new RenderGraphResourceRegistry(m_DebugParameters);
+
+            m_ActivePassSplitControllers = PassSplitControllerRegistry.CreateActiveControllers(this);
+            m_ActivePassSplitControllerNames = new List<string>(m_ActivePassSplitControllers.Count);
+            foreach (var controller in m_ActivePassSplitControllers)
+                m_ActivePassSplitControllerNames.Add(controller.GetType().Name);
+
             RegisterGraph();
 
             m_RenderGraphState = RenderGraphState.Idle;
@@ -945,29 +955,23 @@ namespace UnityEngine.Rendering.RenderGraphModule
             return info;
         }
 
-        // Check if we already know at record time that the source and destination handles will have a different UV origin
-        // If this functions returns false you are guaranteed to always get identical uv origins at *execute* time because:
-        // - Both known and identical -> returns false -> identical at execute
-        // - Both unknown -> return false at record, compile succeeded resolving origins -> execute sees identical
-        // - Both unknown -> return false at record, compile failed resolving origins -> errors before execute returs
-        // Because of all this explanation needed, we keep this function internal it should generally not be relied on except
-        // in niche cases like to improve error messages etc.
-        internal bool UvOriginDifferAtRecordTime(in TextureHandle source, in TextureHandle destination)
+        // Returns true only if both UV origins are already known at record time and differ.
+        // False means no conflict is known at record time. Whether the origins match at *execute* time depends on the case:
+        // - Both known and identical -> identical at execute.
+        // - At least one Unknown (texture created in the graph rather than imported) -> resolved during compilation:
+        //   - PropagateAttachmentOrientation strategy: the Unknown origin inherits the origin of the attachments it is used with.
+        //     If that leads to a conflict, compilation fails before executing (only in builds with validity checks).
+        //   - BottomLeft strategy: the Unknown origin resolves to BottomLeft without any validation,
+        //     so a copy from such a texture to a known TopLeft destination is not rejected here and is not flipped.
+        internal bool UVOriginsKnownToDiffer(in TextureHandle source, in TextureHandle destination)
         {
             CheckNotUsedWhenExecuting();
-            CheckNotUsedWhenIdle();
 
             if (!source.IsValid() || !destination.IsValid())
                 throw new ArgumentException("Attempting to get uv origin of an invalid texture handle.");
 
-            // Reject if both textures have known but incompatible origins.
-            // If either origin is Unknown (i.e. a texture created within the graph rather than imported), the
-            // compiler will resolve and propagate the orientation later, so there is nothing to reject here.
-            // At first it may seem the compiler could decide these two textures get assigned different orientations
-            // and then we have a problem on execute but this will not happen as the compiler will error out and never execute.
-            // So theory we don't need to call this fucntion but it allows us to give slightly nicer errors at record time in some cases instead of at execute
-            // when the pass execute runs and relevant record-time context for debugging is lost.
-            // It also makes sure the blit can use copy in some cases where it is allowed as an optimization.
+            // Checking here gives a clearer error at record time, while the context for debugging is still available,
+            // and lets the blit use a copy as an optimization when the origins are known to match.
             if (SystemInfo.graphicsUVStartsAtTop)
             {
                 var srcOrigin = m_Resources.GetTextureResource(source.handle).textureUVOrigin;
@@ -1235,13 +1239,6 @@ namespace UnityEngine.Rendering.RenderGraphModule
         void CheckNotUsedWhenActive()
         {
             if (enableValidityChecks && (m_RenderGraphState & RenderGraphState.Active) != RenderGraphState.Idle)
-                throw new InvalidOperationException(RenderGraphExceptionMessages.GetExceptionMessage(RenderGraphState.Active));
-        }
-
-        [Conditional("UNITY_ENABLE_CHECKS")]
-        void CheckNotUsedWhenIdle()
-        {
-            if (enableValidityChecks && m_RenderGraphState == RenderGraphState.Idle)
                 throw new InvalidOperationException(RenderGraphExceptionMessages.GetExceptionMessage(RenderGraphState.Active));
         }
 
@@ -1675,6 +1672,10 @@ namespace UnityEngine.Rendering.RenderGraphModule
                 var hash128 = HashFNV1A32.Create();
                 for (int i = 0; i < m_RenderPasses.Count; ++i)
                     m_RenderPasses[i].ComputeHash(ref hash128, m_Resources);
+
+                // A controller can change its policy between frames, the cached compilation has to follow
+                for (int i = 0; i < m_ActivePassSplitControllers.Count; ++i)
+                    hash128.Append(m_ActivePassSplitControllers[i].GetPolicyHash());
 
                 return hash128.value;
             }

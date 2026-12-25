@@ -58,6 +58,7 @@ namespace UnityEditor.Rendering.Converter
                 m_IsEnabled = value;
                 m_HeaderFoldout.tooltip = (m_IsEnabled) ? description : converter.isDisabledMessage;
                 m_HeaderFoldout.SetEnabled(m_IsEnabled);
+                converterSelected?.Invoke();
             }
         }
 
@@ -78,7 +79,8 @@ namespace UnityEditor.Rendering.Converter
             m_HeaderFoldout.value = state.isExpanded;
             m_HeaderFoldout.RegisterCallback<ChangeEvent<bool>>((evt) =>
             {
-                state.isExpanded = evt.newValue;
+                if (evt.target == m_HeaderFoldout)
+                    state.isExpanded = evt.newValue;
             });
             m_HeaderFoldout.showEnableCheckbox = true;
             m_HeaderFoldout.documentationURL = converterInfo.helpUrl;
@@ -93,9 +95,9 @@ namespace UnityEditor.Rendering.Converter
             };
 
             m_HeaderFoldout.enableToggle.SetValueWithoutNotify(state.isSelected);
-            m_HeaderFoldout.enableToggle.RegisterCallback<ClickEvent>((evt) =>
+            m_HeaderFoldout.enableToggle.RegisterValueChangedCallback((evt) =>
             {
-                state.isSelected = !state.isSelected;
+                state.isSelected = evt.newValue;
                 converterSelected?.Invoke();
                 UpdateConversionInfo();
             });
@@ -105,12 +107,14 @@ namespace UnityEditor.Rendering.Converter
             {
                 SetItemsActive(true);
                 Refresh();
+                converterSelected?.Invoke();
             });
             var noneLabel = m_RootVisualElement.Q<Label>("none");
             noneLabel.RegisterCallback<ClickEvent>((evt) =>
             {
                 SetItemsActive(false);
                 Refresh();
+                converterSelected?.Invoke();
             });
 
             m_ListViewHeader = m_RootVisualElement.Q("listViewHeader");
@@ -251,6 +255,7 @@ namespace UnityEditor.Rendering.Converter
                 m_TreeView.RefreshItems();
                 UpdateSelectedConverterItemsLabel();
                 UpdateAllNoneLabels();
+                converterSelected?.Invoke();
             });
         }
 
@@ -493,8 +498,15 @@ namespace UnityEditor.Rendering.Converter
                             break;
                         case Status.Success:
                         {
-                            sb.AppendLine($"\t- {itemName} ({status})");
-                            message = "Conversion successful!";
+                            if (string.IsNullOrEmpty(message))
+                            {
+                                sb.AppendLine($"\t- {itemName} ({status})");
+                                message = "Conversion successful!";
+                            }
+                            else
+                            {
+                                sb.AppendLine($"\t- {itemName} ({status}) ({message})");
+                            }
                         }
                             break;
                     }
@@ -619,6 +631,7 @@ namespace UnityEditor.Rendering.Converter
 
                         nodeData.itemState.SetSelectedWithoutNotify(newValue);
                         Refresh();
+                        converterSelected?.Invoke();
                     };
 
                     // Store callback in toggle's userData for later cleanup
@@ -658,8 +671,8 @@ namespace UnityEditor.Rendering.Converter
                     // Store nodeData for cleanup
                     toggle.userData = nodeData;
 
-                    // Register click to toggle selection - root event handler will refresh UI
-                    toggle.RegisterCallback<ClickEvent>(nodeData.itemState.OnSelectionChanged);
+                    // Register value change to toggle selection - root event handler will refresh UI
+                    toggle.RegisterValueChangedCallback(nodeData.itemState.OnSelectionChanged);
 
                     // Register click for label
                     label.RegisterCallback<ClickEvent>(nodeData.itemState.OnClicked);
@@ -697,12 +710,12 @@ namespace UnityEditor.Rendering.Converter
                 toggle.UnregisterValueChangedCallback(folderData.callback);
                 toggle.userData = null;
             }
-            // Or if it's a leaf item with click callback
+            // Or if it's a leaf item with value changed callback
             else if (toggle.userData is TreeNodeData leafNode)
             {
                 if (leafNode.itemState != null)
                 {
-                    toggle.UnregisterCallback<ClickEvent>(leafNode.itemState.OnSelectionChanged);
+                    toggle.UnregisterValueChangedCallback(leafNode.itemState.OnSelectionChanged);
                 }
                 toggle.userData = null;
             }

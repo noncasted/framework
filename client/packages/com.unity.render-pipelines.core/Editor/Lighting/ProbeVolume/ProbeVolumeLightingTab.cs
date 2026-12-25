@@ -1,4 +1,4 @@
-#if ENABLE_UIELEMENTS_MODULE && UNITY_ENABLE_CHECKS
+#if ENABLE_UIELEMENTS_CONTROLS_MODULE && UNITY_ENABLE_CHECKS
 #define ENABLE_RENDERING_DEBUGGER_UI
 #endif
 
@@ -224,7 +224,7 @@ namespace UnityEngine.Rendering
                 var activeScene = SceneManager.GetActiveScene();
                 var set = ProbeVolumeBakingSet.GetBakingSetForScene(activeScene);
                 if (set == null)
-                    UseTemporaryBakingSet(activeScene.guid, activeSet ? activeSet.Clone() : null);
+                    UseTemporaryBakingSet(ProbeReferenceVolume.GetSceneGuid(activeScene), activeSet ? activeSet.Clone() : null);
             }
 
             // Not sure how we can get to that state but we can
@@ -286,7 +286,10 @@ namespace UnityEngine.Rendering
             var debugWindow = EditorWindow.GetWindow<DebugWindow>();
             debugWindow.titleContent = DebugWindow.s_TitleContent;
             debugWindow.Show();
-            DebugManager.instance.RequestPanelSelection(ProbeReferenceVolume.k_DebugPanelName);
+
+            // The panel is only registered when APV is active, so the debugger may open without it.
+            if (DebugManager.instance.FindPanelIndex(ProbeReferenceVolume.k_DebugPanelName) != -1)
+                DebugManager.instance.RequestPanelSelection(ProbeReferenceVolume.k_DebugPanelName);
 #endif
         }
 
@@ -602,7 +605,7 @@ namespace UnityEngine.Rendering
         }
 
         void TryAddSceneToSet(SceneAsset scene) { TryAddSceneToSet(scene.name, FindSceneData(scene).guid); }
-        void TryAddSceneToSet(Scene scene) { TryAddSceneToSet(scene.name, scene.guid); }
+        void TryAddSceneToSet(Scene scene) { TryAddSceneToSet(scene.name, ProbeReferenceVolume.GetSceneGuid(scene)); }
 
         void TryAddSceneToSet(string sceneName, GUID sceneGuid)
         {
@@ -887,7 +890,7 @@ namespace UnityEngine.Rendering
                 return null;
             if (!singleSceneMode || !instance.activeSet.singleSceneMode)
                 return null;
-            if (!instance.activeSet.HasScene(scene.guid))
+            if (!instance.activeSet.HasScene(ProbeReferenceVolume.GetSceneGuid(scene)))
                 return null;
 
             return instance.activeSet;

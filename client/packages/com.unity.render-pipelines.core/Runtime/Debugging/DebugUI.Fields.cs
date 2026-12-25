@@ -1,4 +1,4 @@
-#if ENABLE_UIELEMENTS_MODULE && UNITY_ENABLE_CHECKS
+#if ENABLE_UIELEMENTS_CONTROLS_MODULE && UNITY_ENABLE_CHECKS
 #define ENABLE_RENDERING_DEBUGGER_UI
 #endif
 
@@ -289,8 +289,8 @@ namespace UnityEngine.Rendering
             /// <returns>Validated value.</returns>
             public override int ValidateValue(int value)
             {
-                if (min != null) value = Mathf.Max(value, min());
-                if (max != null) value = Mathf.Min(value, max());
+                if (min != null) value = Math.Max(value, min());
+                if (max != null) value = Math.Min(value, max());
                 return value;
             }
 
@@ -386,8 +386,8 @@ namespace UnityEngine.Rendering
             /// <returns>Validated value.</returns>
             public override uint ValidateValue(uint value)
             {
-                if (min != null) value = (uint)Mathf.Max(value, min());
-                if (max != null) value = (uint)Mathf.Min(value, max());
+                if (min != null) value = Math.Max(value, min());
+                if (max != null) value = Math.Min(value, max());
                 return value;
             }
 
@@ -741,7 +741,7 @@ namespace UnityEngine.Rendering
         }
 
         /// <summary>
-        /// Generic <see cref="EnumField"/> that stores enumNames and enumValues
+        /// Generic <see cref="EnumField"/> that stores enumDisplayNames and enumValues
         /// </summary>
         /// <typeparam name="T">The inner type of the field</typeparam>
         public abstract class EnumField<T> : Field<T>
@@ -753,7 +753,7 @@ namespace UnityEngine.Rendering
                 var field = new UIElements.PopupField<string>()
                 {
                     label = displayName,
-                    choices = enumNames.Select(e => e.text).ToList()
+                    choices = GetDisplayNameList()
                 };
                 field.AddToClassList("debug-window-enumfield");
                 field.labelElement.AddToClassList("debug-window-search-filter-target");
@@ -763,9 +763,9 @@ namespace UnityEngine.Rendering
                 {
                     T value = GetValue();
                     var index = Array.IndexOf(enumValues, value);
-                    if (index >= 0 && index < enumNames.Length)
+                    if (index >= 0 && index < displayNameCount)
                     {
-                        var expectedValue = enumNames[index].text;
+                        var expectedValue = GetDisplayName(index);
                         if (field.value != expectedValue)
                         {
                             field.SetValueWithoutNotify(expectedValue);
@@ -782,7 +782,63 @@ namespace UnityEngine.Rendering
             /// <summary>
             /// List of names of the enumerator entries.
             /// </summary>
+            /// <remarks>
+            /// If both this and <see cref="enumDisplayNames"/> are set, the one assigned last is used.
+            /// </remarks>
+            [Obsolete("Use enumDisplayNames instead. #from(7000.0)")]
             public GUIContent[] enumNames;
+
+            GUIContent[] m_EnumNamesWhenDisplayNamesSet;
+
+#pragma warning disable CS0618 // Type or member is obsolete
+            bool useLegacyEnumNames => enumNames != null && !ReferenceEquals(enumNames, m_EnumNamesWhenDisplayNamesSet);
+#pragma warning restore CS0618
+
+            string[] m_EnumDisplayNames;
+
+            /// <summary>
+            /// List of display names of the enumerator entries.
+            /// </summary>
+            public string[] enumDisplayNames
+            {
+                get => m_EnumDisplayNames;
+                set
+                {
+                    m_EnumDisplayNames = value;
+#pragma warning disable CS0618 // Type or member is obsolete
+                    m_EnumNamesWhenDisplayNamesSet = enumNames;
+#pragma warning restore CS0618
+                }
+            }
+
+            internal int displayNameCount
+            {
+                get
+                {
+#pragma warning disable CS0618 // Type or member is obsolete
+                    if (useLegacyEnumNames)
+                        return enumNames.Length;
+#pragma warning restore CS0618
+                    return m_EnumDisplayNames?.Length ?? 0;
+                }
+            }
+
+            internal string GetDisplayName(int index)
+            {
+#pragma warning disable CS0618 // Type or member is obsolete
+                if (useLegacyEnumNames)
+                    return enumNames[index].text;
+#pragma warning restore CS0618
+                return m_EnumDisplayNames[index];
+            }
+
+            internal List<string> GetDisplayNameList()
+            {
+                var names = new List<string>(displayNameCount);
+                for (int i = 0; i < displayNameCount; ++i)
+                    names.Add(GetDisplayName(i));
+                return names;
+            }
 
             private int[] m_EnumValues;
 
@@ -808,13 +864,13 @@ namespace UnityEngine.Rendering
             /// Automatically fills the enum names with a given <see cref="Type"/>
             /// </summary>
             /// <param name="enumType">The enum type</param>
-            /// <param name="removeZeroElement">Whether the item with the value zero should be removed from enumNames and enumValues</param>
+            /// <param name="removeZeroElement">Whether the item with the value zero should be removed from enumDisplayNames and enumValues</param>
             protected void AutoFillFromType(Type enumType, bool removeZeroElement = false)
             {
                 if (enumType == null || !enumType.IsEnum)
                     throw new ArgumentException($"{nameof(enumType)} must not be null and it must be an Enum type");
 
-                using (UnityEngine.Pool.ListPool<GUIContent>.Get(out var tmpNames))
+                using (UnityEngine.Pool.ListPool<string>.Get(out var tmpNames))
                 using (UnityEngine.Pool.ListPool<int>.Get(out var tmpValues))
                 {
                     var enumEntries = enumType.GetFields(BindingFlags.Public | BindingFlags.Static)
@@ -822,7 +878,7 @@ namespace UnityEngine.Rendering
                     foreach (var fieldInfo in enumEntries)
                     {
                         var description = fieldInfo.GetCustomAttribute<InspectorNameAttribute>();
-                        var displayName = new GUIContent(description == null ? s_NicifyRegEx.Replace(fieldInfo.Name, "$1 ") : description.displayName);
+                        var displayName = description == null ? s_NicifyRegEx.Replace(fieldInfo.Name, "$1 ") : description.displayName;
 
                         int fieldValue = (int)Enum.Parse(enumType, fieldInfo.Name);
                         if (removeZeroElement && fieldValue == 0)
@@ -831,7 +887,7 @@ namespace UnityEngine.Rendering
                         tmpNames.Add(displayName);
                         tmpValues.Add(fieldValue);
                     }
-                    enumNames = tmpNames.ToArray();
+                    enumDisplayNames = tmpNames.ToArray();
                     enumValues = tmpValues.ToArray();
                 }
             }
@@ -873,7 +929,7 @@ namespace UnityEngine.Rendering
                 var field = new UIElements.PopupField<string>()
                 {
                     label = displayName,
-                    choices = enumNames.Select(e => e.text).ToList()
+                    choices = GetDisplayNameList()
                 };
                 field.AddToClassList("debug-window-enumfield");
                 field.labelElement.AddToClassList("debug-window-search-filter-target");
@@ -883,9 +939,9 @@ namespace UnityEngine.Rendering
 
                 field.RegisterCallback<ChangeEvent<string>>(evt =>
                 {
-                    for (int i = 0; i < enumNames.Length; i++)
+                    for (int i = 0; i < displayNameCount; i++)
                     {
-                        if (evt.newValue == enumNames[i].text)
+                        if (evt.newValue == GetDisplayName(i))
                         {
                             SetValue(enumValues[i]);
                             break;
@@ -898,8 +954,8 @@ namespace UnityEngine.Rendering
                     // https://jira.unity3d.com/browse/UUM-138138: Clamp currentIndex to 0. This matches old IMGUI
                     // DebugUIDrawer behavior where a negative index is sometimes used to denote an invalid/none value.
                     int index = Mathf.Max(0, currentIndex);
-                    if (index < enumNames.Length)
-                        field.SetValueWithoutNotify(enumNames[index].text);
+                    if (index < displayNameCount)
+                        field.SetValueWithoutNotify(GetDisplayName(index));
                 }).Every(100));
 
                 m_AdditionalSearchText = string.Join(",", field.choices);
@@ -911,7 +967,7 @@ namespace UnityEngine.Rendering
             internal int[] quickSeparators;
 
             private int[] m_Indexes;
-            internal int[] indexes => m_Indexes ??= Enumerable.Range(0, enumNames?.Length ?? 0).ToArray();
+            internal int[] indexes => m_Indexes ??= Enumerable.Range(0, displayNameCount).ToArray();
 
             /// <summary>
             /// Get the enumeration value index.
@@ -951,9 +1007,9 @@ namespace UnityEngine.Rendering
 
             internal void InitQuickSeparators()
             {
-                var enumNamesPrefix = enumNames.Select(x =>
+                var enumNamesPrefix = GetDisplayNameList().Select(x =>
                 {
-                    string[] splitted = x.text.Split('/');
+                    string[] splitted = x.Split('/');
                     if (splitted.Length == 1)
                         return "";
                     else
@@ -1156,13 +1212,16 @@ namespace UnityEngine.Rendering
                 label.AddToClassList("debug-window-search-filter-target");
                 valueContainer.Add(label);
 
+                var enumNameStrings = GetDisplayNameList();
+                var enumNameArray = enumNameStrings.ToArray();
+
                 var enumField = new DebugUI.EnumField()
                 {
                     displayName = string.Empty,
                     tooltip = tooltip,
                     getter = getter,
                     setter = setter,
-                    enumNames = enumNames,
+                    enumDisplayNames = enumNameArray,
                     enumValues = enumValues,
                     getIndex = getIndex,
                     setIndex = setIndex,
@@ -1175,7 +1234,7 @@ namespace UnityEngine.Rendering
                     var historyEnumField = new DebugUI.EnumField()
                     {
                         displayName = string.Empty,
-                        enumNames = enumNames,
+                        enumDisplayNames = enumNameArray,
                         enumValues = enumValues,
                         getIndex = value,
                         setIndex = i => {},
@@ -1187,7 +1246,6 @@ namespace UnityEngine.Rendering
                     field.SetEnabled(false);
                     valueContainer.Add(field);
                 }
-                var enumNameStrings = enumNames.Select(e => e.text).ToList();
                 m_AdditionalSearchText = string.Join(",", enumNameStrings);
 
                 return valueContainer;
@@ -1227,7 +1285,7 @@ namespace UnityEngine.Rendering
             /// <inheritdoc/>
             protected override VisualElement Create()
             {
-                var enumNameStrings = enumNames.Select(e => e.text).ToList();
+                var enumNameStrings = GetDisplayNameList();
                 var maskField = new UIElements.MaskField(displayName, enumNameStrings, 0);
                 maskField.AddToClassList("debug-window-bitfield");
                 maskField.labelElement.AddToClassList("debug-window-search-filter-target");

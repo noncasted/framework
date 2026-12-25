@@ -113,7 +113,7 @@ namespace UnityEngine.Rendering
             // This field is serialized, so it will be available in standalones, where it can't change anymore.
             // Only change the GUID if the new one is valid.
 #if UNITY_EDITOR
-            var newGuid = gameObject.scene.guid;
+            var newGuid = ProbeReferenceVolume.GetSceneGuid(gameObject.scene);
             if (newGuid != m_SceneGUID && newGuid != default)
             {
                 m_SceneGUID = newGuid;

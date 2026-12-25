@@ -832,7 +832,10 @@ namespace UnityEngine.Rendering
                     m_CurrentBakingSet.BlendLightingScenario(m_CurrentBakingSet.otherScenario, value);
             }
         }
-        static internal GUID GetSceneGuid(Scene scene) => scene.guid;
+
+#if UNITY_EDITOR
+        static internal GUID GetSceneGuid(Scene scene) => UnityEditor.AssetDatabase.GUIDFromAssetPath(scene.path);
+#endif
 
         internal void SetActiveScenario(string scenario, bool verbose = true)
         {
@@ -914,7 +917,7 @@ namespace UnityEngine.Rendering
         /// <param name="scene">The scene for which to load the baking set.</param>
         public void SetActiveScene(Scene scene)
         {
-            if (TryGetPerSceneData(GetSceneGuid(scene), out var perSceneData) && perSceneData.serializedBakingSet != null)
+            if (TryGetPerSceneData(scene, out var perSceneData) && perSceneData.serializedBakingSet != null)
                 SetActiveBakingSet(perSceneData.serializedBakingSet);
         }
 
@@ -979,7 +982,19 @@ namespace UnityEngine.Rendering
         internal void UnloadBakingSet()
         {
             // Need to make sure everything is unloaded before killing the baking set ref (we need it to unload cell CPU data).
+#if UNITY_EDITOR
+            m_IsUnloadingBakingSet = true;
+            try
+            {
+                PerformPendingOperations();
+            }
+            finally
+            {
+                m_IsUnloadingBakingSet = false;
+            }
+#else
             PerformPendingOperations();
+#endif
 
             if (m_CurrentBakingSet != null)
                 m_CurrentBakingSet.Cleanup();
@@ -1006,6 +1021,22 @@ namespace UnityEngine.Rendering
             }
         }
 
+        internal bool TryGetPerSceneData(Scene scene, out ProbeVolumePerSceneData perSceneData)
+        {
+            foreach (var data in perSceneDataList)
+            {
+                if (data.gameObject.scene == scene)
+                {
+                    perSceneData = data;
+                    return true;
+                }
+            }
+
+            perSceneData = null;
+            return false;
+        }
+
+#if UNITY_EDITOR
         internal bool TryGetPerSceneData(GUID sceneGuid, out ProbeVolumePerSceneData perSceneData)
         {
             foreach (var data in perSceneDataList)
@@ -1020,6 +1051,7 @@ namespace UnityEngine.Rendering
             perSceneData = null;
             return false;
         }
+#endif
 
         internal float indexFragmentationRate { get => m_ProbeReferenceVolumeInit ? m_Index.fragmentationRate : 0; }
 
@@ -1643,13 +1675,14 @@ namespace UnityEngine.Rendering
 
 #if UNITY_EDITOR
         Scene m_TrackedActiveScene;
+        bool m_IsUnloadingBakingSet;
 
         // Keeps the current baking set in sync with the active scene. Skipped while a bake is running, since the
         // current set is owned by EnsureCurrentBakingSet for its duration; the mismatch is picked up again once the
         // bake ends, on whichever call to PerformPendingOperations comes first.
         internal void TrackActiveScene()
         {
-            if (Application.isPlaying || UnityEditor.Lightmapping.isRunning || isBakingAdaptiveProbeVolumes)
+            if (m_IsUnloadingBakingSet || Application.isPlaying || UnityEditor.Lightmapping.isRunning || isBakingAdaptiveProbeVolumes)
                 return;
 
             var activeScene = SceneManager.GetActiveScene();
@@ -1657,7 +1690,7 @@ namespace UnityEngine.Rendering
                 return;
 
             if (ProbeVolumeBakingSet.GetBakingSetForScene(activeScene) != null
-                && (!TryGetPerSceneData(GetSceneGuid(activeScene), out var perSceneData) || perSceneData.serializedBakingSet == null))
+                && (!TryGetPerSceneData(activeScene, out var perSceneData) || perSceneData.serializedBakingSet == null))
                 return;
 
             m_TrackedActiveScene = activeScene;

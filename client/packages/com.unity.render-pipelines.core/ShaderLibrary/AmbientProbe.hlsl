@@ -3,6 +3,10 @@
 
 #include "Packages/com.unity.render-pipelines.core/ShaderLibrary/SphericalHarmonics.hlsl"
 
+#if AMBIENT_PROBE_BUFFER && defined(AMBIENT_PROBE_CBUFFER_SH)
+#error "AMBIENT_PROBE_BUFFER and AMBIENT_PROBE_CBUFFER_SH both select the ambient probe source; define only one."
+#endif
+
 // Ambient Probe is preconvolved with clamped cosinus
 // In case we use a diffuse power, we have to edit the coefficients to change the convolution
 // This is currently not used because visual difference is really minor
@@ -46,6 +50,10 @@ real3 EvaluateAmbientProbe(real3 normalWS)
 {
 #if AMBIENT_PROBE_BUFFER
     return SampleSH9(_AmbientProbeData, normalWS);
+#elif defined(AMBIENT_PROBE_CBUFFER_SH)
+    real3 res = SHEvalLinearL0L1(normalWS, AMBIENT_PROBE_CBUFFER_SH[0], AMBIENT_PROBE_CBUFFER_SH[1], AMBIENT_PROBE_CBUFFER_SH[2]);
+    res += SHEvalLinearL2(normalWS, AMBIENT_PROBE_CBUFFER_SH[3], AMBIENT_PROBE_CBUFFER_SH[4], AMBIENT_PROBE_CBUFFER_SH[5], AMBIENT_PROBE_CBUFFER_SH[6]);
+    return res;
 #else
     // Linear + constant polynomial terms
     real3 res = SHEvalLinearL0L1(normalWS, unity_SHAr, unity_SHAg, unity_SHAb);
@@ -79,6 +87,12 @@ real3 EvaluateAmbientProbeL1(real3 normalWS)
     SHCoefficients[1] = _AmbientProbeData[1];
     SHCoefficients[2] = _AmbientProbeData[2];
     return SampleSH4_L1(SHCoefficients, normalWS);
+#elif defined(AMBIENT_PROBE_CBUFFER_SH)
+    real4 SHCoefficients[3];
+    SHCoefficients[0] = AMBIENT_PROBE_CBUFFER_SH[0];
+    SHCoefficients[1] = AMBIENT_PROBE_CBUFFER_SH[1];
+    SHCoefficients[2] = AMBIENT_PROBE_CBUFFER_SH[2];
+    return SampleSH4_L1(SHCoefficients, normalWS);
 #else
     return real3(0.0, 0.0, 0.0);
 #endif
@@ -88,6 +102,8 @@ real3 EvaluateAmbientProbeL0()
 {
 #if AMBIENT_PROBE_BUFFER
     return real3(_AmbientProbeData[0].w, _AmbientProbeData[1].w, _AmbientProbeData[2].w);
+#elif defined(AMBIENT_PROBE_CBUFFER_SH)
+    return real3(AMBIENT_PROBE_CBUFFER_SH[0].w, AMBIENT_PROBE_CBUFFER_SH[1].w, AMBIENT_PROBE_CBUFFER_SH[2].w);
 #else
     return real3(0.0, 0.0, 0.0);
 #endif

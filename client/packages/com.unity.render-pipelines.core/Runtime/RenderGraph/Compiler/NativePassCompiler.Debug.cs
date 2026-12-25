@@ -45,13 +45,19 @@ namespace UnityEngine.Rendering.RenderGraphModule.NativeRenderPassCompiler
 
         internal static string MakePassBreakInfoMessage(CompilerContextData ctx, in NativePassData nativePass)
         {
+            var breakAudit = nativePass.breakAudit;
+
             string msg = "";
-            if (nativePass.breakAudit.breakPass >= 0)
+            if (breakAudit.userPolicyControllerIndex < 0 && breakAudit.breakPass >= 0)
             {
-                msg += $"Failed to merge {ctx.GetPassName(nativePass.breakAudit.breakPass)} into this native pass.\n";
+                msg += $"Failed to merge {ctx.GetPassName(breakAudit.breakPass)} into this native pass.\n";
             }
 
-            msg += PassBreakAudit.BreakReasonMessages[(int) nativePass.breakAudit.reason];
+            var reasonMessage = PassBreakAudit.BreakReasonMessages[(int) breakAudit.reason];
+            if (breakAudit.userPolicyControllerIndex >= 0)
+                reasonMessage = reasonMessage.Replace("{controller}", $"<b>{ctx.GetPassSplitControllerName(breakAudit.userPolicyControllerIndex)}</b>");
+
+            msg += reasonMessage;
             return msg;
         }
 
@@ -67,8 +73,17 @@ namespace UnityEngine.Rendering.RenderGraphModule.NativeRenderPassCompiler
                 case (PassBreakReason.Merged):
                     if (pass.nativePassIndex == prevPass.nativePassIndex && pass.mergeState != PassMergeState.None)
                         message += "Passes are merged.";
+                    else if (TryGetPassSplitControllerNames(ctx, prevPass, pass, out var splitControllerNames))
+                        message += splitControllerNames.Count == 1
+                            ? $"Passes can be merged but the pass split controller <b>{splitControllerNames[0]}</b> requested a split between them."
+                            : $"Passes can be merged but the pass split controllers <b>{string.Join(", ", splitControllerNames)}</b> requested splits between them.";
                     else
                         message += "Passes can be merged but are not recorded consecutively.";
+                    break;
+                // CanMerge never reports user requested splits, kept so such an audit cannot reach the default throw
+                case PassBreakReason.UserPolicySplit:
+                case PassBreakReason.KeptAfterUserPolicySplit:
+                    message += $"The pass split controller <b>{ctx.GetPassSplitControllerName(mergeResult.userPolicyControllerIndex)}</b> requested a split between {prevPassName} and {passName}.";
                     break;
                 case PassBreakReason.TargetSizeMismatch:
                     message += "The fragment attachments of the passes have different sizes or sample counts.\n" +
@@ -88,7 +103,7 @@ namespace UnityEngine.Rendering.RenderGraphModule.NativeRenderPassCompiler
                     message += $"{prevPassName} uses a different depth buffer than {passName}.";
                     break;
                 case PassBreakReason.AttachmentLimitReached:
-                    message += $"Merging the passes would use more than {FixedAttachmentArray<PassFragmentData>.MaxAttachments} attachments.";
+                    message += $"Merging the passes would use more than {RenderGraph.kMaxMRTCount} colour attachments.";
                     break;
                 case PassBreakReason.SubPassLimitReached:
                     message += $"Merging the passes would use more than {k_MaxSubpass} native subpasses.";
@@ -120,6 +135,35 @@ namespace UnityEngine.Rendering.RenderGraphModule.NativeRenderPassCompiler
             }
 
             return message;
+        }
+
+        // Finds the pass split controllers that keep two compatible passes in different native render passes. That is
+        // only the case when every native render pass boundary between them was requested by a controller: a break the
+        // compiler made itself, e.g. for a non-raster pass in between, would keep them apart anyway.
+        static bool TryGetPassSplitControllerNames(CompilerContextData ctx, in PassData prevPass, in PassData nextPass, out List<string> controllerNames)
+        {
+            controllerNames = new List<string>();
+            if (prevPass.nativePassIndex < 0 || nextPass.nativePassIndex <= prevPass.nativePassIndex)
+                return false;
+
+            for (int nativePassIdx = prevPass.nativePassIndex; nativePassIdx < nextPass.nativePassIndex; ++nativePassIdx)
+            {
+                ref readonly var nativePass = ref ctx.nativePassData.ElementAt(nativePassIdx);
+                if (!nativePass.IsValid())
+                    continue;
+
+                if (nativePass.breakAudit.userPolicyControllerIndex < 0)
+                {
+                    controllerNames.Clear();
+                    return false;
+                }
+
+                var controllerName = ctx.GetPassSplitControllerName(nativePass.breakAudit.userPolicyControllerIndex);
+                if (!controllerNames.Contains(controllerName))
+                    controllerNames.Add(controllerName);
+            }
+
+            return controllerNames.Count > 0;
         }
 
         static string InjectSpaces(string camelCaseString)
