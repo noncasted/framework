@@ -22,6 +22,10 @@ public class InputConstraintsStorage : IInputConstraintsStorage
 
     public bool this[InputConstraints key] => _constraints.TryGetValue(key, out var count) == false || count == 0;
 
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+    public IReadOnlyDictionary<InputConstraints, int> ActiveConstraints => _constraints;
+#endif
+
     // IUIConstraints.Input: false - the state disables this kind of input, true - leaves it allowed.
     public void Add(IUIConstraints uiConstraints)
     {

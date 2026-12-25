@@ -12,6 +12,7 @@ internal sealed class UpdaterSpeed
     private int _pauses;
 
     public IViewableProperty<float> Value => _value;
+    public bool IsPaused => _pauses > 0;
 
     // While paused the speed is kept for Continue.
     public void Set(float speed)

@@ -1,0 +1,33 @@
+{
+    "name": "Internal.Playtest.Tests",
+    "rootNamespace": "Internal.Playtest.Tests",
+    "references": [
+        "Internal",
+        "Internal.Editor",
+        "Internal.Playtest",
+        "Internal.Playtest.UGUI",
+        "Internal.Playtest.Editor",
+        "Internal.UI",
+        "GUID:3ea5c3f1172040daa713d5ad71728b78",
+        "GUID:f51ebe6a0ceec4240a699833d6309b23",
+        "GUID:2bafac87e7f4b9b418d9448d219b01ab",
+        "UnityEngine.TestRunner",
+        "UnityEditor.TestRunner"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": true,
+    "precompiledReferences": [
+        "nunit.framework.dll",
+        "Newtonsoft.Json.dll"
+    ],
+    "autoReferenced": false,
+    "defineConstraints": [
+        "UNITY_INCLUDE_TESTS"
+    ],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

@@ -80,3 +80,23 @@ the assets and its generated `GlobalPrefabs` / `GlobalAssets`), so the project's
 - `telemetry` (`Internal.Telemetry`, namespace `Global.Telemetry`): metrics, errors and the startup trace of a client,
   [CLIENT_TELEMETRY.md](CLIENT_TELEMETRY.md). Depends on `network`.
 - `match-metrics`: what a game writes about a match, [MATCH_METRICS.md](MATCH_METRICS.md).
+- `playtest` (`Internal.Playtest`, `Internal.Playtest.UGUI`, `Internal.Playtest.Editor`, namespace `Internal.Playtest`):
+  Editor and Development agent playtest harness — compact JSON runtime snapshots (`ContainerRegistryDebug` scopes,
+  `IStateMachine`, optional `UIStateMachine` stack and `InputConstraintsStorage`, `IPlaytestProbe`, `IPlaytestCommand`),
+  pluggable UI click adapters (`IPlaytestUiAdapter`, automatic `UguiPlaytestAdapter` under `com.unity.ugui`),
+  deterministic `Updater.StepFrame`, off-focus `Camera.Render()` capture + PNG diff, and 4 Unity MCP tools
+  (`playtest_snapshot`, `playtest_act`, `playtest_time`, `playtest_capture`, CLI in `tools/scripts/playtest.py`).
+  Compiled out under `#if UNITY_EDITOR || DEVELOPMENT_BUILD` and stripped from non-development player builds by
+  `PlayerAssemblyFilter` (0 bytes in WebGL release).
+- `rendering` (`com.noncasted.framework.rendering`, no `Add*`): WebGL/Safari/Mali-safe batched rendering utilities,
+  zero framework dependencies:
+  - `Runtime/` (`Internal.Rendering`, namespace `Global.Rendering`): `QuadMesh` — dynamic quad batching into a `Mesh`
+    via `SetVertices`/`SetColors`/`SetUVs`/`SetIndices` (never `SetVertexBufferParams`/`SetVertexBufferData`, which
+    trigger out-of-bounds memory access in the Unity WebGL player). Games using WebGL submodule stripping must keep
+    both `Mesh Script Bindings` and `Mesh Advanced Editing API`.
+  - `Tilemaps/` (`Internal.Rendering.Tilemaps`, namespace `Global.Rendering`, gated on `com.unity.modules.tilemap` via
+    `FRAMEWORK_TILEMAP`): `StaticTilemaps` (runtime `Awake` bake or pre-baked `ApplyPreBaked`, instantiates a
+    serialized `MeshRenderer` template per tilemap and main texture), `TilemapMeshes`, `TilemapTextureMesh`,
+    `TilemapMeshMaterials` (`Framework/Rendering/Tilemap Mesh Materials`, enables the `_SPRITE_MESH` shader keyword).
+  - `Editor/` (`Internal.Rendering.Editor`, namespace `Global.Rendering.Editor`, Editor-only): `StaticTilemapsBaker`
+    (optional build-time/context baker into scene or prefab baked parts).

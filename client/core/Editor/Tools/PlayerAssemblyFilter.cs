@@ -22,6 +22,12 @@ public class PlayerAssemblyFilter : IFilterBuildAssemblies
     {
         var names = new HashSet<string>(FrameworkSettings.StrippedPlayerAssemblies) { "MCPForUnity.Runtime" };
 
+        if ((buildOptions & BuildOptions.Development) == 0)
+        {
+            names.Add("Internal.Playtest");
+            names.Add("Internal.Playtest.UGUI");
+        }
+
         return assemblies
                .Where(path => names.Contains(Path.GetFileNameWithoutExtension(path)) == false)
                .ToArray();

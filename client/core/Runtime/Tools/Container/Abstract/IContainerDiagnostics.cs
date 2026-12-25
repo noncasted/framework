@@ -11,4 +11,7 @@ public interface IContainerDiagnostics
     IReadOnlyList<int> BuildOrder { get; }
     IReadOnlyList<LoadedAssetInfo> LoadedAssets { get; }
     IReadOnlyList<AllocationRecord> Allocations { get; }
+#if UNITY_EDITOR || DEBUG
+    IContainer Container => null;
+#endif
 }

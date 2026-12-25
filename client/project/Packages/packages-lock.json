@@ -227,6 +227,14 @@
         "com.unity.web.stripping-tool": "1.4.0"
       }
     },
+    "com.noncasted.framework.playtest": {
+      "version": "file:../../modules/playtest",
+      "depth": 0,
+      "source": "local",
+      "dependencies": {
+        "com.noncasted.framework.core": "0.1.0"
+      }
+    },
     "com.noncasted.framework.publish": {
       "version": "file:../../modules/publish",
       "depth": 0,
@@ -234,6 +242,12 @@
       "dependencies": {
         "com.noncasted.framework.core": "0.1.0"
       }
+    },
+    "com.noncasted.framework.rendering": {
+      "version": "file:../../modules/rendering",
+      "depth": 0,
+      "source": "local",
+      "dependencies": {}
     },
     "com.noncasted.framework.resolution": {
       "version": "file:../../modules/resolution",

@@ -34,6 +34,18 @@ public class UIStateMachine : IUIStateMachine
     public IUIState Base { get; }
     public IUIState StackHead => _stackHead;
 
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+    public IReadOnlyList<IUIState> GetStackSnapshot()
+    {
+        var result = new List<IUIState>(_stack.Count + 1) { Base };
+
+        for (var i = 0; i < _stack.Count; i++)
+            result.Add(_stack[i].State);
+
+        return result;
+    }
+#endif
+
     public IUIStateHandle CreateChild(IReadOnlyLifetime lifetime, IUIState parent, IUIState state)
     {
         var headHandle = _handles[parent];

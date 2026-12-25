@@ -62,6 +62,7 @@ internal static class GeneratedScopeCreator
 
         if (diagnostics is ContainerDiagnostics own)
         {
+            own.SetContainer(created);
             own.SetLoadedAssets(loadedAssets);
             own.RecordAllocation(null, null, buildBytes);
         }
@@ -74,7 +75,13 @@ internal static class GeneratedScopeCreator
         // Allocate the closure only when a diagnostic record exists.
         static void ListenForRemoval(IReadOnlyLifetime lifetime, IContainerDiagnostics record)
         {
-            lifetime.Listen(() => ContainerRegistryDebug.Remove(record));
+            lifetime.Listen(() =>
+            {
+                if (record is ContainerDiagnostics ownRecord)
+                    ownRecord.SetContainer(null);
+
+                ContainerRegistryDebug.Remove(record);
+            });
         }
 #endif
     }

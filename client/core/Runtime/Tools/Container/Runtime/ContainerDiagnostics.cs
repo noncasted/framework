@@ -39,6 +39,15 @@ public sealed class ContainerDiagnostics : IContainerDiagnostics
     public IReadOnlyList<AllocationRecord> Allocations => (IReadOnlyList<AllocationRecord>)_allocations ??
                                                           Array.Empty<AllocationRecord>();
 
+#if UNITY_EDITOR || DEBUG
+    public IContainer Container { get; private set; }
+
+    internal void SetContainer(IContainer container)
+    {
+        Container = container;
+    }
+#endif
+
     // Thread counter: building and phases run on the main thread, other editor threads are not counted.
     // Editor only: the icall is not implemented in WebGL and logs an error on every call.
     internal static long AllocatedBytes()

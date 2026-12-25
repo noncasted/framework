@@ -1,0 +1,10 @@
+{
+  "name": "com.noncasted.framework.playtest",
+  "displayName": "Framework Playtest",
+  "version": "0.1.0",
+  "unity": "7000.0",
+  "description": "Editor and Development agent playtest harness: semantic snapshots, UI adapters, Updater stepping, off-focus camera capture, and Unity MCP tools (namespace Internal.Playtest).",
+  "dependencies": {
+    "com.noncasted.framework.core": "0.1.0"
+  }
+}
