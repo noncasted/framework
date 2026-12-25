@@ -16,7 +16,7 @@
     </div>
     <div class="flex items-center justify-between">
         <span class="text-xs text-muted-foreground">Last heartbeat @FormatAge(Service.UpdateTime)</span>
-        @if (IsSelf == false)
+        @if (IsSelf == false && _health == ServiceHealth.Stale)
         {
             <BbButton Variant="ButtonVariant.Destructive" Size="ButtonSize.Small" @onclick="OnDisconnect"
                       Disabled="@(CanDisconnect == false || Disconnecting)">

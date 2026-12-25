@@ -1,4 +1,5 @@
 using System.Globalization;
+using Console.Common;
 
 namespace Console.Infrastructure.ClientTelemetry;
 
@@ -9,7 +10,6 @@ public static class TelemetryValueFormat
     private const string _bytesUnit = "bytes";
     private const string _millisecondsUnit = "ms";
     private const double _kilo = 1024;
-    private const double _millisecondsInSecond = 1000;
 
     private static readonly string[] _byteSizes = ["B", "KB", "MB", "GB", "TB"];
 
@@ -32,9 +32,10 @@ public static class TelemetryValueFormat
     public static string Time(long milliseconds)
     {
         var time = TimeSpan.FromMilliseconds(milliseconds);
+        var totalHours = (long)time.TotalHours;
 
-        return time.TotalHours >= 1
-            ? time.ToString(@"h\:mm\:ss", CultureInfo.InvariantCulture)
+        return totalHours >= 1
+            ? $"{totalHours}:{time.Minutes:D2}:{time.Seconds:D2}"
             : time.ToString(@"m\:ss", CultureInfo.InvariantCulture);
     }
 
@@ -44,18 +45,9 @@ public static class TelemetryValueFormat
     }
 
     // A time of a startup trace: a load is told in milliseconds, a wait in seconds.
-    public static string Milliseconds(double milliseconds)
-    {
-        return milliseconds >= _millisecondsInSecond
-            ? $"{Number(Math.Round(milliseconds / _millisecondsInSecond, 2))} s"
-            : $"{Number(Math.Round(milliseconds, 1))} ms";
-    }
+    public static string Milliseconds(double milliseconds) => SpanTimelineStyle.Milliseconds(milliseconds);
 
-    public static string Timestamp(DateTime time)
-    {
-        // The times of the telemetry are UTC times of the server.
-        return $"{time.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture)} UTC";
-    }
+    public static string Timestamp(DateTime time) => SpanTimelineStyle.Timestamp(time);
 
     private static string Bytes(double value)
     {

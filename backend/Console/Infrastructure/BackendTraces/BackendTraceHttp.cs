@@ -26,7 +26,7 @@ public static class BackendTraceHttp
             if (response.StatusCode == HttpStatusCode.NotFound)
                 return new BackendTraceResult.NotFound(store.NotFound);
 
-            if (!response.IsSuccessStatusCode)
+            if (response.StatusCode != HttpStatusCode.OK)
                 return Failed(logger, path, $"{store.Name} answered {(int)response.StatusCode} {response.ReasonPhrase}");
 
             json = await response.Content.ReadAsStringAsync(cancellation);

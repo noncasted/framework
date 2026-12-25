@@ -58,7 +58,7 @@
     }
     @if (_next is { Count: > 0 } next)
     {
-        <TelemetryNextSessionView Next="next"/>
+        <TelemetryNextSessionView Next="next" Status="info.Status"/>
     }
 
     <TelemetrySessionSummaryView Info="info" Summary="_log.Summary" Errors="ErrorCount(info)" Marks="@(info.Digest?.Marks ?? _log.Marks.Count)"/>
@@ -105,9 +105,9 @@
 
     <div class="rounded-lg border">
         <div class="border-b bg-muted/50 px-4 py-2 text-sm font-medium text-muted-foreground">Errors</div>
-        @foreach (var error in _log.Errors.OrderBy(row => row.Time))
+        @foreach (var item in _log.Errors.Select((error, index) => (error, index)).OrderBy(item => item.error.Time))
         {
-            <TelemetryErrorRow Error="error" LinksToGroup="info.Digest != null"/>
+            <TelemetryErrorRow @key="item.index" Error="item.error" LinksToGroup="info.Digest != null"/>
         }
         @if (_log.Errors.Count == 0)
         {

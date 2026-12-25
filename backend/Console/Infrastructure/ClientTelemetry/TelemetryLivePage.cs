@@ -33,9 +33,15 @@ public abstract class TelemetryLivePage : UiComponent
     protected async Task Restart()
     {
         _run?.Terminate();
-        _run = Lifetime.Child();
+        var run = Lifetime.Child();
+        _run = run;
+        _loop.ResetError();
 
-        await _loop.Refresh();
-        _loop.Run(_run).NoAwait();
+        await _loop.Refresh(run);
+
+        if (run.IsTerminated)
+            return;
+
+        _loop.Run(run).NoAwait();
     }
 }

@@ -78,23 +78,32 @@
 
     [Inject] private IClientTelemetryReader Reader { get; set; } = null!;
 
-    private const int MaxGroups = 5000;
-
     private TelemetryGlobalErrorGroup? _group;
     private TelemetryErrorExample? _example;
+    private string? _loadedFingerprint;
     private bool _isLoaded;
 
     // The groups change only when sessions close: this card reads them once.
     protected override bool KeepsRefreshing => false;
 
+    protected override async Task OnParametersSetAsync()
+    {
+        if (_loadedFingerprint == null || _loadedFingerprint == Fingerprint)
+            return;
+
+        _group = null;
+        _example = null;
+        _isLoaded = false;
+
+        await Restart();
+    }
+
     protected override async Task Refresh()
     {
-        var groups = await Reader.GetErrorGroups(MaxGroups);
-        _group = groups.Groups.FirstOrDefault(group => group.Fingerprint == Fingerprint);
-
-        if (_group != null)
-            _example = await TelemetryErrorExample.Find(Reader, _group);
-
+        var fingerprint = Fingerprint;
+        _loadedFingerprint = fingerprint;
+        _group = await Reader.GetErrorGroup(fingerprint);
+        _example = _group != null ? await TelemetryErrorExample.Find(Reader, _group) : null;
         _isLoaded = true;
     }
 }

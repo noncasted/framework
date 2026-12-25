@@ -1,5 +1,4 @@
 @using global::Common.Extensions
-@using Console.Infrastructure.ClientTelemetry
 @using Internal
 @inherits UiComponent
 
@@ -7,7 +6,7 @@
 
 @if (_result == null)
 {
-    <TelemetrySpinner/>
+    <ConsoleSpinner/>
     return;
 }
 

@@ -87,6 +87,7 @@ public class ConsoleEarlyReturnTests
     {
         var page = await renderer.RenderPage(typeof(StateExplorer), new());
 
+        Field(page, "_selectedName").SetValue(page, "Any");
         Field(page, "_selectedTable").SetValue(page, StateTable);
         Field(page, "_grainKey").SetValue(page, "key");
 

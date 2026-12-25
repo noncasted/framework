@@ -21,25 +21,46 @@ public sealed class TelemetryRefreshLoop
 
     public string? Error { get; private set; }
 
+    public void ResetError()
+    {
+        Error = null;
+    }
+
     public async Task Run(IReadOnlyLifetime lifetime)
     {
         while (lifetime.IsTerminated == false && (Error != null || _keepsRefreshing()))
         {
             await Task.Delay(_interval, lifetime.Token);
-            await Refresh();
+            await Refresh(lifetime);
+
+            if (lifetime.IsTerminated)
+                return;
+
             await _redraw();
         }
     }
 
-    public async Task Refresh()
+    public Task Refresh()
+    {
+        return Refresh(null);
+    }
+
+    public async Task Refresh(IReadOnlyLifetime? lifetime)
     {
         try
         {
             await _refresh();
+
+            if (lifetime is { IsTerminated: true })
+                return;
+
             Error = null;
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
+            if (lifetime is { IsTerminated: true })
+                return;
+
             Error = exception.Message;
         }
     }

@@ -27,7 +27,20 @@ public static class ServiceHealthRules
         if (services.Count == 0)
             return ServiceHealth.Inactive;
 
-        return services.Any(service => Of(service, now) != ServiceHealth.Healthy) ? ServiceHealth.Warning : ServiceHealth.Healthy;
+        var worst = ServiceHealth.Healthy;
+
+        foreach (var service in services)
+        {
+            var health = Of(service, now);
+
+            if (health == ServiceHealth.Stale)
+                return ServiceHealth.Stale;
+
+            if (health == ServiceHealth.Warning)
+                worst = ServiceHealth.Warning;
+        }
+
+        return worst;
     }
 
     public static string Background(ServiceHealth health) => health switch

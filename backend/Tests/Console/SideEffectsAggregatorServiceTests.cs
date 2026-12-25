@@ -110,8 +110,15 @@ public class SideEffectsAggregatorServiceTests
         var aggregator = new SideEffectsAggregatorService(messaging, discovery, NullLogger<SideEffectsAggregatorService>.Instance);
 
         await aggregator.StartAsync(TestContext.Current.CancellationToken);
-        await TestWait.Until(() => aggregator.Aggregate.Value.UpdatedAt != default);
-        await aggregator.StopAsync(TestContext.Current.CancellationToken);
+
+        try
+        {
+            await TestWait.Until(() => aggregator.Aggregate.Value.UpdatedAt != default);
+        }
+        finally
+        {
+            await aggregator.StopAsync(CancellationToken.None);
+        }
 
         return aggregator.Aggregate.Value;
     }

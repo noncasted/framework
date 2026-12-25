@@ -35,18 +35,11 @@
                         {
                             @foreach (var group in _filteredGroups)
                             {
-                                <div class="px-3 py-1.5 text-[10px] font-semibold text-muted-foreground uppercase tracking-wider sticky top-0 bg-popover border-b">
-                                    @group.Key
-                                </div>
-                                @foreach (var info in group.Items)
-                                {
-                                    var isSelected = info.TableName == _selectedTable;
-                                    <div class="flex items-center gap-2 px-3 py-2 text-sm cursor-pointer hover:bg-accent @(isSelected ? "bg-accent" : "")"
-                                         @onclick="() => SelectState(info)">
-                                        <span class="flex-1">@info.Name</span>
-                                        <span class="text-[10px] text-muted-foreground">@info.KeyType</span>
-                                    </div>
-                                }
+                                <StateExplorerGroup @key="group.Key"
+                                                    Title="@group.Key"
+                                                    Items="group.Items"
+                                                    SelectedName="@_selectedName"
+                                                    OnSelect="SelectState"/>
                             }
                         }
                     </div>
@@ -59,7 +52,7 @@
                        class="h-9 rounded-md border border-input bg-transparent px-3 text-sm shadow-sm"/>
             </div>
 
-            <BbButton @onclick="Load" Disabled="@(_isLoading || string.IsNullOrEmpty(_selectedTable) || string.IsNullOrEmpty(_grainKey))">
+            <BbButton @onclick="Load" Disabled="@(_isLoading || string.IsNullOrEmpty(_selectedName) || string.IsNullOrEmpty(_grainKey))">
                 <LucideIcon Name="search" Size="16" class="mr-2"/>
                 Load
             </BbButton>
@@ -77,6 +70,7 @@
     [Inject] private IClipboard Clipboard { get; set; } = null!;
 
     private IReadOnlyList<GrainStateInfo> _stateTypes = [];
+    private string _selectedName = string.Empty;
     private string _selectedTable = string.Empty;
     private string _grainKey = string.Empty;
     private string? _json;
@@ -116,6 +110,7 @@
 
     private void SelectState(GrainStateInfo info)
     {
+        _selectedName = info.Name;
         _selectedTable = info.TableName;
         _searchText = $"{info.Name} ({info.KeyType})";
         _dropdownOpen = false;
@@ -136,7 +131,7 @@
 
         try
         {
-            var info = _stateTypes.FirstOrDefault(s => s.TableName == _selectedTable);
+            var info = _stateTypes.FirstOrDefault(s => s.Name == _selectedName);
             if (info == null)
             {
                 ToastService.Error("Unknown state type", "Error");

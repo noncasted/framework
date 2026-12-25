@@ -1,7 +1,5 @@
-@using Console.Infrastructure.ClientTelemetry
-
 <div class="flex items-center gap-4">
-    <span class="text-xs text-muted-foreground">@TelemetryValueFormat.Timestamp(Trace.StartUtc) · @TelemetryValueFormat.Milliseconds(Trace.DurationMs) · @Trace.Spans.Count spans</span>
+    <span class="text-xs text-muted-foreground">@SpanTimelineStyle.Timestamp(Trace.StartUtc) · @SpanTimelineStyle.Milliseconds(Trace.DurationMs) · @Trace.Spans.Count spans</span>
     <BbButton Variant="ButtonVariant.Ghost" Size="ButtonSize.Small" @onclick="ExpandAll">Expand all</BbButton>
     <BbButton Variant="ButtonVariant.Ghost" Size="ButtonSize.Small" @onclick="CollapseAll">Collapse all</BbButton>
 </div>
@@ -15,9 +13,9 @@
             <th class="h-10 px-4 text-right font-medium text-muted-foreground">Duration</th>
             <th class="h-10 px-4 font-medium text-muted-foreground">
                 <div class="flex justify-between text-xs">
-                    @foreach (var part in Enumerable.Range(0, TelemetryStartupStyle.AxisParts + 1))
+                    @foreach (var part in Enumerable.Range(0, SpanTimelineStyle.AxisParts + 1))
                     {
-                        <span>@TelemetryValueFormat.Milliseconds(ScaleMs * part / TelemetryStartupStyle.AxisParts)</span>
+                        <span>@SpanTimelineStyle.Milliseconds(ScaleMs * part / SpanTimelineStyle.AxisParts)</span>
                     }
                 </div>
             </th>

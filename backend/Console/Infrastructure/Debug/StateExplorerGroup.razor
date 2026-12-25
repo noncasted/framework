@@ -1,0 +1,22 @@
+@using global::Infrastructure.State
+
+<div class="px-3 py-1.5 text-[10px] font-semibold text-muted-foreground uppercase tracking-wider sticky top-0 bg-popover border-b">
+    @Title
+</div>
+@foreach (var info in Items)
+{
+    var isSelected = info.Name == SelectedName;
+    <div class="flex items-center gap-2 px-3 py-2 text-sm cursor-pointer hover:bg-accent @(isSelected ? "bg-accent" : "")"
+         @key="info.Name"
+         @onclick="() => OnSelect.InvokeAsync(info)">
+        <span class="flex-1">@info.Name</span>
+        <span class="text-[10px] text-muted-foreground">@info.KeyType</span>
+    </div>
+}
+
+@code {
+    [Parameter, EditorRequired] public required string Title { get; set; }
+    [Parameter, EditorRequired] public required IReadOnlyList<GrainStateInfo> Items { get; set; }
+    [Parameter] public string SelectedName { get; set; } = string.Empty;
+    [Parameter, EditorRequired] public required EventCallback<GrainStateInfo> OnSelect { get; set; }
+}

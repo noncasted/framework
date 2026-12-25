@@ -55,7 +55,7 @@
             <LucideIcon Name="refresh-cw" Size="16" class="mr-2"/>
             Requeue Ready
         </BbButton>
-        <BbButton Variant="ButtonVariant.Secondary" @onclick="RequeueStuck" Disabled="_isOperating">
+        <BbButton Variant="ButtonVariant.Secondary" @onclick="RequeueStuck" Disabled="@(_isOperating || Config.IsInitialized == false)">
             <LucideIcon Name="rotate-ccw" Size="16" class="mr-2"/>
             Requeue Stuck
         </BbButton>
@@ -120,16 +120,27 @@
             InvokeAsync(StateHasChanged).NoAwait();
         });
 
+        Config.Advise(lifetime, (_, _) => InvokeAsync(StateHasChanged).NoAwait());
+
         return Task.CompletedTask;
     }
 
     private Task RequeueReady() => Operate(() => Storage.RequeueReady(), "Ready entries requeued", "Requeue ready");
 
     // The same threshold as the workers: an entry its live worker still touches is not taken away from it.
-    private Task RequeueStuck() => Operate(
-        () => Storage.RequeueStuckOlderThan(TimeSpan.FromMinutes(Config.Value.StuckThresholdMinutes)),
-        "Stuck entries requeued",
-        "Requeue stuck");
+    private Task RequeueStuck()
+    {
+        if (Config.IsInitialized == false)
+        {
+            ToastService.Warning("Side effects configuration is still loading", "Not ready");
+            return Task.CompletedTask;
+        }
+
+        return Operate(
+            () => Storage.RequeueStuckOlderThan(TimeSpan.FromMinutes(Config.Value.StuckThresholdMinutes)),
+            "Stuck entries requeued",
+            "Requeue stuck");
+    }
 
     private Task RequeueEntry(Guid id) => Operate(() => Storage.RequeueRetryEntry(id), "Entry requeued", "Requeue entry");
 

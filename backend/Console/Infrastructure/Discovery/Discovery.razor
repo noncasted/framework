@@ -81,6 +81,7 @@
         {
             var grain = Orleans.GetGrain<IServiceDiscoveryStorage>(DeployContext.DeployId);
             await grain.Unregister(serviceId);
+            await ServiceDiscovery.Push();
             _services = ServiceDiscovery.Entries.Values.OrderByRole(StartupConfig.RequiredServices).ToList();
             ToastService.Success($"Service {serviceId} disconnected", "Done");
         }

@@ -37,6 +37,10 @@
         {
             <span>Over the limit of a digest: @_groups.OmittedGroups kinds, @_groups.OmittedCount errors.</span>
         }
+        @if (_groups.TotalGroups > _groups.Groups.Count)
+        {
+            <span>Showing the top @_groups.Groups.Count of @_groups.TotalGroups kinds.</span>
+        }
     </p>
 
     <div class="rounded-lg border">

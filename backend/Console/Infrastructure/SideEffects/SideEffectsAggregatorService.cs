@@ -41,8 +41,15 @@ public class SideEffectsAggregatorService : IHostedService, ISideEffectsAggregat
     public async Task StopAsync(CancellationToken cancellationToken)
     {
         _cts.Cancel();
-        await _loop.ThrowIfNull().WaitAsync(cancellationToken);
-        _cts.Dispose();
+
+        try
+        {
+            await _loop.ThrowIfNull().WaitAsync(cancellationToken);
+        }
+        finally
+        {
+            _cts.Dispose();
+        }
     }
 
     private async Task Loop(CancellationToken token)

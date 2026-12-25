@@ -1,0 +1,14 @@
+<div class="flex flex-col gap-1">
+    <BbLabel>@Label</BbLabel>
+    <BbInput Value="@Value"
+             ValueChanged="OnChanged"
+             Placeholder="@Label"
+             Type="InputType" />
+</div>
+
+@code {
+    [Parameter, EditorRequired] public required string Label { get; set; }
+    [Parameter, EditorRequired] public required string Value { get; set; }
+    [Parameter] public InputType InputType { get; set; } = InputType.Text;
+    [Parameter, EditorRequired] public required EventCallback<string> OnChanged { get; set; }
+}

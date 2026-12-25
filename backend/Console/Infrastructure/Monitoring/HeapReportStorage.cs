@@ -50,13 +50,29 @@ public class HeapReportStorage : IHeapReportStorage
     public HeapReport Save(IReadOnlyList<HeapSnapshotResponse> snapshots, DateTime timestamp, bool deep)
     {
         var mode = deep ? "deep" : "quick";
-        var fileName = $"{FilePrefix}{mode}-{timestamp:yyyyMMdd-HHmmss}{FileSuffix}";
-        var filePath = Path.Combine(_directory, fileName);
+        var baseName = $"{FilePrefix}{mode}-{timestamp:yyyyMMdd-HHmmss-fff}";
         var text = HeapReportFormatter.FormatReport(timestamp, snapshots);
+        string fileName;
+        string filePath;
 
         lock (_lock)
         {
-            File.WriteAllText(filePath, text);
+            for (var attempt = 0; ; attempt++)
+            {
+                fileName = attempt == 0 ? $"{baseName}{FileSuffix}" : $"{baseName}-{attempt}{FileSuffix}";
+                filePath = Path.Combine(_directory, fileName);
+
+                try
+                {
+                    using var stream = new FileStream(filePath, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+                    using var writer = new StreamWriter(stream);
+                    writer.Write(text);
+                    break;
+                }
+                catch (IOException) when (File.Exists(filePath))
+                {
+                }
+            }
         }
 
         var info = new FileInfo(filePath);
