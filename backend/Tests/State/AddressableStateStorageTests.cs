@@ -27,31 +27,41 @@ public class AddressableStateStorageTests(OrleansTestClusterFixture fixture)
         await writer.SetValue(new AddressableStorageTestOptions { Label = "stored", Limit = 7 });
 
         var reader = CreateState();
-        var lifetime = new Lifetime();
+        var lifetime = TestLifetime.Child();
 
-        await reader.OnOrleansStarted(lifetime);
+        try
+        {
+            await reader.OnOrleansStarted(lifetime);
 
-        reader.IsInitialized.Should().BeTrue();
-        reader.UpdateDate.Should().Be(writer.UpdateDate);
-        reader.Value.Label.Should().Be("stored");
-        reader.Value.Limit.Should().Be(7);
-
-        lifetime.Terminate();
+            reader.IsInitialized.Should().BeTrue();
+            reader.UpdateDate.Should().Be(writer.UpdateDate);
+            reader.Value.Label.Should().Be("stored");
+            reader.Value.Limit.Should().Be(7);
+        }
+        finally
+        {
+            lifetime.Terminate();
+        }
     }
 
     [Fact]
     public async Task NeverWritten_ReportsNotInitialized()
     {
         var reader = CreateState();
-        var lifetime = new Lifetime();
+        var lifetime = TestLifetime.Child();
 
-        await reader.OnOrleansStarted(lifetime);
+        try
+        {
+            await reader.OnOrleansStarted(lifetime);
 
-        reader.IsInitialized.Should().BeFalse();
-        reader.UpdateDate.Should().Be(default);
-        reader.Value.Label.Should().BeEmpty();
-
-        lifetime.Terminate();
+            reader.IsInitialized.Should().BeFalse();
+            reader.UpdateDate.Should().Be(default);
+            reader.Value.Label.Should().BeEmpty();
+        }
+        finally
+        {
+            lifetime.Terminate();
+        }
     }
 
     [Fact]
@@ -61,26 +71,32 @@ public class AddressableStateStorageTests(OrleansTestClusterFixture fixture)
         await writer.SetValue(new AddressableStorageTestOptions { Label = "edited", Limit = 3 });
 
         var restarted = CreateState();
-        var restartedLifetime = new Lifetime();
-        await restarted.OnOrleansStarted(restartedLifetime);
+        var restartedLifetime = TestLifetime.Child();
+        var nextLifetime = TestLifetime.Child();
 
-        // No file in the content root: an initialized state returns before the file is looked up.
-        var environment = Substitute.For<IHostEnvironment>();
-        environment.ContentRootPath.Returns(Path.GetTempPath());
-        await ConfigsInitializer.Init(environment, "config.addressableStorageTest", restarted, NullLogger.Instance);
+        try
+        {
+            await restarted.OnOrleansStarted(restartedLifetime);
 
-        restarted.Value.Label.Should().Be("edited");
+            // No file in the content root: an initialized state returns before the file is looked up.
+            var environment = Substitute.For<IHostEnvironment>();
+            environment.ContentRootPath.Returns(Path.GetTempPath());
+            await ConfigsInitializer.Init(environment, "config.addressableStorageTest", restarted, NullLogger.Instance);
 
-        // The database still holds the edited value, not the seed.
-        var next = CreateState();
-        var nextLifetime = new Lifetime();
-        await next.OnOrleansStarted(nextLifetime);
+            restarted.Value.Label.Should().Be("edited");
 
-        next.Value.Label.Should().Be("edited");
-        next.Value.Limit.Should().Be(3);
+            // The database still holds the edited value, not the seed.
+            var next = CreateState();
+            await next.OnOrleansStarted(nextLifetime);
 
-        restartedLifetime.Terminate();
-        nextLifetime.Terminate();
+            next.Value.Label.Should().Be("edited");
+            next.Value.Limit.Should().Be(3);
+        }
+        finally
+        {
+            restartedLifetime.Terminate();
+            nextLifetime.Terminate();
+        }
     }
 
     private AddressableStorageTestState CreateState()

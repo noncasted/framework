@@ -36,8 +36,14 @@ public class SideEffectsWorkerTests
         await GetSiloService<ISideEffectsStorage>().Write(new SlowSideEffect { TrackingId = trackingId });
         await worker.StartAsync(TestContext.Current.CancellationToken);
 
-        await TestWait.Until(() => SlowSideEffect.Finished.ContainsKey(trackingId));
-        await worker.StopAsync(TestContext.Current.CancellationToken);
+        try
+        {
+            await TestWait.Until(() => SlowSideEffect.Finished.ContainsKey(trackingId));
+        }
+        finally
+        {
+            await worker.StopAsync(CancellationToken.None);
+        }
 
         SlowSideEffect.Executions.GetValueOrDefault(trackingId).Should()
                       .Be(1, "a running effect is not stuck: running it again in parallel duplicates it");
@@ -57,8 +63,15 @@ public class SideEffectsWorkerTests
         var worker = CreateWorker(new SideEffectsOptions(), flags);
 
         await worker.StartAsync(TestContext.Current.CancellationToken);
-        await TestWait.Until(() => Volatile.Read(ref checks) >= 1);
-        await worker.StopAsync(TestContext.Current.CancellationToken);
+
+        try
+        {
+            await TestWait.Until(() => Volatile.Read(ref checks) >= 1);
+        }
+        finally
+        {
+            await worker.StopAsync(CancellationToken.None);
+        }
 
         // A window longer than the 500 ms between the checks of a running loop that sees the effects disabled: the loop
         // has no signal of its end but the absence of checks after it.
@@ -94,8 +107,16 @@ public class SideEffectsWorkerTests
         }, enabled: true);
 
         await worker.StartAsync(TestContext.Current.CancellationToken);
-        var error = await SideEffectRows.WaitDeadLetterError(Database.DataSource, type);
-        await worker.StopAsync(TestContext.Current.CancellationToken);
+        string error;
+
+        try
+        {
+            error = await SideEffectRows.WaitDeadLetterError(Database.DataSource, type);
+        }
+        finally
+        {
+            await worker.StopAsync(CancellationToken.None);
+        }
 
         error.Should().Contain(type, "the dead letter must keep the deserialization error");
     }

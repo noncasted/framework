@@ -24,6 +24,32 @@ public class AddressableStateLoadTests
         var orleans = Substitute.For<IOrleans>();
         orleans.StateStorage.Returns(_storage);
         orleans.Serializer.Returns(new JsonTestSerializer());
+        var writer = Substitute.For<IAddressableStateWriter>();
+        writer.Write(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<string>())
+              .Returns(async call =>
+              {
+                  var tableName = call.ArgAt<string>(0);
+                  var stateName = call.ArgAt<string>(1);
+                  var serialized = call.ArgAt<string>(2);
+                  var identity = new StateIdentity
+                  {
+                      Key = stateName,
+                      Type = stateName,
+                      TableName = tableName,
+                      Extension = null
+                  };
+                  var stored = await _storage.Read<AddressableStateValue>(identity);
+                  var now = DateTime.UtcNow;
+                  var next = new AddressableStateValue
+                  {
+                      IsInitialized = true,
+                      UpdateDate = now > stored.UpdateDate ? now : stored.UpdateDate.AddTicks(1),
+                      Value = serialized
+                  };
+                  await _storage.Write(identity, next);
+                  return next;
+              });
+        orleans.Client.GetGrain<IAddressableStateWriter>(Arg.Any<string>()).Returns(writer);
 
         var messaging = Substitute.For<IMessaging>();
         messaging.RuntimeChannel.Returns(_channel);

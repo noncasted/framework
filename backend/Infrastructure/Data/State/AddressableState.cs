@@ -43,9 +43,6 @@ public class AddressableState<T> : ViewableProperty<T>, IOrleansStarted, IAddres
     private readonly StateIdentity _identity;
     private readonly AddressableStateChannelId<T> _channelId;
 
-    private const int PublishAttempts = 5;
-    private static readonly TimeSpan PublishRetryDelay = TimeSpan.FromMilliseconds(200);
-
     private readonly SemaphoreSlim _writeLock = new(1, 1);
     private readonly object _applyGate = new();
     private bool _isInitialized;
@@ -72,25 +69,13 @@ public class AddressableState<T> : ViewableProperty<T>, IOrleansStarted, IAddres
 
         try
         {
-            // Later than every value this host has seen, whatever the clock of the host that wrote it: Apply orders
-            // the values by this date, a write must never lose to the one it replaces.
-            var updateDate = DateTime.UtcNow;
-
-            if (updateDate <= _updateDate)
-                updateDate = _updateDate.AddTicks(1);
-
-            var state = new AddressableStateValue()
-            {
-                IsInitialized = true,
-                UpdateDate = updateDate,
-                Value = _orleans.Serializer.Serialize(value)
-            };
-
-            // The value becomes visible only once it is in the database: a failed write leaves the old one.
-            await _orleans.StateStorage.Write(_identity, state);
+            // Serialized through the per-state writer grain so UpdateDate advances monotonically from the stored row
+            // and a slower write from another host cannot overwrite a newer value in PostgreSQL.
+            var writer = _orleans.GetGrain<IAddressableStateWriter>($"{_identity.TableName}:{_identity.Type}");
+            var state = await writer.Write(_identity.TableName, _identity.Type, _orleans.Serializer.Serialize(value));
             Apply(state, value);
 
-            await Publish(state);
+            await ChannelPublishRetry.Publish(_messaging, _channelId, state, _logger, typeof(T).Name);
         }
         catch (Exception e)
         {
@@ -100,33 +85,6 @@ public class AddressableState<T> : ViewableProperty<T>, IOrleansStarted, IAddres
         finally
         {
             _writeLock.Release();
-        }
-    }
-
-    // The channel has no sequence for a message that never got in: without a retry the other hosts keep the old
-    // value until their next reload (a gap of the channel or a restart).
-    private async Task Publish(AddressableStateValue state)
-    {
-        for (var attempt = 1; ; attempt++)
-        {
-            try
-            {
-                await _messaging.PublishChannel(_channelId, state);
-                return;
-            }
-            catch (Exception e) when (attempt < PublishAttempts)
-            {
-                _logger.LogWarning(e, "[AddressableState] Publishing {Type} failed (attempt {Attempt}/{Max}), retrying",
-                    typeof(T).Name, attempt, PublishAttempts);
-
-                await Task.Delay(PublishRetryDelay * attempt);
-            }
-            catch (Exception e)
-            {
-                throw new InvalidOperationException(
-                    $"{typeof(T).Name} is saved and applied on this host but not published: the other hosts keep the old value until they reload it.",
-                    e);
-            }
         }
     }
 

@@ -51,18 +51,24 @@ public class GrainTransactionHandler : IGrainTransactionHandler
         return _participantId;
     }
 
-    public void RecordStateChanged(IGrainStateTransactionParticipant state)
+    public void RecordStateChanged(Guid transactionId, IGrainStateTransactionParticipant state)
     {
+        EnsureOwner(transactionId);
         _changes.Record(state);
     }
 
-    public void RecordEventStateChanged(IGrainEventTransactionParticipant events)
+    public void RecordEventStateChanged(Guid transactionId, IGrainEventTransactionParticipant events)
     {
+        EnsureOwner(transactionId);
         _changes.Record(events);
     }
 
-    public void RecordEventStateChanged(IGrainEventTransactionParticipant events, IReadOnlyList<EventPayload> payloads)
+    public void RecordEventStateChanged(
+        Guid transactionId,
+        IGrainEventTransactionParticipant events,
+        IReadOnlyList<EventPayload> payloads)
     {
+        EnsureOwner(transactionId);
         _changes.Record(events, payloads);
     }
 
@@ -140,6 +146,15 @@ public class GrainTransactionHandler : IGrainTransactionHandler
         _owner.Release();
 
         return Task.CompletedTask;
+    }
+
+    private void EnsureOwner(Guid transactionId)
+    {
+        if (_owner.Current != transactionId)
+        {
+            throw new InvalidOperationException(
+                $"Transaction '{transactionId}' does not own this grain. Current transaction '{_owner.Current}'.");
+        }
     }
 
     private void Rollback()

@@ -122,7 +122,7 @@ public class TransactionTests
         var grain = GetGrain<ITxTestGrain>(id);
 
         var transactions = GetSiloService<ITransactions>();
-        var hold = TestGate.Create();
+        using var hold = TestGate.Create();
 
         // The lock wait is longer than the grace: when the second Join times out the first transaction is past its
         // grace however late the second one came, so the takeover does not depend on the speed of the machine.
@@ -134,7 +134,7 @@ public class TransactionTests
 
         // The slow transaction holds the grain inside a grain call until the takeover is done.
         var slowTask = transactions.Run(() => grain.IncrementAndHold(hold.Id));
-        await hold.Entered;
+        await hold.WaitEntered(cancellation: TestContext.Current.CancellationToken);
 
         // The second transaction waits for the lock, then takes the grain over. The grace also bounds its commit
         // (TransactionWriteBatch): the values of the fixture are back before that.
@@ -150,8 +150,9 @@ public class TransactionTests
         var slowResult = await slowTask;
         slowResult.IsSuccess.Should().BeFalse();
 
+        await grain.DeactivateAndWaitNewActivation();
         var value = await grain.Get();
-        value.Should().BeGreaterThanOrEqualTo(1);
+        value.Should().Be(1);
     }
 
     [Fact]
@@ -461,10 +462,10 @@ public class TransactionTests
         var grain = GetGrain<ITxTestGrain>(id);
 
         var transactions = GetSiloService<ITransactions>();
-        var hold = TestGate.Create();
+        using var hold = TestGate.Create();
 
         var holder = transactions.Run(() => grain.IncrementAndHold(hold.Id));
-        await hold.Entered;
+        await hold.WaitEntered(cancellation: TestContext.Current.CancellationToken);
 
         var parallel = transactions.Run(async () => {
             var calls = Task.WhenAll(grain.Increment(), grain.Increment());

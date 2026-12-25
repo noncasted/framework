@@ -1,4 +1,5 @@
 using System.Linq.Expressions;
+using System.Runtime.CompilerServices;
 using Marten;
 using Shared;
 
@@ -16,6 +17,11 @@ internal class EventSnapshotReader
 
     public async Task<T> Read<T>(string streamId) where T : class, IEventStateValue, new()
     {
+        return await TryRead<T>(streamId) ?? new T();
+    }
+
+    public async Task<T?> TryRead<T>(string streamId) where T : class, IEventStateValue, new()
+    {
         await using var session = _store.QuerySession();
 
         // Snapshot is an inline projection (see MartenSetupExtensions): missing snapshot = missing stream,
@@ -23,7 +29,7 @@ internal class EventSnapshotReader
         var aggregate = await TryLoad<T>(session, streamId);
 
         if (aggregate == null)
-            return new T();
+            return null;
 
         RestoredId(aggregate, id => id == streamId, $"the stream id '{streamId}'");
 
@@ -65,18 +71,22 @@ internal class EventSnapshotReader
 
     public async IAsyncEnumerable<(TKey Key, TValue Aggregate)> ReadAll<TKey, TValue>(
         string streamPrefix,
-        GrainKeyType keyType)
+        GrainKeyType keyType,
+        [EnumeratorCancellation] CancellationToken cancellation = default)
         where TKey : notnull
         where TValue : class, new()
     {
+        cancellation.ThrowIfCancellationRequested();
+
         await using var session = _store.QuerySession();
 
         var aggregates = await session.Query<TValue>()
                                       .Where(BuildPrefixPredicate<TValue>(streamPrefix))
-                                      .ToListAsync();
+                                      .ToListAsync(cancellation);
 
         foreach (var aggregate in aggregates)
         {
+            cancellation.ThrowIfCancellationRequested();
             var id = RestoredIdByPrefix(aggregate, streamPrefix);
             var key = EventStreamKeys.Parse<TKey>(EventStreamKeys.GrainKey(id), keyType);
             yield return (key, aggregate);

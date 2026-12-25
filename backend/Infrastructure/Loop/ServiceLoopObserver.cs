@@ -12,7 +12,7 @@ public class ServiceLoopObserver :
     ILifecycleParticipant<ISiloLifecycle>,
     IServiceLoopObserver
 {
-    private readonly ViewableProperty<bool> _isOrleansStarted = new(false);
+    private readonly SharedViewableProperty<bool> _isOrleansStarted = new(false);
 
     public IViewableProperty<bool> IsOrleansStarted => _isOrleansStarted;
 

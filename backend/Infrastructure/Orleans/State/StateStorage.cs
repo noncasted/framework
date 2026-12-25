@@ -67,8 +67,9 @@ public class StateStorage : IStateStorage
 
         if (typeof(T).IsAssignableTo(typeof(IEventStateValue)))
         {
-            var streamId = $"{identity.Type}:{identity.Key}";
-            var method = typeof(IEventStorage).GetMethod("Read")!.MakeGenericMethod(typeof(T));
+            var info = Registry.Get<T>();
+            var streamId = EventStreamKeys.BuildStreamId(info, identity);
+            var method = typeof(IEventStorage).GetMethod(nameof(IEventStorage.Read))!.MakeGenericMethod(typeof(T));
             return (Task<T>)method.Invoke(_eventStorage, [streamId])!;
         }
 
@@ -95,7 +96,8 @@ public class StateStorage : IStateStorage
         if (identities.Count == 0)
             return new Dictionary<TKey, TValue>();
 
-        var streamIds = identities.Select(i => $"{i.Type}:{i.Key}").ToList();
+        var info = Registry.Get<TValue>();
+        var streamIds = identities.Select(i => EventStreamKeys.BuildStreamId(info, i)).ToList();
         var result = await _eventStorage.ReadBatch<TKey, TValue>(streamIds);
 
         return result;
@@ -120,7 +122,7 @@ public class StateStorage : IStateStorage
         {
             var stateInfo = Registry.Get<TValue>();
             var prefix = stateInfo.Name + ":";
-            return _eventStorage.ReadAll<TKey, TValue>(prefix, stateInfo.KeyType);
+            return _eventStorage.ReadAll<TKey, TValue>(prefix, stateInfo.KeyType, lifetime.Token);
         }
 
         throw new InvalidOperationException($"State type {typeof(TValue).Name} must implement either IDirectStateValue or IEventStateValue.");
@@ -189,7 +191,7 @@ public class StateStorage : IStateStorage
 			var info = Registry.All.FirstOrDefault(s => s.Name == identity.Type);
 
 			if (info != null && typeof(IEventStateValue).IsAssignableFrom(info.Type))
-				eventStreamIds.Add($"{identity.Type}:{identity.Key}");
+				eventStreamIds.Add(EventStreamKeys.BuildStreamId(info, identity));
 			else
 				directIdentities.Add(identity);
 		}
@@ -212,7 +214,15 @@ public class StateStorage : IStateStorage
 		}
 		catch
 		{
-			await transaction.RollbackAsync();
+			try
+			{
+				await transaction.RollbackAsync();
+			}
+			catch (Exception rollbackEx)
+			{
+				_logger.LogWarning(rollbackEx, "[StateStorage] Rollback failed after delete error");
+			}
+
 			throw;
 		}
 	}
@@ -223,14 +233,16 @@ public class StateStorage : IStateStorage
 
         if (info != null && typeof(IEventStateValue).IsAssignableFrom(info.Type))
         {
-            var streamId = $"{identity.Type}:{identity.Key}";
-            var readMethod = typeof(IEventStorage).GetMethod("Read")!.MakeGenericMethod(info.Type);
+            var streamId = EventStreamKeys.BuildStreamId(info, identity);
+            var readMethod = typeof(IEventStorage).GetMethod(nameof(IEventStorage.TryRead))!.MakeGenericMethod(info.Type);
             var task = (Task)readMethod.Invoke(_eventStorage, [streamId])!;
             await task;
             var resultProperty = task.GetType().GetProperty("Result")!;
             var aggregate = resultProperty.GetValue(task);
+
             if (aggregate == null)
-                return "No state data";
+                return string.Empty;
+
             return _stateSerializer.Serialize(aggregate);
         }
 

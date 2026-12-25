@@ -98,7 +98,15 @@ internal class DirectStateWriter
         }
         catch
         {
-            await localTransaction.RollbackAsync();
+            try
+            {
+                await localTransaction.RollbackAsync();
+            }
+            catch (Exception rollbackEx)
+            {
+                _logger.LogWarning(rollbackEx, "[DirectStorage] Rollback failed after write/delete error");
+            }
+
             throw;
         }
     }

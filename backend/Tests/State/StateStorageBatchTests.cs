@@ -93,7 +93,7 @@ public class StateStorageBatchTests
     }
 
     [Fact]
-    public async Task ReadAll_CancellationViaLifetime_StopsIterationWithoutError()
+    public async Task ReadAll_CancellationViaLifetime_CancelsMidStream()
     {
         var storage = GetSiloService<IStateStorage>();
 
@@ -104,19 +104,27 @@ public class StateStorageBatchTests
             await grain.SetCounter(i);
         }
 
-        var lifetime = new Lifetime();
+        var lifetime = TestLifetime.Child();
         var collected = new List<(Guid, SimpleTestState)>();
 
-        var act = async () => {
-            await foreach (var entry in storage.ReadAll<Guid, SimpleTestState>(lifetime))
-            {
-                collected.Add(entry);
-                // Terminate after the first result — simulates mid-stream cancellation
-                lifetime.Terminate();
-            }
-        };
+        try
+        {
+            var act = async () => {
+                await foreach (var entry in storage.ReadAll<Guid, SimpleTestState>(lifetime))
+                {
+                    collected.Add(entry);
+                    // Terminate after the first result — simulates mid-stream cancellation
+                    lifetime.Terminate();
+                }
+            };
 
-        await act.Should().NotThrowAsync();
+            await act.Should().ThrowAsync<OperationCanceledException>();
+            collected.Should().HaveCount(1);
+        }
+        finally
+        {
+            lifetime.Terminate();
+        }
     }
 
     [Fact]

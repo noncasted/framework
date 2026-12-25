@@ -316,11 +316,15 @@ public class StateCollectionSyncTests : LifetimeTest
             if (ReadFailure != null)
                 throw ReadFailure;
 
-            IReadOnlyDictionary<Guid, CollectionTestState> result = keys
-                .Where(key => Storage.ContainsKey(key))
-                .ToDictionary(key => key, key => Storage[key]);
+            var result = new Dictionary<Guid, CollectionTestState>();
 
-            return Task.FromResult(result);
+            foreach (var key in keys)
+            {
+                if (Storage.TryGetValue(key, out var value))
+                    result[key] = value;
+            }
+
+            return Task.FromResult<IReadOnlyDictionary<Guid, CollectionTestState>>(result);
         }
 
         public override Task ListenUpdates(IReadOnlyLifetime lifetime, Func<Guid, Task> onUpdate)

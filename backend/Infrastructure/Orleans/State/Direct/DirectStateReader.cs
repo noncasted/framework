@@ -144,8 +144,13 @@ internal class DirectStateReader
 
         await using var reader = await command.ExecuteReaderAsync(cancellation);
 
-        while (await reader.ReadAsync(cancellation))
+        while (true)
         {
+            cancellation.ThrowIfCancellationRequested();
+
+            if (await reader.ReadAsync(cancellation) == false)
+                break;
+
             var key = ReadKeyFromReader<TKey>(reader, stateInfo);
 
             var payloadBinary = reader.GetFieldValue<byte[]>(1);
@@ -173,8 +178,15 @@ internal class DirectStateReader
 
         await using var reader = await command.ExecuteReaderAsync(cancellation);
 
-        while (await reader.ReadAsync(cancellation))
+        while (true)
+        {
+            cancellation.ThrowIfCancellationRequested();
+
+            if (await reader.ReadAsync(cancellation) == false)
+                break;
+
             yield return ReadKeyFromReader<TKey>(reader, stateInfo);
+        }
     }
 
     public async Task<string> ReadRawJson(StateIdentity identity)
@@ -218,13 +230,13 @@ internal class DirectStateReader
         }
     }
 
-    private static string DecodePayload(byte[] payloadBinary)
+    internal static string DecodePayload(byte[] payloadBinary)
     {
         var startIndex = payloadBinary[0] == 0x01 ? 1 : 0;
         return Encoding.UTF8.GetString(payloadBinary, startIndex, payloadBinary.Length - startIndex);
     }
 
-    private static TKey ReadKeyFromReader<TKey>(NpgsqlDataReader reader, GrainStateInfo info) => info.KeyType switch
+    internal static TKey ReadKeyFromReader<TKey>(NpgsqlDataReader reader, GrainStateInfo info) => info.KeyType switch
     {
         GrainKeyType.Guid or GrainKeyType.GuidAndString => (TKey)(object)reader.GetFieldValue<Guid>(0),
         GrainKeyType.String => (TKey)(object)reader.GetFieldValue<string>(0),

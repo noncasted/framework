@@ -33,8 +33,16 @@ public class SideEffectsWorkerFailureTests
         });
 
         await worker.StartAsync(TestContext.Current.CancellationToken);
-        var error = await SideEffectRows.WaitDeadLetterError(Database.DataSource, marker);
-        await worker.StopAsync(TestContext.Current.CancellationToken);
+        string error;
+
+        try
+        {
+            error = await SideEffectRows.WaitDeadLetterError(Database.DataSource, marker);
+        }
+        finally
+        {
+            await worker.StopAsync(CancellationToken.None);
+        }
 
         error.Should().Contain(marker, "the dead letter must keep the error of the effect");
     }
@@ -55,17 +63,27 @@ public class SideEffectsWorkerFailureTests
 
         var worker = CreateWorker(storage, new SideEffectsOptions { ScanDelay = 50, EmptyScanDelay = 50 });
         await worker.StartAsync(TestContext.Current.CancellationToken);
-        await TestWait.Until(() => Volatile.Read(ref reads) >= 1);
 
-        var stop = worker.StopAsync(TestContext.Current.CancellationToken);
-
-        // The entries are already moved to processing by the read: nobody else takes them before the stuck threshold.
-        read.SetResult(new[]
+        try
         {
-            new SideEffectEntry { Id = entryId, Effect = new RecordingSideEffect { TrackingId = trackingId }, RetryCount = 0 }
-        });
+            await TestWait.Until(() => Volatile.Read(ref reads) >= 1);
 
-        await stop;
+            var stop = worker.StopAsync(TestContext.Current.CancellationToken);
+
+            // The entries are already moved to processing by the read: nobody else takes them before the stuck threshold.
+            read.SetResult(new[]
+            {
+                new SideEffectEntry { Id = entryId, Effect = new RecordingSideEffect { TrackingId = trackingId }, RetryCount = 0 }
+            });
+
+            await stop;
+        }
+        catch
+        {
+            read.TrySetResult(Array.Empty<SideEffectEntry>());
+            await worker.StopAsync(CancellationToken.None);
+            throw;
+        }
 
         RecordingSideEffect.Executions.ContainsKey(trackingId).Should().BeTrue("a taken entry must not hang in processing");
         await storage.Received(1).CompleteProcessing(entryId);
@@ -77,7 +95,7 @@ public class SideEffectsWorkerFailureTests
     public async Task SlotsFull_RunningEntriesTouched()
     {
         var storage = Substitute.For<ISideEffectsStorage>();
-        var gate = TestGate.Create();
+        using var gate = TestGate.Create();
         var entryId = Guid.NewGuid();
         var reads = 0;
         var touches = 0;
@@ -102,11 +120,17 @@ public class SideEffectsWorkerFailureTests
         });
 
         await worker.StartAsync(TestContext.Current.CancellationToken);
-        await gate.Entered;
-        await TestWait.Until(() => Volatile.Read(ref touches) >= 1);
 
-        gate.Release();
-        await worker.StopAsync(TestContext.Current.CancellationToken);
+        try
+        {
+            await gate.WaitEntered(cancellation: TestContext.Current.CancellationToken);
+            await TestWait.Until(() => Volatile.Read(ref touches) >= 1);
+        }
+        finally
+        {
+            gate.Release();
+            await worker.StopAsync(CancellationToken.None);
+        }
     }
 
     private SideEffectsWorker CreateWorker(ISideEffectsStorage storage, SideEffectsOptions options)

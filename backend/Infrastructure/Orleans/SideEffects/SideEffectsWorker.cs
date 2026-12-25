@@ -36,14 +36,14 @@ public class SideEffectsWorker : IHostedService
     private readonly IClusterFlags _clusterFlags;
     private readonly IClusterParticipantContext _participantContext;
     private readonly ILogger<SideEffectsWorker> _logger;
-
-    private int _inProgress;
     private readonly CancellationTokenSource _shutdownCts = new();
-    private DateTime _lastStuckCheck = DateTime.MinValue;
-    private Task _loop = Task.CompletedTask;
 
     // Entries this worker executes: touched before every stuck check, so a long effect is not taken for stuck.
     private readonly ConcurrentDictionary<Guid, byte> _executing = new();
+
+    private int _inProgress;
+    private DateTime _lastStuckCheck = DateTime.MinValue;
+    private Task _loop = Task.CompletedTask;
 
     // The loop ends with StopAsync. The token of StartAsync only cancels the start, it is never cancelled at shutdown.
     public Task StartAsync(CancellationToken cancellationToken)
@@ -52,6 +52,30 @@ public class SideEffectsWorker : IHostedService
         _loop = Loop(lifetime);
         _loop.NoAwait();
         return Task.CompletedTask;
+    }
+
+    public async Task StopAsync(CancellationToken cancellationToken)
+    {
+        _shutdownCts.Cancel();
+        await _loop.WaitAsync(cancellationToken);
+
+        const int maxIterations = 200;
+        var iterations = 0;
+
+        while (Volatile.Read(ref _inProgress) > 0 && !cancellationToken.IsCancellationRequested)
+        {
+            await Task.Delay(50, cancellationToken);
+            iterations++;
+
+            if (iterations >= maxIterations)
+            {
+                _logger.LogWarning("[SideEffects] Shutdown timeout exceeded, {InProgress} effects still in progress",
+                    _inProgress);
+                break;
+            }
+        }
+
+        _shutdownCts.Dispose();
     }
 
     private async Task Loop(IReadOnlyLifetime lifetime)
@@ -150,29 +174,5 @@ public class SideEffectsWorker : IHostedService
             SideEffectTelemetry.InProgress.Add(-1);
             Interlocked.Decrement(ref _inProgress);
         }
-    }
-
-    public async Task StopAsync(CancellationToken cancellationToken)
-    {
-        _shutdownCts.Cancel();
-        await _loop.WaitAsync(cancellationToken);
-
-        const int maxIterations = 200;
-        var iterations = 0;
-
-        while (Volatile.Read(ref _inProgress) > 0 && !cancellationToken.IsCancellationRequested)
-        {
-            await Task.Delay(50, cancellationToken);
-            iterations++;
-
-            if (iterations >= maxIterations)
-            {
-                _logger.LogWarning("[SideEffects] Shutdown timeout exceeded, {InProgress} effects still in progress",
-                    _inProgress);
-                break;
-            }
-        }
-
-        _shutdownCts.Dispose();
     }
 }

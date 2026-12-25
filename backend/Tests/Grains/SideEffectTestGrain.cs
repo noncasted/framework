@@ -14,15 +14,11 @@ public interface ISideEffectTestGrain : IGrainWithGuidKey
 
 public class SideEffectTestGrain : Grain, ISideEffectTestGrain
 {
-    public SideEffectTestGrain(
-        [State] State<TxTestState> state,
-        ISideEffectsStorage sideEffectsStorage)
+    public SideEffectTestGrain(ISideEffectsStorage sideEffectsStorage)
     {
-        _state = state;
         _sideEffectsStorage = sideEffectsStorage;
     }
 
-    private readonly State<TxTestState> _state;
     private readonly ISideEffectsStorage _sideEffectsStorage;
 
     public async Task RegisterSideEffect(Guid targetId)

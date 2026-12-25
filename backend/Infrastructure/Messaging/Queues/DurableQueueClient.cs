@@ -159,41 +159,34 @@ public class DurableQueueClient : IDurableQueueClient
         return _orleans.GetGrain<IDurableQueue>(rawId);
     }
 
-    public class Listener : IResubscribingListener
+    public class Listener : ResubscribingListener
     {
         public Listener(
             IDurableQueueId id,
             IDurableQueue queue,
             IOrleans orleans,
             ILogger logger)
+            : base(
+                new AdaptiveInterval(minInterval: TimeSpan.FromSeconds(10),
+                    maxInterval: TimeSpan.FromSeconds(60),
+                    failureBaseInterval: TimeSpan.FromSeconds(1)),
+                logger)
         {
             Id = id;
             Queue = queue;
             Orleans = orleans;
-            Logger = logger;
-            _failures = new ResubscribeFailures(
-                new AdaptiveInterval(minInterval: TimeSpan.FromSeconds(10),
-                    maxInterval: TimeSpan.FromSeconds(60),
-                    failureBaseInterval: TimeSpan.FromSeconds(1)),
-                LogResubscribeFailure);
             _handlers = new LocalHandlers("durable queue", id.ToRaw(), LogHandlerFailure);
             ObserverSource = new DurableQueueObserver(_handlers.Deliver);
             ObserverReference = Orleans.Client.CreateObjectReference<IDurableQueueObserver>(ObserverSource);
         }
 
-        private readonly ResubscribeFailures _failures;
         private readonly LocalHandlers _handlers;
-
-        private int _cleanupStarted;
 
         public IDurableQueueId Id { get; }
         public DurableQueueObserver ObserverSource { get; }
         public IDurableQueueObserver ObserverReference { get; }
         public IDurableQueue Queue { get; }
-        public ILogger Logger { get; }
         public IOrleans Orleans { get; }
-
-        public AdaptiveInterval Interval => _failures.Interval;
 
         // Null when the listener is on its way out.
         public Guid? AddHandler(Func<object, Task> handler)
@@ -206,34 +199,40 @@ public class DurableQueueClient : IDurableQueueClient
             return _handlers.Remove(id);
         }
 
-        public async Task Resubscribe()
+        protected override Task BindTransport()
         {
-            await Queue.AddObserver(ObserverSource.Id, ObserverReference);
+            return Queue.AddObserver(ObserverSource.Id, ObserverReference);
         }
 
-        public void RecordSuccess()
+        protected override Task UnbindTransport()
         {
-            _failures.RecordSuccess();
+            return Queue.RemoveObserver(ObserverSource.Id);
         }
 
-        public void RecordFailure(Exception e)
+        protected override void DeleteObserverReference()
         {
-            _failures.RecordFailure(e);
+            Orleans.Client.DeleteObjectReference<IDurableQueueObserver>(ObserverReference);
         }
 
-        public void Cleanup()
-        {
-            if (Interlocked.Exchange(ref _cleanupStarted, 1) == 1)
-                return;
-
-            CleanupTransport().NoAwait();
-        }
-
-        private void LogResubscribeFailure(Exception e, int attempt)
+        protected override void LogResubscribeFailure(Exception e, int attempt)
         {
             Logger.LogError(e,
                 "[Messaging] [DurableQueue] Failed to rebind observer {ObserverId} (attempt {Count}) to queue {QueueId}",
                 ObserverSource.Id, attempt, Id.ToRaw());
+        }
+
+        protected override void LogUnbindFailure(Exception e)
+        {
+            Logger.LogWarning(e,
+                "[Messaging] [DurableQueue] Failed to remove observer {ObserverId} from queue {QueueId}",
+                ObserverSource.Id, Id.ToRaw());
+        }
+
+        protected override void LogDeleteReferenceFailure(Exception e)
+        {
+            Logger.LogWarning(e,
+                "[Messaging] [DurableQueue] Failed to delete object reference for observer {ObserverId} on queue {QueueId}",
+                ObserverSource.Id, Id.ToRaw());
         }
 
         private void LogHandlerFailure(Exception e, Guid handlerId)
@@ -241,31 +240,6 @@ public class DurableQueueClient : IDurableQueueClient
             Logger.LogError(e,
                 "[Messaging] [DurableQueue] Local handler {HandlerId} failed for queue {QueueId}",
                 handlerId, Id.ToRaw());
-        }
-
-        private async Task CleanupTransport()
-        {
-            try
-            {
-                await Queue.RemoveObserver(ObserverSource.Id);
-            }
-            catch (Exception e)
-            {
-                Logger.LogWarning(e,
-                    "[Messaging] [DurableQueue] Failed to remove observer {ObserverId} from queue {QueueId}",
-                    ObserverSource.Id, Id.ToRaw());
-            }
-
-            try
-            {
-                Orleans.Client.DeleteObjectReference<IDurableQueueObserver>(ObserverReference);
-            }
-            catch (Exception e)
-            {
-                Logger.LogWarning(e,
-                    "[Messaging] [DurableQueue] Failed to delete object reference for observer {ObserverId} on queue {QueueId}",
-                    ObserverSource.Id, Id.ToRaw());
-            }
         }
     }
 }

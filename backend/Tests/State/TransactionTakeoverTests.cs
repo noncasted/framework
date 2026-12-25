@@ -37,15 +37,23 @@ public class TransactionTakeoverTests
             await resume.Task;
         });
 
-        await joined.Task;
+        TransactionResult takeover;
 
-        // The grace also bounds the commit (TransactionWriteBatch): the values of the fixture are back before that.
-        var takeover = await transactions.Run(async () => {
-            await grain.Increment();
-            timings.Dispose();
-        });
+        try
+        {
+            await joined.Task.WaitAsync(TimeSpan.FromSeconds(15), TestContext.Current.CancellationToken);
 
-        resume.SetResult();
+            // The grace also bounds the commit (TransactionWriteBatch): the values of the fixture are back before that.
+            takeover = await transactions.Run(async () => {
+                await grain.Increment();
+                timings.Dispose();
+            });
+        }
+        finally
+        {
+            resume.TrySetResult();
+        }
+
         var stalledResult = await stalled;
 
         takeover.IsSuccess.Should().BeTrue();

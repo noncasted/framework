@@ -275,6 +275,7 @@ public class RuntimeChannelCatchUpTests
         });
 
         var services = new ServiceCollection().AddSingleton(config).BuildServiceProvider();
+        TestLifetime.Listen(() => services.Dispose());
         return new RuntimeChannelClient(GetSiloService<IOrleans>(), services, NullLogger<RuntimeChannelClient>.Instance);
     }
 }

@@ -1,6 +1,4 @@
-using System.Text;
 using Common.Extensions;
-using Npgsql;
 using Shared;
 
 namespace Infrastructure.State;
@@ -73,9 +71,10 @@ public class StateStorageReader : IStateStorageReader
         var totalCount = (int)(await countCmd.ExecuteScalarAsync()).ThrowIfNull();
 
         await using var cmd = connection.CreateCommand();
+        var direction = descending ? "DESC" : "ASC";
 
         cmd.CommandText =
-            $"SELECT key, value, version FROM {stateInfo.TableName} WHERE type = @type AND value IS NOT NULL ORDER BY key DESC OFFSET @offset LIMIT @limit";
+            $"SELECT key, value, version FROM {stateInfo.TableName} WHERE type = @type AND value IS NOT NULL ORDER BY key {direction} OFFSET @offset LIMIT @limit";
         cmd.Parameters.AddWithValue("type", stateInfo.Name);
         cmd.Parameters.AddWithValue("offset", offset);
         cmd.Parameters.AddWithValue("limit", limit);
@@ -86,13 +85,11 @@ public class StateStorageReader : IStateStorageReader
         // A row that does not read throws: a skipped one would still be counted by TotalCount.
         while (await reader.ReadAsync())
         {
-            var key = ReadKeyFromReader<TKey>(reader, stateInfo);
+            var key = DirectStateReader.ReadKeyFromReader<TKey>(reader, stateInfo);
 
             var payloadBinary = reader.GetFieldValue<byte[]>(1);
             var version = reader.GetFieldValue<int>(2);
-
-            var startIndex = payloadBinary[0] == 0x01 ? 1 : 0;
-            var raw = Encoding.UTF8.GetString(payloadBinary, startIndex, payloadBinary.Length - startIndex);
+            var raw = DirectStateReader.DecodePayload(payloadBinary);
 
             var value = version < latestVersion
                 ? _migrations.Migrate<TValue>(raw, version)
@@ -107,12 +104,4 @@ public class StateStorageReader : IStateStorageReader
             TotalCount = totalCount
         };
     }
-
-    private static TKey ReadKeyFromReader<TKey>(NpgsqlDataReader reader, GrainStateInfo info) => info.KeyType switch
-    {
-        GrainKeyType.Guid or GrainKeyType.GuidAndString => (TKey)(object)reader.GetFieldValue<Guid>(0),
-        GrainKeyType.String => (TKey)(object)reader.GetFieldValue<string>(0),
-        GrainKeyType.Integer or GrainKeyType.IntegerAndString => (TKey)(object)reader.GetFieldValue<long>(0),
-        _ => throw new InvalidOperationException($"[StateStorageReader] Unsupported key type: {info.KeyType}")
-    };
 }

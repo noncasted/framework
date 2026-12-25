@@ -249,6 +249,10 @@ public class EventStateTests
 
         var counter = await grain.GetCounter();
         counter.Should().Be(10);
+
+        var streamId = await grain.GetStreamId();
+        var events = await FetchStreamEvents(streamId);
+        events.OfType<CounterIncremented>().Should().HaveCount(10);
     }
 
     // --- Reusability after rollback ---

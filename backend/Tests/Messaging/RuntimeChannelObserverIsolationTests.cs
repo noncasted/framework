@@ -29,21 +29,27 @@ public class RuntimeChannelObserverIsolationTests(OrleansTestClusterFixture fixt
 
         // Blocks until the test ends: every Send to it hits the delivery timeout.
         var release = new TaskCompletionSource();
-        await messaging.ListenChannel<TestMessage>(lifetime, channelId, (TestMessage _) => release.Task);
 
-        var stopwatch = Stopwatch.StartNew();
+        try
+        {
+            await messaging.ListenChannel<TestMessage>(lifetime, channelId, (TestMessage _) => release.Task);
 
-        for (var i = 0; i < totalMessages; i++)
-            await messaging.PublishChannel(channelId, new TestMessage { Sequence = i });
+            var stopwatch = Stopwatch.StartNew();
 
-        await completion.Task.WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken);
-        stopwatch.Stop();
+            for (var i = 0; i < totalMessages; i++)
+                await messaging.PublishChannel(channelId, new TestMessage { Sequence = i });
 
-        // Before per-observer queues the first message waited for the slow observer's timeout.
-        stopwatch.Elapsed.Should().BeLessThan(deliveryTimeout / 2);
+            await completion.Task.WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken);
+            stopwatch.Stop();
 
-        release.TrySetResult();
-        lifetime.Terminate();
+            // Before per-observer queues the first message waited for the slow observer's timeout.
+            stopwatch.Elapsed.Should().BeLessThan(deliveryTimeout / 2);
+        }
+        finally
+        {
+            release.TrySetResult();
+            lifetime.Terminate();
+        }
     }
 
     [Fact]

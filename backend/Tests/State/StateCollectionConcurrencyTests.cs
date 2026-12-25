@@ -23,9 +23,7 @@ public class StateCollectionConcurrencyTests
         }));
 
         var utils = GetSiloService<StateCollectionUtils<Guid, CollectionTestState>>();
-        var lifetime = new Lifetime();
-        var loaded = await utils.Load(lifetime);
-        lifetime.Terminate();
+        var loaded = await utils.Load(TestLifetime);
 
         loaded.Count.Should().Be(10);
 
@@ -48,9 +46,7 @@ public class StateCollectionConcurrencyTests
         }
 
         var utils = GetSiloService<StateCollectionUtils<Guid, CollectionTestState>>();
-        var lifetime = new Lifetime();
-        var loaded = await utils.Load(lifetime);
-        lifetime.Terminate();
+        var loaded = await utils.Load(TestLifetime);
 
         loaded.Count.Should().Be(50);
 
@@ -70,9 +66,7 @@ public class StateCollectionConcurrencyTests
 
         var utils = GetSiloService<StateCollectionUtils<Guid, CollectionTestState>>();
 
-        var lt1 = new Lifetime();
-        var before = await utils.Load(lt1);
-        lt1.Terminate();
+        var before = await utils.Load(TestLifetime);
 
         before.Should().ContainKey(id);
 
@@ -87,9 +81,7 @@ public class StateCollectionConcurrencyTests
             Extension = null
         });
 
-        var lt2 = new Lifetime();
-        var after = await utils.Load(lt2);
-        lt2.Terminate();
+        var after = await utils.Load(TestLifetime);
 
         after.Should().NotContainKey(id);
     }
@@ -105,9 +97,7 @@ public class StateCollectionConcurrencyTests
         await grain.SetName("v3");
 
         var utils = GetSiloService<StateCollectionUtils<Guid, CollectionTestState>>();
-        var lifetime = new Lifetime();
-        var loaded = await utils.Load(lifetime);
-        lifetime.Terminate();
+        var loaded = await utils.Load(TestLifetime);
 
         loaded.Should().ContainKey(id);
         loaded[id].Name.Should().Be("v3");
@@ -127,9 +117,7 @@ public class StateCollectionConcurrencyTests
 
         var utils = GetSiloService<StateCollectionUtils<Guid, CollectionTestState>>();
 
-        var lt1 = new Lifetime();
-        var loaded1 = await utils.Load(lt1);
-        lt1.Terminate();
+        var loaded1 = await utils.Load(TestLifetime);
 
         loaded1.Count.Should().Be(5);
 
@@ -142,9 +130,7 @@ public class StateCollectionConcurrencyTests
             await grain.SetName($"second-{id:N}");
         }
 
-        var lt2 = new Lifetime();
-        var loaded2 = await utils.Load(lt2);
-        lt2.Terminate();
+        var loaded2 = await utils.Load(TestLifetime);
 
         loaded2.Count.Should().Be(10);
 

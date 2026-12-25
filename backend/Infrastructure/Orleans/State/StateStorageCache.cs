@@ -4,9 +4,6 @@ namespace Infrastructure.State;
 
 public class StateStorageCache
 {
-    // The text of a query names the table: one state name may live in several tables.
-    private static (string TableName, string Type) Key(StateIdentity identity) => (identity.TableName, identity.Type);
-
     private readonly ConcurrentDictionary<(string TableName, string Type), string> _readQueries = new();
     private readonly ConcurrentDictionary<(string TableName, string Type), string> _readExtQueries = new();
     private readonly ConcurrentDictionary<(string TableName, string Type), string> _readAllQueries = new();
@@ -62,4 +59,7 @@ public class StateStorageCache
         cache[Key(stateIdentity)] = query;
         return query;
     }
+
+    // The text of a query names the table: one state name may live in several tables.
+    private static (string TableName, string Type) Key(StateIdentity identity) => (identity.TableName, identity.Type);
 }

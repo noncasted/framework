@@ -64,7 +64,17 @@ internal class TransactionCommitter
                 "[Transaction] [Error] Failed to record changes during transaction {TransactionId}",
                 context.Id);
 
-            await transaction.RollbackAsync();
+            try
+            {
+                await transaction.RollbackAsync();
+            }
+            catch (Exception rollbackEx)
+            {
+                _logger.LogWarning(rollbackEx,
+                    "[Transaction] [Error] Rollback failed for transaction {TransactionId}",
+                    context.Id);
+            }
+
             throw;
         }
 

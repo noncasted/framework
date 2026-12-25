@@ -12,14 +12,14 @@ public interface IHeapSnapshotCollector
 
 public class HeapSnapshotCollector : IHeapSnapshotCollector
 {
-    private static readonly SemaphoreSlim CollectLock = new(1, 1);
-
-    private readonly ILogger<HeapSnapshotCollector> _logger;
-
     public HeapSnapshotCollector(ILogger<HeapSnapshotCollector> logger)
     {
         _logger = logger;
     }
+
+    private static readonly SemaphoreSlim _collectLock = new(1, 1);
+
+    private readonly ILogger<HeapSnapshotCollector> _logger;
 
     public HeapSnapshotResponse Collect(string serviceName, Guid serviceId, bool deep, int topN = 150)
     {
@@ -33,7 +33,7 @@ public class HeapSnapshotCollector : IHeapSnapshotCollector
             Deep = deep,
         };
 
-        if (!CollectLock.Wait(TimeSpan.FromSeconds(5)))
+        if (!_collectLock.Wait(TimeSpan.FromSeconds(5)))
         {
             response.SetError("[HeapSnapshot] Another collection is in progress");
             sw.Stop();
@@ -60,7 +60,7 @@ public class HeapSnapshotCollector : IHeapSnapshotCollector
         }
         finally
         {
-            CollectLock.Release();
+            _collectLock.Release();
         }
 
         sw.Stop();

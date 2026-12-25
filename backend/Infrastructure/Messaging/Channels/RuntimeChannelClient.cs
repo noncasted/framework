@@ -56,7 +56,7 @@ public class RuntimeChannelClient : IRuntimeChannelClient
         if (lifetime.IsTerminated)
             return;
 
-        var transportListener = new Listener(id, GetChannel(id), _orleans, _logger, _config.Value.Value);
+        var transportListener = new Listener(id, GetChannel(id), _orleans, _logger, () => _config.Value.Value);
         _listeners[transportListener.ObserverSource.Id] = transportListener;
 
         var handlerId = transportListener.AddHandler(async message => {
@@ -103,7 +103,7 @@ public class RuntimeChannelClient : IRuntimeChannelClient
         return _orleans.GetGrain<IRuntimeChannel>(id.ToRaw());
     }
 
-    public class Listener : IResubscribingListener
+    public class Listener : ResubscribingListener
     {
         public Listener(
             IRuntimeChannelId id,
@@ -111,39 +111,43 @@ public class RuntimeChannelClient : IRuntimeChannelClient
             IOrleans orleans,
             ILogger logger,
             RuntimeChannelOptions options)
+            : this(id, channel, orleans, logger, () => options)
+        {
+        }
+
+        public Listener(
+            IRuntimeChannelId id,
+            IRuntimeChannel channel,
+            IOrleans orleans,
+            ILogger logger,
+            Func<RuntimeChannelOptions> getOptions)
+            : base(
+                new AdaptiveInterval(
+                    minInterval: () => TimeSpan.FromMilliseconds(getOptions().ResubscribeMinIntervalMs),
+                    maxInterval: () => TimeSpan.FromMilliseconds(getOptions().ResubscribeMaxIntervalMs),
+                    failureBaseInterval: TimeSpan.FromSeconds(1)),
+                logger)
         {
             Id = id;
             Channel = channel;
             Orleans = orleans;
-            Logger = logger;
-            _failures = new ResubscribeFailures(
-                new AdaptiveInterval(minInterval: TimeSpan.FromMilliseconds(options.ResubscribeMinIntervalMs),
-                    maxInterval: TimeSpan.FromMilliseconds(options.ResubscribeMaxIntervalMs),
-                    failureBaseInterval: TimeSpan.FromSeconds(1)),
-                LogResubscribeFailure);
             _handlers = new LocalHandlers("channel", id.ToRaw(), LogHandlerFailure);
             _gapHandlers = new RuntimeChannelGapHandlers(id, logger);
-            ObserverSource = new RuntimeChannelObserver(_handlers.Deliver);
+            ObserverSource = new RuntimeChannelObserver(_handlers.Deliver, () => getOptions().CatchUpBufferSize);
             ObserverReference = Orleans.Client.CreateObjectReference<IRuntimeChannelObserver>(ObserverSource);
             _resubscription = new RuntimeChannelResubscription(id, channel, ObserverSource, ObserverReference,
-                _gapHandlers, logger);
+                _gapHandlers, logger, () => TimeSpan.FromSeconds(Math.Max(1, getOptions().DeliveryTimeoutSeconds)));
         }
 
-        private readonly ResubscribeFailures _failures;
         private readonly LocalHandlers _handlers;
         private readonly RuntimeChannelGapHandlers _gapHandlers;
         private readonly RuntimeChannelResubscription _resubscription;
-
-        private int _cleanupStarted;
 
         public IRuntimeChannelId Id { get; }
         public RuntimeChannelObserver ObserverSource { get; }
         public IRuntimeChannelObserver ObserverReference { get; }
         public IRuntimeChannel Channel { get; }
-        public ILogger Logger { get; }
         public IOrleans Orleans { get; }
-
-        public AdaptiveInterval Interval => _failures.Interval;
 
         public Guid AddHandler(Func<object, Task> handler, Action? onGapDetected)
         {
@@ -160,34 +164,40 @@ public class RuntimeChannelClient : IRuntimeChannelClient
             return _handlers.Remove(id);
         }
 
-        public Task Resubscribe()
+        protected override Task BindTransport()
         {
             return _resubscription.Run();
         }
 
-        public void RecordSuccess()
+        protected override Task UnbindTransport()
         {
-            _failures.RecordSuccess();
+            return Channel.RemoveObserver(ObserverSource.Id);
         }
 
-        public void RecordFailure(Exception e)
+        protected override void DeleteObserverReference()
         {
-            _failures.RecordFailure(e);
+            Orleans.Client.DeleteObjectReference<IRuntimeChannelObserver>(ObserverReference);
         }
 
-        public void Cleanup()
-        {
-            if (Interlocked.Exchange(ref _cleanupStarted, 1) == 1)
-                return;
-
-            CleanupTransport().NoAwait();
-        }
-
-        private void LogResubscribeFailure(Exception e, int attempt)
+        protected override void LogResubscribeFailure(Exception e, int attempt)
         {
             Logger.LogError(e,
                 "[Messaging] [Channel] Failed to rebind observer {ObserverId} (attempt {Count}) to channel {ChannelId}",
                 ObserverSource.Id, attempt, Id.ToRaw());
+        }
+
+        protected override void LogUnbindFailure(Exception e)
+        {
+            Logger.LogWarning(e,
+                "[Messaging] [Channel] Failed to remove observer {ObserverId} from channel {ChannelId}",
+                ObserverSource.Id, Id.ToRaw());
+        }
+
+        protected override void LogDeleteReferenceFailure(Exception e)
+        {
+            Logger.LogWarning(e,
+                "[Messaging] [Channel] Failed to delete object reference for observer {ObserverId} on channel {ChannelId}",
+                ObserverSource.Id, Id.ToRaw());
         }
 
         private void LogHandlerFailure(Exception e, Guid handlerId)
@@ -195,31 +205,6 @@ public class RuntimeChannelClient : IRuntimeChannelClient
             Logger.LogError(e,
                 "[Messaging] [Channel] Local handler {HandlerId} failed for channel {ChannelId}",
                 handlerId, Id.ToRaw());
-        }
-
-        private async Task CleanupTransport()
-        {
-            try
-            {
-                await Channel.RemoveObserver(ObserverSource.Id);
-            }
-            catch (Exception e)
-            {
-                Logger.LogWarning(e,
-                    "[Messaging] [Channel] Failed to remove observer {ObserverId} from channel {ChannelId}",
-                    ObserverSource.Id, Id.ToRaw());
-            }
-
-            try
-            {
-                Orleans.Client.DeleteObjectReference<IRuntimeChannelObserver>(ObserverReference);
-            }
-            catch (Exception e)
-            {
-                Logger.LogWarning(e,
-                    "[Messaging] [Channel] Failed to delete object reference for observer {ObserverId} on channel {ChannelId}",
-                    ObserverSource.Id, Id.ToRaw());
-            }
         }
     }
 }

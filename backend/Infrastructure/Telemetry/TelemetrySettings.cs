@@ -49,9 +49,12 @@ public record TelemetrySettings
 
     public void ApplyTo(ResourceBuilder resource)
     {
-        if (ServiceName == null)
+        if (ServiceName != null)
+        {
+            resource.AddService(ServiceName, autoGenerateServiceInstanceId: false, serviceInstanceId: InstanceId);
             return;
+        }
 
-        resource.AddService(ServiceName, autoGenerateServiceInstanceId: false, serviceInstanceId: InstanceId);
+        resource.AddAttributes([new KeyValuePair<string, object>("service.instance.id", InstanceId)]);
     }
 }

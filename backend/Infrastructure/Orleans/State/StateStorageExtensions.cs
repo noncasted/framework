@@ -93,6 +93,12 @@ public static class StateStorageExtensions
         {
             var stateInfo = storage.Registry.Get<T>();
 
+            if (stateInfo.KeyType is GrainKeyType.GuidAndString or GrainKeyType.IntegerAndString)
+            {
+                throw new InvalidOperationException(
+                    $"State '{stateInfo.Name}' uses compound key {stateInfo.KeyType}; pass an extension or StateIdentity.");
+            }
+
             var identity = new StateIdentity
             {
                 Key = key,
@@ -104,9 +110,30 @@ public static class StateStorageExtensions
             return storage.Delete(new StateDeleteRequest { Identities = [identity] });
         }
 
+        public Task Delete<T>(object key, string extension) where T : IStateValue, new()
+        {
+            var stateInfo = storage.Registry.Get<T>();
+
+            var identity = new StateIdentity
+            {
+                Key = key,
+                Type = stateInfo.Name,
+                TableName = stateInfo.TableName,
+                Extension = extension
+            };
+
+            return storage.Delete(new StateDeleteRequest { Identities = [identity] });
+        }
+
         public Task Delete<T>(IReadOnlyList<object> keys) where T : IStateValue, new()
         {
             var stateInfo = storage.Registry.Get<T>();
+
+            if (stateInfo.KeyType is GrainKeyType.GuidAndString or GrainKeyType.IntegerAndString)
+            {
+                throw new InvalidOperationException(
+                    $"State '{stateInfo.Name}' uses compound key {stateInfo.KeyType}; pass identities with extensions.");
+            }
 
             var identities = keys.Select(key => new StateIdentity
                                  {
@@ -136,7 +163,7 @@ public static class StateStorageExtensions
         {
             case GrainKeyType.Integer:
             {
-                if (Utf8Parser.TryParse(span, out long key, out _, 'X') == false)
+                if (Utf8Parser.TryParse(span, out long key, out var consumed, 'X') == false || consumed != span.Length)
                     throw new Exception($"Failed to parse grain key {grainId} as long.");
 
                 return new StateIdentity
@@ -159,7 +186,7 @@ public static class StateStorageExtensions
             }
             case GrainKeyType.Guid:
             {
-                if (Utf8Parser.TryParse(span, out Guid key, out _, 'N') == false)
+                if (Utf8Parser.TryParse(span, out Guid key, out var consumed, 'N') == false || consumed != span.Length)
                     throw new Exception($"Failed to parse grain key {grainId} as Guid.");
 
                 return new StateIdentity
@@ -173,10 +200,14 @@ public static class StateStorageExtensions
             case GrainKeyType.IntegerAndString:
             {
                 var index = span.IndexOf((byte)'+');
+
+                if (index <= 0)
+                    throw new Exception($"Failed to parse compound integer grain key {grainId}: missing '+' separator.");
+
                 var extension = Encoding.UTF8.GetString(span[(index + 1)..]);
                 var keySpan = span[..index];
 
-                if (Utf8Parser.TryParse(keySpan, out long key, out _, 'X') == false)
+                if (Utf8Parser.TryParse(keySpan, out long key, out var consumed, 'X') == false || consumed != keySpan.Length)
                     throw new Exception($"Failed to parse grain key {grainId} as long.");
 
                 return new StateIdentity
@@ -189,10 +220,13 @@ public static class StateStorageExtensions
             }
             case GrainKeyType.GuidAndString:
             {
+                if (span.Length < 33 || span[32] != (byte)'+')
+                    throw new Exception($"Failed to parse compound Guid grain key {grainId}: expected 32 hex chars followed by '+'.");
+
                 var extension = Encoding.UTF8.GetString(span[33..]);
                 var keySpan = span[..32];
 
-                if (Utf8Parser.TryParse(keySpan, out Guid key, out _, 'N') == false)
+                if (Utf8Parser.TryParse(keySpan, out Guid key, out var consumed, 'N') == false || consumed != keySpan.Length)
                     throw new Exception($"Failed to parse grain key {grainId} as Guid.");
 
                 return new StateIdentity

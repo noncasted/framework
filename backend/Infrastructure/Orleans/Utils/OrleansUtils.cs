@@ -16,13 +16,11 @@ public class OrleansUtils : IOrleans
 {
     public OrleansUtils(
         IClusterClient client,
-        IGrainFactory grains,
         ITransactions transactions,
         IStateSerializer serializer,
         ILogger<OrleansUtils> logger,
         IStateStorage stateStorage)
     {
-        Grains = grains;
         Transactions = transactions;
         Logger = logger;
         StateStorage = stateStorage;
@@ -30,7 +28,6 @@ public class OrleansUtils : IOrleans
         Client = client;
     }
 
-    public IGrainFactory Grains { get; }
     public ITransactions Transactions { get; }
 
     public IClusterClient Client { get; }

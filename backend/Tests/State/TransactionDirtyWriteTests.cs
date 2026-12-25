@@ -19,14 +19,14 @@ public class TransactionDirtyWriteTests
     {
         var grain = GetGrain<ITxTestGrain>(Guid.NewGuid());
         var transactions = GetSiloService<ITransactions>();
-        var hold = TestGate.Create();
+        using var hold = TestGate.Create();
 
         var failing = transactions.Run(async () => {
             await grain.IncrementAndHold(hold.Id);
             throw new Exception("Intentional rollback");
         });
 
-        await hold.Entered;
+        await hold.WaitEntered(cancellation: TestContext.Current.CancellationToken);
         var direct = await Record.ExceptionAsync(() => grain.IncrementDirect());
         hold.Release();
 
@@ -42,14 +42,14 @@ public class TransactionDirtyWriteTests
     {
         var grain = GetGrain<IEventTestGrain>(Guid.NewGuid());
         var transactions = GetSiloService<ITransactions>();
-        var hold = TestGate.Create();
+        using var hold = TestGate.Create();
 
         var failing = transactions.Run(async () => {
             await grain.AppendAndHold(7, hold.Id);
             throw new Exception("Intentional rollback");
         });
 
-        await hold.Entered;
+        await hold.WaitEntered(cancellation: TestContext.Current.CancellationToken);
         var direct = await Record.ExceptionAsync(() => grain.AppendEventsStandalone(1, "direct"));
         hold.Release();
 

@@ -27,7 +27,7 @@ public class TxConfirmFailingGrain : Grain, ITxConfirmFailingGrain
         _participant.SetValue(TxTestState.Of(value));
 
         var handler = (GrainTransactionHandler)GrainContext.GetComponent<IGrainTransactionHandler>().ThrowIfNull();
-        handler.RecordStateChanged(_participant);
+        handler.RecordStateChanged(TransactionContextProvider.Current.ThrowIfNull().Id, _participant);
 
         return Task.CompletedTask;
     }

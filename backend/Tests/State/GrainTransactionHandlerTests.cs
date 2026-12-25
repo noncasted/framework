@@ -44,7 +44,7 @@ public class GrainTransactionHandlerTests
     {
         var state = Substitute.For<IGrainStateTransactionParticipant>();
         await _handler.Join(_first);
-        _handler.RecordStateChanged(state);
+        _handler.RecordStateChanged(_first, state);
 
         var join = () => _handler.Join(_second);
 
@@ -78,8 +78,8 @@ public class GrainTransactionHandlerTests
         events.StreamId.Returns("stream");
 
         var participant = await _handler.Join(_first);
-        _handler.RecordStateChanged(state);
-        _handler.RecordEventStateChanged(events, [Payload()]);
+        _handler.RecordStateChanged(_first, state);
+        _handler.RecordEventStateChanged(_first, events, [Payload()]);
 
         _options = _stuckAtOnce;
         (await _handler.Join(_second)).Should().Be(participant);
@@ -102,7 +102,10 @@ public class GrainTransactionHandlerTests
         await _handler.Join(_second);
 
         var state = Substitute.For<IGrainStateTransactionParticipant>();
-        _handler.RecordStateChanged(state);
+        _handler.RecordStateChanged(_second, state);
+
+        var staleRecord = () => _handler.RecordStateChanged(_first, Substitute.For<IGrainStateTransactionParticipant>());
+        staleRecord.Should().Throw<InvalidOperationException>();
 
         var seal = () => _handler.Seal(_first);
         var collect = () => _handler.CollectResult(_first);
@@ -158,10 +161,10 @@ public class GrainTransactionHandlerTests
         var payload = Payload();
 
         await _handler.Join(_first);
-        _handler.RecordStateChanged(state);
-        _handler.RecordStateChanged(state);
-        _handler.RecordEventStateChanged(withoutPayloads);
-        _handler.RecordEventStateChanged(recorded, [payload]);
+        _handler.RecordStateChanged(_first, state);
+        _handler.RecordStateChanged(_first, state);
+        _handler.RecordEventStateChanged(_first, withoutPayloads);
+        _handler.RecordEventStateChanged(_first, recorded, [payload]);
 
         var result = await _handler.CollectResult(_first);
         var next = await _handler.CollectResult(_first);
@@ -192,10 +195,10 @@ public class GrainTransactionHandlerTests
         var events = Substitute.For<IGrainEventTransactionParticipant>();
 
         await _handler.Join(_first);
-        _handler.RecordStateChanged(failingState);
-        _handler.RecordStateChanged(state);
-        _handler.RecordEventStateChanged(failingEvents);
-        _handler.RecordEventStateChanged(events);
+        _handler.RecordStateChanged(_first, failingState);
+        _handler.RecordStateChanged(_first, state);
+        _handler.RecordEventStateChanged(_first, failingEvents);
+        _handler.RecordEventStateChanged(_first, events);
 
         var confirm = () => _handler.OnSuccess(_first);
 
@@ -216,8 +219,8 @@ public class GrainTransactionHandlerTests
         events.StreamId.Returns("stream");
 
         await _handler.Join(_first);
-        _handler.RecordStateChanged(state);
-        _handler.RecordEventStateChanged(events, [Payload()]);
+        _handler.RecordStateChanged(_first, state);
+        _handler.RecordEventStateChanged(_first, events, [Payload()]);
 
         await _handler.OnFailure(_first);
 
@@ -241,9 +244,9 @@ public class GrainTransactionHandlerTests
         var events = Substitute.For<IGrainEventTransactionParticipant>();
 
         await _handler.Join(_first);
-        _handler.RecordStateChanged(failing);
-        _handler.RecordStateChanged(state);
-        _handler.RecordEventStateChanged(events);
+        _handler.RecordStateChanged(_first, failing);
+        _handler.RecordStateChanged(_first, state);
+        _handler.RecordEventStateChanged(_first, events);
 
         var error = await Record.ExceptionAsync(() => _handler.OnFailure(_first));
 
@@ -272,8 +275,8 @@ public class GrainTransactionHandlerTests
         var state = Substitute.For<IGrainStateTransactionParticipant>();
 
         await _handler.Join(_first);
-        _handler.RecordStateChanged(failing);
-        _handler.RecordStateChanged(state);
+        _handler.RecordStateChanged(_first, failing);
+        _handler.RecordStateChanged(_first, state);
 
         var rollback = () => _handler.OnFailure(_first);
         await rollback.Should().ThrowAsync<AggregateException>();
@@ -294,7 +297,7 @@ public class GrainTransactionHandlerTests
         failing.When(x => x.OnTransactionFailure()).Throw(new InvalidOperationException("rollback"));
 
         await _handler.Join(_first);
-        _handler.RecordStateChanged(failing);
+        _handler.RecordStateChanged(_first, failing);
 
         _options = _stuckAtOnce;
 

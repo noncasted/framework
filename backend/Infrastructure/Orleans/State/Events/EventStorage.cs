@@ -8,6 +8,7 @@ namespace Infrastructure.State;
 public interface IEventStorage
 {
     Task<T> Read<T>(string streamId) where T : class, IEventStateValue, new();
+    Task<T?> TryRead<T>(string streamId) where T : class, IEventStateValue, new();
 
     // Explicit aggregation over mt_events, bypassing the inline snapshot. Not on the hot path:
     // the snapshot is an inline projection updated in the same transaction as every Append,
@@ -24,7 +25,10 @@ public interface IEventStorage
         where TKey : notnull
         where TValue : class, new();
 
-    IAsyncEnumerable<(TKey Key, TValue Aggregate)> ReadAll<TKey, TValue>(string streamPrefix, GrainKeyType keyType)
+    IAsyncEnumerable<(TKey Key, TValue Aggregate)> ReadAll<TKey, TValue>(
+        string streamPrefix,
+        GrainKeyType keyType,
+        CancellationToken cancellation = default)
         where TKey : notnull
         where TValue : class, new();
 
@@ -52,6 +56,8 @@ public class EventStorage : IEventStorage
 
     public Task<T> Read<T>(string streamId) where T : class, IEventStateValue, new() => _reader.Read<T>(streamId);
 
+    public Task<T?> TryRead<T>(string streamId) where T : class, IEventStateValue, new() => _reader.TryRead<T>(streamId);
+
     public Task<T> Rebuild<T>(string streamId) where T : class, IEventStateValue, new() => _reader.Rebuild<T>(streamId);
 
     public Task Append(string streamId, params object[] events) => _writer.Append(streamId, events);
@@ -73,11 +79,14 @@ public class EventStorage : IEventStorage
         return _reader.ReadBatch<TKey, TValue>(streamIds);
     }
 
-    public IAsyncEnumerable<(TKey Key, TValue Aggregate)> ReadAll<TKey, TValue>(string streamPrefix, GrainKeyType keyType)
+    public IAsyncEnumerable<(TKey Key, TValue Aggregate)> ReadAll<TKey, TValue>(
+        string streamPrefix,
+        GrainKeyType keyType,
+        CancellationToken cancellation = default)
         where TKey : notnull
         where TValue : class, new()
     {
-        return _reader.ReadAll<TKey, TValue>(streamPrefix, keyType);
+        return _reader.ReadAll<TKey, TValue>(streamPrefix, keyType, cancellation);
     }
 
     public Task<StatePageResult<TKey, TValue>> ReadPage<TKey, TValue>(

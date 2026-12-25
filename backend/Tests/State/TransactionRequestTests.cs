@@ -95,20 +95,25 @@ public class TransactionRequestTests
             await resume.Task;
         });
 
-        await joined.Task;
-
         TransactionResult second;
 
-        using (OverrideConfig<ITransactionConfig, TransactionOptions>(new TransactionOptions
-               {
-                   LockWaitSeconds = 0.01f,
-                   StuckGraceSeconds = 600f
-               }))
+        try
         {
-            second = await transactions.Run(() => grain.Increment());
-        }
+            await joined.Task.WaitAsync(TimeSpan.FromSeconds(15), TestContext.Current.CancellationToken);
 
-        resume.SetResult();
+            using (OverrideConfig<ITransactionConfig, TransactionOptions>(new TransactionOptions
+                   {
+                       LockWaitSeconds = 0.01f,
+                       StuckGraceSeconds = 600f
+                   }))
+            {
+                second = await transactions.Run(() => grain.Increment());
+            }
+        }
+        finally
+        {
+            resume.TrySetResult();
+        }
 
         second.IsSuccess.Should().BeFalse();
         second.Error!.Message.Should().StartWith("Handler failed to join");

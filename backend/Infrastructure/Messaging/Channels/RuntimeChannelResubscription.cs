@@ -11,7 +11,8 @@ internal class RuntimeChannelResubscription
         RuntimeChannelObserver observerSource,
         IRuntimeChannelObserver observerReference,
         RuntimeChannelGapHandlers gapHandlers,
-        ILogger logger)
+        ILogger logger,
+        Func<TimeSpan>? getDeliveryTimeout = null)
     {
         _id = id;
         _channel = channel;
@@ -19,6 +20,7 @@ internal class RuntimeChannelResubscription
         _observerReference = observerReference;
         _gapHandlers = gapHandlers;
         _logger = logger;
+        _getDeliveryTimeout = getDeliveryTimeout ?? (() => TimeSpan.FromSeconds(10));
     }
 
     private readonly IRuntimeChannelId _id;
@@ -27,6 +29,7 @@ internal class RuntimeChannelResubscription
     private readonly IRuntimeChannelObserver _observerReference;
     private readonly RuntimeChannelGapHandlers _gapHandlers;
     private readonly ILogger _logger;
+    private readonly Func<TimeSpan> _getDeliveryTimeout;
 
     private readonly SemaphoreSlim _lock = new(1, 1);
 
@@ -48,9 +51,13 @@ internal class RuntimeChannelResubscription
 
     private async Task RunLocked()
     {
+        var timeout = _getDeliveryTimeout();
+
+        // Fail fast before attaching if a previous handler is still wedged on _deliveryGate.
+        await _observerSource.WaitIdle(timeout);
+
         _observerSource.BeginBuffering();
-        var lastSeenSequence = _observerSource.LastSeenSequence;
-        var lastSeenEpoch = _observerSource.LastSeenEpoch;
+        var (lastSeenEpoch, lastSeenSequence) = _observerSource.GetLastSeen();
 
         try
         {
@@ -91,11 +98,11 @@ internal class RuntimeChannelResubscription
                 _gapHandlers.Invoke();
             }
 
-            await _observerSource.ReplayCatchUp(catchUp.Messages);
+            await _observerSource.ReplayCatchUp(catchUp.Messages, timeout);
         }
         finally
         {
-            await _observerSource.EndBuffering();
+            await _observerSource.EndBuffering(timeout);
         }
     }
 }

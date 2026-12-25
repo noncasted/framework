@@ -187,10 +187,11 @@ public class GrainTransactionTakeoverOrderTests
         var second = Join(_waiting);
 
         // The first call has taken the grain.
+        await TestWait.Until(() => _turns.Count > 0);
         _turns.RunFirst();
 
         var state = Substitute.For<IGrainStateTransactionParticipant>();
-        _handler.RecordStateChanged(state);
+        _handler.RecordStateChanged(_waiting, state);
 
         await RunTurnsUntil(first, second);
         await first;

@@ -55,26 +55,39 @@ public class TaskBalancerFailureTests : NoAwaitHandlerTest
         var balancer = CreateBalancer(queue, concurrentTasks: 4, logger);
         var started = 0;
         var finished = 0;
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
 
         for (var i = 0; i < 4; i++)
         {
-            queue.Enqueue(new LambdaTask($"task-{i}", TaskPriority.Medium, () => {
+            queue.Enqueue(new AsyncLambdaTask($"task-{i}", TaskPriority.Medium, async () => {
                 Interlocked.Increment(ref started);
-                Thread.Sleep(100);
+                await release.Task;
                 Interlocked.Increment(ref finished);
             }));
         }
 
         var lifetime = TestLifetime.Child();
-        await balancer.Run(lifetime);
-        await TestWait.Until(() => Volatile.Read(ref started) >= 1);
 
-        lifetime.Terminate();
-        await logger.Drained.WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken);
+        try
+        {
+            await balancer.Run(lifetime);
+            await TestWait.Until(() => Volatile.Read(ref started) == 4);
 
-        Volatile.Read(ref finished).Should().Be(Volatile.Read(ref started), "the drain waits for every running task");
+            lifetime.Terminate();
+            await Task.Delay(50, TestContext.Current.CancellationToken);
+            logger.Drained.IsCompleted.Should().BeFalse("the drain must wait while tasks are still running");
 
-        Reported.Should().BeEmpty("the drain of the execute loop must not fail");
+            release.TrySetResult();
+            await logger.Drained.WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken);
+
+            Volatile.Read(ref finished).Should().Be(4, "the drain waits for every running task");
+            Reported.Should().BeEmpty("the drain of the execute loop must not fail");
+        }
+        finally
+        {
+            release.TrySetResult();
+            lifetime.Terminate();
+        }
     }
 
     // The lifetime ends in the pause after a failed iteration of the execute loop: the loop still drains.
@@ -124,6 +137,15 @@ public class TaskBalancerFailureTests : NoAwaitHandlerTest
         });
 
         return new TaskBalancer(queue, logger, config);
+    }
+
+    private class AsyncLambdaTask(string id, TaskPriority priority, Func<Task> action) : IPriorityTask
+    {
+        public string Id => id;
+        public TaskPriority Priority => priority;
+        public TimeSpan Delay => TimeSpan.Zero;
+
+        public Task Execute() => action();
     }
 
     private class LambdaTask(string id, TaskPriority priority, Action action) : IPriorityTask

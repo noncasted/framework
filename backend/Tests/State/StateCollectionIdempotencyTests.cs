@@ -38,6 +38,7 @@ public class StateCollectionIdempotencyTests
     [Fact]
     public void StateCollectionUpdate_PreservesTimestampThroughSerialization()
     {
+        var serializer = GetSiloService<IOrleans>().Serializer;
         var now = DateTime.UtcNow;
 
         var update = new StateCollectionUpdate<string, TestCollectionValue>
@@ -47,7 +48,11 @@ public class StateCollectionIdempotencyTests
             UpdatedAt = now
         };
 
-        update.UpdatedAt.Should().Be(now);
-        update.Key.Should().Be("ser-test");
+        var json = serializer.Serialize(update);
+        var restored = serializer.Deserialize<StateCollectionUpdate<string, TestCollectionValue>>(json);
+
+        restored.UpdatedAt.Should().Be(now);
+        restored.Key.Should().Be("ser-test");
+        restored.Value.Name.Should().Be("ser");
     }
 }

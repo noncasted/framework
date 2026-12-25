@@ -58,10 +58,9 @@ public class StateMigrations : IStateMigrations
 
         var value = migrations[currentVersion].Deserialize(raw);
 
-        while (migrations.ContainsKey(currentVersion + 1) == true)
+        while (migrations.TryGetValue(currentVersion + 1, out var migration))
         {
             currentVersion++;
-            var migration = migrations[currentVersion];
             value = migration.Migrate(value);
         }
 

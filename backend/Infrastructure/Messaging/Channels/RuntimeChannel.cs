@@ -36,14 +36,13 @@ public class RuntimeChannel : Grain, IRuntimeChannel
 
     private RuntimeChannelCatchUpBuffer _catchUpBuffer = null!;
     private RuntimeChannelDelivery _delivery = null!;
-    private int _bufferSize;
     private DateTime _keepAliveUntil;
 
     public override Task OnActivateAsync(CancellationToken cancellationToken)
     {
-        _bufferSize = _config.Value.CatchUpBufferSize;
+        var bufferSize = Math.Max(1, _config.Value.CatchUpBufferSize);
         var channelName = this.GetPrimaryKeyString();
-        _catchUpBuffer = new RuntimeChannelCatchUpBuffer(_bufferSize, channelName, _logger);
+        _catchUpBuffer = new RuntimeChannelCatchUpBuffer(bufferSize, channelName, _logger);
         _delivery = new RuntimeChannelDelivery(channelName, _config, _logger, Remove);
         return Task.CompletedTask;
     }
@@ -64,9 +63,12 @@ public class RuntimeChannel : Grain, IRuntimeChannel
 
     public Task<ChannelPosition> AddObserver(Guid id, IRuntimeChannelObserver observer)
     {
+        var bufferSize = Math.Max(1, _config.Value.CatchUpBufferSize);
+        _catchUpBuffer.EnsureSize(bufferSize);
+
         if (_observers.TryGetValue(id, out var data) == false)
         {
-            var queue = Channel.CreateBounded<SequencedMessage>(new BoundedChannelOptions(_bufferSize)
+            var queue = Channel.CreateBounded<SequencedMessage>(new BoundedChannelOptions(bufferSize)
             {
                 SingleReader = true,
                 SingleWriter = false,
@@ -109,6 +111,7 @@ public class RuntimeChannel : Grain, IRuntimeChannel
         RuntimeChannelTelemetry.Published.Add(1);
         RuntimeChannelTelemetry.ObserverCount.Record(_observers.Count);
 
+        _catchUpBuffer.EnsureSize(_config.Value.CatchUpBufferSize);
         var sequenced = _catchUpBuffer.Add(message);
         activity?.SetTag("messaging.sequence", sequenced.Sequence);
 
@@ -135,6 +138,7 @@ public class RuntimeChannel : Grain, IRuntimeChannel
 
     public Task<CatchUpResult> CatchUp(long lastSeenSequence)
     {
+        _catchUpBuffer.EnsureSize(_config.Value.CatchUpBufferSize);
         return Task.FromResult(_catchUpBuffer.CatchUp(lastSeenSequence));
     }
 

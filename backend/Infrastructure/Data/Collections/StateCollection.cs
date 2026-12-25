@@ -108,10 +108,10 @@ public class StateCollection<TKey, TValue> :
         }
     }
 
-    public Task OnUpdated(TKey key, TValue value)
+    public async Task OnUpdated(TKey key, TValue value)
     {
-        _entries[key] = value;
-        return _utils.PushUpdate(key, value);
+        await _utils.PushUpdate(key, value);
+        await OnNotified(key);
     }
 
     public Task OnUpdatedTransactional(TKey key, TValue value)

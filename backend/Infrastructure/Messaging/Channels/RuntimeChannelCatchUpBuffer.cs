@@ -14,8 +14,6 @@ internal class RuntimeChannelCatchUpBuffer
         _logger = logger;
     }
 
-    private readonly int _size;
-    private readonly SequencedMessage?[] _buffer;
     private readonly string _channelName;
     private readonly ILogger _logger;
 
@@ -23,9 +21,32 @@ internal class RuntimeChannelCatchUpBuffer
     // activation that its LastSeenSequence means nothing here (RuntimeChannelResubscription).
     private readonly Guid _epoch = Guid.NewGuid();
 
+    private int _size;
+    private SequencedMessage?[] _buffer;
     private long _sequenceNumber;
 
     public ChannelPosition Position => new() { Sequence = _sequenceNumber, Epoch = _epoch };
+
+    public void EnsureSize(int size)
+    {
+        if (size < 1 || size == _size)
+            return;
+
+        var next = new SequencedMessage?[size];
+        var oldest = Math.Max(1, _sequenceNumber - _size + 1);
+        var keepFrom = Math.Max(oldest, _sequenceNumber - size + 1);
+
+        for (var seq = keepFrom; seq <= _sequenceNumber; seq++)
+        {
+            var entry = _buffer[seq % _size];
+
+            if (entry != null && entry.Sequence == seq)
+                next[seq % size] = entry;
+        }
+
+        _size = size;
+        _buffer = next;
+    }
 
     public SequencedMessage Add(object message)
     {

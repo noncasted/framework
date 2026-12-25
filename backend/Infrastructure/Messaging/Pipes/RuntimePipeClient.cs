@@ -153,7 +153,7 @@ public class RuntimePipeClient : IRuntimePipeClient
         return _orleans.GetGrain<IRuntimePipe>(rawId);
     }
 
-    public class Listener : IResubscribingListener
+    public class Listener : ResubscribingListener
     {
         public Listener(
             IRuntimePipeId id,
@@ -164,30 +164,20 @@ public class RuntimePipeClient : IRuntimePipeClient
             SemaphoreSlim bindOrder,
             IOrleans orleans,
             ILogger logger)
+            : base(
+                new AdaptiveInterval(minInterval: TimeSpan.FromSeconds(10),
+                    maxInterval: TimeSpan.FromSeconds(60),
+                    failureBaseInterval: TimeSpan.FromSeconds(1)),
+                logger,
+                bindOrder)
         {
             Id = id;
             ObserverId = observerId;
             ObserverSource = observerSource;
             Observer = observer;
             Pipe = pipe;
-            _bindOrder = bindOrder;
             Orleans = orleans;
-            Logger = logger;
-            _failures = new ResubscribeFailures(
-                new AdaptiveInterval(minInterval: TimeSpan.FromSeconds(10),
-                    maxInterval: TimeSpan.FromSeconds(60),
-                    failureBaseInterval: TimeSpan.FromSeconds(1)),
-                LogResubscribeFailure);
         }
-
-        private readonly ResubscribeFailures _failures;
-
-        // One per pipe: the binds and unbinds of its listeners reach the grain one by one, in the order they were
-        // decided. A call still on its way could otherwise overtake the next one (a bind of a listener already replaced).
-        // A call that hangs ends with the response timeout of Orleans.
-        private readonly SemaphoreSlim _bindOrder;
-
-        private int _cleanupStarted;
 
         public IRuntimePipeId Id { get; }
         public Guid ObserverId { get; }
@@ -195,27 +185,6 @@ public class RuntimePipeClient : IRuntimePipeClient
         public IRuntimePipeObserver Observer { get; }
         public IRuntimePipe Pipe { get; }
         public IOrleans Orleans { get; }
-        public ILogger Logger { get; }
-
-        public AdaptiveInterval Interval => _failures.Interval;
-
-        public async Task Resubscribe()
-        {
-            await _bindOrder.WaitAsync();
-
-            try
-            {
-                // Gone since the pass of the loop took it.
-                if (Volatile.Read(ref _cleanupStarted) == 1)
-                    return;
-
-                await Bind();
-            }
-            finally
-            {
-                _bindOrder.Release();
-            }
-        }
 
         // The caller is in the order of the pipe.
         public Task Bind()
@@ -223,62 +192,45 @@ public class RuntimePipeClient : IRuntimePipeClient
             return Pipe.BindObserver(ObserverId, Observer);
         }
 
-        public void RecordSuccess()
+        protected override Task BindTransport()
         {
-            _failures.RecordSuccess();
+            return Bind();
         }
 
-        public void RecordFailure(Exception e)
+        protected override void BeforeCleanupTransport()
         {
-            _failures.RecordFailure(e);
+            ObserverSource.ClearResponseHandler();
         }
 
-        public void Cleanup()
+        protected override Task UnbindTransport()
         {
-            if (Interlocked.Exchange(ref _cleanupStarted, 1) == 1)
-                return;
-
-            CleanupTransport().NoAwait();
+            return Pipe.UnbindObserver(ObserverId);
         }
 
-        private void LogResubscribeFailure(Exception e, int attempt)
+        protected override void DeleteObserverReference()
+        {
+            Orleans.Client.DeleteObjectReference<IRuntimePipeObserver>(Observer);
+        }
+
+        protected override void LogResubscribeFailure(Exception e, int attempt)
         {
             Logger.LogError(e,
                 "[Messaging] [RuntimePipe] Failed to rebind observer {ObserverId} (attempt {Count}) to pipe {PipeId}",
                 ObserverId, attempt, Id.ToRaw());
         }
 
-        private async Task CleanupTransport()
+        protected override void LogUnbindFailure(Exception e)
         {
-            ObserverSource.ClearResponseHandler();
+            Logger.LogWarning(e,
+                "[Messaging] [RuntimePipe] Failed to unbind observer {ObserverId} from pipe {PipeId}",
+                ObserverId, Id.ToRaw());
+        }
 
-            await _bindOrder.WaitAsync();
-
-            try
-            {
-                await Pipe.UnbindObserver(ObserverId);
-            }
-            catch (Exception e)
-            {
-                Logger.LogWarning(e,
-                    "[Messaging] [RuntimePipe] Failed to unbind observer {ObserverId} from pipe {PipeId}",
-                    ObserverId, Id.ToRaw());
-            }
-            finally
-            {
-                _bindOrder.Release();
-            }
-
-            try
-            {
-                Orleans.Client.DeleteObjectReference<IRuntimePipeObserver>(Observer);
-            }
-            catch (Exception e)
-            {
-                Logger.LogWarning(e,
-                    "[Messaging] [RuntimePipe] Failed to delete object reference for observer {ObserverId} on pipe {PipeId}",
-                    ObserverId, Id.ToRaw());
-            }
+        protected override void LogDeleteReferenceFailure(Exception e)
+        {
+            Logger.LogWarning(e,
+                "[Messaging] [RuntimePipe] Failed to delete object reference for observer {ObserverId} on pipe {PipeId}",
+                ObserverId, Id.ToRaw());
         }
     }
 }
