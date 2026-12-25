@@ -1,0 +1,8 @@
+{
+  "name": "com.noncasted.framework.rendering",
+  "displayName": "Framework Rendering",
+  "version": "0.1.0",
+  "unity": "7000.0",
+  "description": "WebGL/Safari/Mali-safe batched rendering utilities: QuadMesh dynamic quad batching and StaticTilemaps baking (namespace Global.Rendering).",
+  "dependencies": {}
+}

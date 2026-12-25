@@ -1,0 +1,22 @@
+{
+    "name": "Internal.Rendering.Tilemaps",
+    "rootNamespace": "",
+    "references": [],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": false,
+    "defineConstraints": [
+        "FRAMEWORK_TILEMAP"
+    ],
+    "versionDefines": [
+        {
+            "name": "com.unity.modules.tilemap",
+            "expression": "",
+            "define": "FRAMEWORK_TILEMAP"
+        }
+    ],
+    "noEngineReferences": false
+}

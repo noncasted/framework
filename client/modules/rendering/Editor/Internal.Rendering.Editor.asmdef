@@ -1,0 +1,26 @@
+{
+    "name": "Internal.Rendering.Editor",
+    "rootNamespace": "",
+    "references": [
+        "GUID:b2e5d9f30c414e8b9d6f2c7a3e0154b2"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": false,
+    "defineConstraints": [
+        "FRAMEWORK_TILEMAP"
+    ],
+    "versionDefines": [
+        {
+            "name": "com.unity.modules.tilemap",
+            "expression": "",
+            "define": "FRAMEWORK_TILEMAP"
+        }
+    ],
+    "noEngineReferences": false
+}

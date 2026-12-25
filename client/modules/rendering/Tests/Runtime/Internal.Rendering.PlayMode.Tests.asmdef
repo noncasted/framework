@@ -1,0 +1,29 @@
+{
+    "name": "Internal.Rendering.PlayMode.Tests",
+    "rootNamespace": "",
+    "references": [
+        "GUID:a1f4c8e29b304d7a8c5e1b6f2d9043a1",
+        "GUID:b2e5d9f30c414e8b9d6f2c7a3e0154b2",
+        "UnityEngine.TestRunner"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": true,
+    "precompiledReferences": [
+        "nunit.framework.dll"
+    ],
+    "autoReferenced": false,
+    "defineConstraints": [
+        "UNITY_INCLUDE_TESTS",
+        "FRAMEWORK_TILEMAP"
+    ],
+    "versionDefines": [
+        {
+            "name": "com.unity.modules.tilemap",
+            "expression": "",
+            "define": "FRAMEWORK_TILEMAP"
+        }
+    ],
+    "noEngineReferences": false
+}
