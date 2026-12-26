@@ -26,4 +26,8 @@ Protocol `[MemoryPackable]` types use `init`-only properties:
 - Types used with `ValueProperty<T>` where `T : new()` (such as `LobbyState`, `LobbyStartState`, `LobbyCountdownState`, `LobbyGameState`, `LobbyVisibilityState`) use `{ get; init; }` without `required` so `new T()` remains valid; callers replace values with `.Set(new LobbyState { ... })` rather than mutating in place.
 - The only `[MemoryPackable]` types that keep `{ get; set; }` are `OneWayMessageFromClient` and `ResponseMessageFromClient`, which `ConnectionWriter` reuses on the client hot path to avoid per-message envelope allocations.
 
+Use `[ZeroPaddedNullableLong]` for nullable 64-bit integers such as `SharedClientTelemetry.Mark.DurationMs`.
+The existing 16 wire bytes hold a presence flag, seven padding bytes and the little-endian value. Readers
+accept older data with arbitrary padding. Writers zero it so Unity and the backend produce identical bytes.
+
 `required` / `init` is purely a compile-time C# constraint and does not change the MemoryPack member order, binary wire layout, or `ProtocolHash`.

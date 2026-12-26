@@ -187,6 +187,7 @@ public static partial class SharedClientTelemetry
         public required long Time { get; init; }
         public required string Name { get; init; }
         public string Detail { get; init; }
+        [ZeroPaddedNullableLong]
         public long? DurationMs { get; init; }
     }
 }
