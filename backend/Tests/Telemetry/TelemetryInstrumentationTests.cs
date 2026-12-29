@@ -40,14 +40,14 @@ public class TelemetryInstrumentationTests
         await using var host = await TestWebHost.Start(app);
 
         foreach (var path in paths)
-            (await host.Http.GetStringAsync(path)).Should().Be("ok");
+            (await host.Http.GetStringAsync(path, TestContext.Current.CancellationToken)).Should().Be("ok");
 
         // A server span ends after the response is written.
         var port = host.Address.Port;
         var deadline = DateTime.UtcNow.AddSeconds(5);
 
         while (Collected(spans, port).Contains(WorkPath) == false && DateTime.UtcNow < deadline)
-            await Task.Delay(20);
+            await Task.Delay(20, TestContext.Current.CancellationToken);
 
         Collected(spans, port).Should().Equal(WorkPath);
     }

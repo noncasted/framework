@@ -92,7 +92,7 @@ public class MonolithTelemetryTests
 
             // Written when the telemetry of the process is disposed, the last snapshot.
             Directory.GetFiles(directory).Select(Path.GetFileName).Should().Equal("metrics_test-deploy.json");
-            var json = await File.ReadAllTextAsync(Path.Combine(directory, "metrics_test-deploy.json"));
+            var json = await File.ReadAllTextAsync(Path.Combine(directory, "metrics_test-deploy.json"), TestContext.Current.CancellationToken);
             json.Should().Contain("framework.tests.monolith.snapshot").And.Contain("\"service\": \"test-deploy\"");
         }
         finally

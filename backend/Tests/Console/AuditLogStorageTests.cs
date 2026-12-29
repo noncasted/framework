@@ -44,7 +44,7 @@ public class AuditLogStorageTests
         await using var database = new DatabaseFixture();
         await database.Initialize();
 
-        await using (var connection = await database.DataSource.OpenConnectionAsync())
+        await using (var connection = await database.DataSource.OpenConnectionAsync(TestContext.Current.CancellationToken))
         {
             await AuditLogTable.Create(connection);
             await AuditLogTable.Create(connection);

@@ -77,7 +77,7 @@ public class RuntimeChannelResubscribeTests
         await TestWait.Until(() => received.LockedCount() == 3);
 
         // A new activation numbers its messages from 1 again: the listener has seen up to 3.
-        await channel.Cast<IGrainManagementExtension>().DeactivateOnIdle();
+        await channel.Cast<IGrainManagementExtension>().DeactivateOnIdle(TestContext.Current.CancellationToken);
         await TestWait.Until(async () => (await channel.CatchUp(0)).CurrentSequence == 0);
 
         for (var i = 1; i <= 3; i++)

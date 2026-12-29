@@ -367,7 +367,9 @@ public class StoredStatesFormatTests(OrleansTestClusterFixture fixture)
         var serializer = GetSiloService<Serializer>();
         var copier = GetSiloService<DeepCopier>();
 
-        check(serializer.Deserialize<T>(serializer.SerializeToArray(value)));
+        var restored = serializer.Deserialize<T>(serializer.SerializeToArray(value));
+        Assert.NotNull(restored);
+        check(restored);
         check(copier.Copy(value));
 
         GetSiloService<IStateSerializer>().Serialize<IStateValue>(value).Should().Be(json);

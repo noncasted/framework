@@ -17,7 +17,7 @@ public class MatchMetricsSchemaTests : IClassFixture<MatchMetricsDatabase>
     [Fact]
     public async Task Create_again_keeps_the_tables()
     {
-        await using var connection = await _database.Value.OpenConnectionAsync();
+        await using var connection = await _database.Value.OpenConnectionAsync(TestContext.Current.CancellationToken);
         await MatchMetricsSchema.Create(connection);
 
         foreach (var (table, _) in MatchMetricsSchema.Tables)

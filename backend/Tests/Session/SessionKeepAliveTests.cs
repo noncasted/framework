@@ -33,7 +33,7 @@ public class SessionKeepAliveTests
         using var client = await Connect(server);
 
         // The client never receives: pings stay without a pong.
-        var finished = await Task.WhenAny(server.Disconnected, Task.Delay(TimeSpan.FromSeconds(10)));
+        var finished = await Task.WhenAny(server.Disconnected, Task.Delay(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken));
 
         finished.Should().Be(server.Disconnected, "the keep-alive timeout must end the read loop");
         server.Stopwatch.Elapsed.Should().BeLessThan(TimeSpan.FromSeconds(5));
@@ -52,13 +52,13 @@ public class SessionKeepAliveTests
         // A pending receive answers the pings.
         var receive = client.ReceiveAsync(new ArraySegment<byte>(new byte[1024]), CancellationToken.None);
 
-        await Task.Delay((Interval + Timeout) * 3);
+        await Task.Delay((Interval + Timeout) * 3, TestContext.Current.CancellationToken);
 
         server.Disconnected.IsCompleted.Should().BeFalse();
         receive.IsCompleted.Should().BeFalse();
 
         await client.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, string.Empty, CancellationToken.None);
-        (await Task.WhenAny(server.Disconnected, Task.Delay(TimeSpan.FromSeconds(5)))).Should().Be(server.Disconnected);
+        (await Task.WhenAny(server.Disconnected, Task.Delay(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken))).Should().Be(server.Disconnected);
     }
 
     private static async Task<ClientWebSocket> Connect(KeepAliveServer server)

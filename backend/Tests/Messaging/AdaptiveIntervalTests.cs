@@ -142,7 +142,7 @@ public class AdaptiveIntervalTests
         var deadline = DateTime.UtcNow + TimeSpan.FromMilliseconds(500);
         var lost = false;
 
-        await Task.WhenAll(Task.Run(Successes), Task.Run(Failures));
+        await Task.WhenAll(Task.Run(Successes, TestContext.Current.CancellationToken), Task.Run(Failures, TestContext.Current.CancellationToken));
 
         lost.Should().BeFalse("after any order of the outcomes one of them must count");
 

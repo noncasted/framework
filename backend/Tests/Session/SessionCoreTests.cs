@@ -188,7 +188,7 @@ public class SessionCoreTests : LifetimeTest
             Properties = Array.Empty<SharedSessionObject.PropertyUpdate>()
         }, 1);
 
-        IReadOnlyLifetime wait = null;
+        IReadOnlyLifetime? wait = null;
         core.SeatAway.Advise(core.Lifetime, (_, lifetime) => wait = lifetime);
 
         lostLifetime.Terminate();
@@ -196,6 +196,7 @@ public class SessionCoreTests : LifetimeTest
         other.OneWay.OfType<SharedSessionPlayer.RemoteAway>().Single().Index.Should().Be(lost.Index);
         other.OneWay.OfType<SharedSessionPlayer.RemoteDisconnect>().Should().BeEmpty();
         core.Entities.Entries.Should().ContainKey(id);
+        Assert.NotNull(wait);
         wait.IsTerminated.Should().BeFalse();
 
         var returned = new RecordingConnection();
@@ -219,14 +220,16 @@ public class SessionCoreTests : LifetimeTest
         var lost = core.Connect(lostLifetime, Guid.NewGuid(), new RecordingConnection());
         core.Connect(core.Lifetime, Guid.NewGuid(), other);
 
-        ISessionSeat away = null;
-        IReadOnlyLifetime wait = null;
+        ISessionSeat? away = null;
+        IReadOnlyLifetime? wait = null;
         core.SeatAway.Advise(core.Lifetime, (seat, lifetime) => {
             away = seat;
             wait = lifetime;
         });
 
         lostLifetime.Terminate();
+        Assert.NotNull(away);
+        Assert.NotNull(wait);
         core.ExpireAway(away);
 
         other.OneWay.OfType<SharedSessionPlayer.RemoteDisconnect>().Single().Index.Should().Be(lost.Index);
@@ -312,7 +315,7 @@ public class SessionCoreTests : LifetimeTest
             Responses.Add((context, requestId));
         }
 
-        public Action OnDisconnect { get; init; }
+        public Action? OnDisconnect { get; init; }
 
         public void Disconnect()
         {

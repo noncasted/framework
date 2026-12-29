@@ -86,7 +86,7 @@ public class EventStorageTests
         await eventStorage.Append(streamId, new CounterIncremented { Amount = 3 });
 
         var results = new List<(Guid, EventTestAggregate)>();
-        await foreach (var item in eventStorage.ReadAll<Guid, EventTestAggregate>("event_test:", GrainKeyType.Guid))
+        await foreach (var item in eventStorage.ReadAll<Guid, EventTestAggregate>("event_test:", GrainKeyType.Guid, TestContext.Current.CancellationToken))
         {
             results.Add(item);
         }
@@ -100,7 +100,7 @@ public class EventStorageTests
         var eventStorage = GetSiloService<IEventStorage>();
 
         var results = new List<(Guid, EventTestAggregate)>();
-        await foreach (var item in eventStorage.ReadAll<Guid, EventTestAggregate>($"nonexistent_{Guid.NewGuid()}:", GrainKeyType.Guid))
+        await foreach (var item in eventStorage.ReadAll<Guid, EventTestAggregate>($"nonexistent_{Guid.NewGuid()}:", GrainKeyType.Guid, TestContext.Current.CancellationToken))
         {
             results.Add(item);
         }
@@ -190,7 +190,7 @@ public class EventStorageTests
 
         var all = new List<(Guid Key, EventTestAggregate Aggregate)>();
 
-        await foreach (var entry in eventStorage.ReadAll<Guid, EventTestAggregate>(streamId, GrainKeyType.Guid))
+        await foreach (var entry in eventStorage.ReadAll<Guid, EventTestAggregate>(streamId, GrainKeyType.Guid, TestContext.Current.CancellationToken))
             all.Add(entry);
 
         all.Should().ContainSingle();

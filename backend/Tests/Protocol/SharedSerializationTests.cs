@@ -108,7 +108,7 @@ public class SharedSerializationTests
         }
 
         // Null keeps the default of the instance (types the filler does not know).
-        private object Value(Type type, int depth)
+        private object? Value(Type type, int depth)
         {
             var next = ++_counter;
 
@@ -210,9 +210,9 @@ public class SharedSerializationTests
             return Create(type, depth);
         }
 
-        private static object Default(Type type)
+        private static object? Default(Type type)
         {
-            return type.IsValueType ? Activator.CreateInstance(type)! : null!;
+            return type.IsValueType ? Activator.CreateInstance(type) : null;
         }
     }
 }

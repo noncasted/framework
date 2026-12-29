@@ -126,7 +126,7 @@ public class ClientTelemetrySessionGrainTests : ClientTelemetryStorageTest
         var id = Guid.NewGuid();
         await Store(Request(id, 1, ["a"], [(1000, [1])]));
 
-        await Cluster.Orleans.GetGrain<IClientTelemetrySession>(id).Cast<IGrainManagementExtension>().DeactivateOnIdle();
+        await Cluster.Orleans.GetGrain<IClientTelemetrySession>(id).Cast<IGrainManagementExtension>().DeactivateOnIdle(TestContext.Current.CancellationToken);
 
         await TestWait.Until(async () => await RawState(_logs, id) != null);
         (await Session(id)).Status.Should().Be(TelemetrySessionStatus.Lost);
@@ -141,9 +141,9 @@ public class ClientTelemetrySessionGrainTests : ClientTelemetryStorageTest
         var id = Guid.NewGuid();
         await cluster.Orleans.GetGrain<IClientTelemetrySession>(id).Start(new TelemetryDevice(), new TelemetrySessionTags([], 0), null, null);
 
-        await cluster.Cluster.StopSiloAsync(cluster.Cluster.Silos[0]);
+        await cluster.Cluster.StopSiloAsync(cluster.Cluster.Silos[0], TestContext.Current.CancellationToken);
 
-        await using var connection = await cluster.Database.DataSource.OpenConnectionAsync();
+        await using var connection = await cluster.Database.DataSource.OpenConnectionAsync(TestContext.Current.CancellationToken);
         await using var command = new Npgsql.NpgsqlCommand($"SELECT count(*) FROM {_logs} WHERE key = '{id}'", connection);
         (await command.ExecuteScalarAsync(TestContext.Current.CancellationToken)).Should().Be(1L);
     }
