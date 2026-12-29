@@ -47,6 +47,28 @@ public class PrefabPoolTests
     }
 
     [Test]
+    public void Get_InactiveTemplate_ActivatesAfterCreation()
+    {
+        _template.gameObject.SetActive(false);
+        var pool = new PrefabPool<SpriteRenderer>(_lifetime, _template, _parent,
+            instance => Assert.IsFalse(instance.gameObject.activeSelf));
+
+        Assert.IsTrue(pool.Get(_lifetime).gameObject.activeSelf);
+        Assert.IsFalse(_template.gameObject.activeSelf);
+    }
+
+    [Test]
+    public void Get_FailedCreation_RemovesSlotAndClone()
+    {
+        var pool = new PrefabPool<SpriteRenderer>(_lifetime, _template, _parent,
+            _ => throw new InvalidOperationException("Injection failed"));
+
+        Assert.Throws<InvalidOperationException>(() => pool.Get(_lifetime));
+        Assert.AreEqual(0, pool.Count);
+        Assert.AreEqual(0, _parent.childCount);
+    }
+
+    [Test]
     public void Get_LifetimeTerminated_ReturnsAndDeactivatesInstance()
     {
         var pool = new PrefabPool<SpriteRenderer>(_lifetime, _template, _parent);

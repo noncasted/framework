@@ -64,6 +64,8 @@
 - **Prefab pool.** `PrefabPool<T>` (`client/core/Runtime/Services/Pools`): instances of a template under one parent; `Get(lifetime)` takes one
   for that lifetime and gives it back when the lifetime ends (inactive while free), `created` runs once per instance (injection
   with `IViewInjector`, layers), the user resets the state on every take; the lifetime of the pool destroys every instance.
+  A checkout activates even a clone of an inactive template after the creation hook succeeds. If the hook throws,
+  the pool removes the slot, destroys its clone and propagates the exception.
 - **Hierarchy bindings.** Generated `*Bindings.g.cs` (`ObjectBindings`) go to `Assets/Generated` of a module root
   (`FrameworkSettings.ModuleRoots`), to `Generated` next to any other asmdef, to
   `Runtime/Tools/PrefabHierarchy/Generated` of the content folder for an owner from the content assembly; an asset

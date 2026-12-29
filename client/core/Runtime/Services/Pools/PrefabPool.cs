@@ -54,18 +54,8 @@ public sealed class PrefabPool<T> where T : Component
         if (lifetime.IsTerminated == true)
             throw new InvalidOperationException($"[PrefabPool<{typeof(T).Name}>] Get of {_template.name} with a terminated lifetime");
 
-        Slot slot;
-
-        if (_free.Count > 0)
-        {
-            slot = _free.Pop();
-            slot.Instance.gameObject.SetActive(true);
-        }
-        else
-        {
-            slot = Create();
-        }
-
+        var slot = _free.Count > 0 ? _free.Pop() : Create();
+        slot.Instance.gameObject.SetActive(true);
         slot.Take();
         lifetime.Listen(slot.Return);
 
@@ -79,9 +69,18 @@ public sealed class PrefabPool<T> where T : Component
 
         var slot = new Slot(this, instance);
         _slots.Add(slot);
-        _created(instance);
 
-        return slot;
+        try
+        {
+            _created(instance);
+            return slot;
+        }
+        catch
+        {
+            _slots.Remove(slot);
+            DestroyInstance(slot);
+            throw;
+        }
     }
 
     private void Return(Slot slot)
@@ -101,20 +100,22 @@ public sealed class PrefabPool<T> where T : Component
     private void DestroyAll()
     {
         foreach (var slot in _slots)
-        {
-            // On a scene unload or an application quit Unity destroys the objects before the lifetimes terminate.
-            if (slot.Instance == null)
-                continue;
-
-            // Edit mode (tests, editor previews) cannot destroy deferred.
-            if (Application.isPlaying == true)
-                Object.Destroy(slot.Instance.gameObject);
-            else
-                Object.DestroyImmediate(slot.Instance.gameObject);
-        }
+            DestroyInstance(slot);
 
         _slots.Clear();
         _free.Clear();
+    }
+
+    private static void DestroyInstance(Slot slot)
+    {
+        // On a scene unload or an application quit Unity destroys the objects before the lifetimes terminate.
+        if (slot.Instance == null)
+            return;
+
+        if (Application.isPlaying)
+            Object.Destroy(slot.Instance.gameObject);
+        else
+            Object.DestroyImmediate(slot.Instance.gameObject);
     }
 
     // One instance with its cached return callback: a take allocates no delegate.
