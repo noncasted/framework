@@ -32,6 +32,27 @@ public class MatchMetricsConnectionTests : IClassFixture<MatchMetricsDatabase>
         return opened.StreamId;
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task RejectedBatch_DoesNotReserveANewSeriesKind(bool gap)
+    {
+        var connection = _database.Connect(_user);
+        var stream = (await connection.Open(Open(_match, _writer))).StreamId;
+        var name = "a." + Guid.NewGuid().ToString("N");
+        var existing = "z." + Guid.NewGuid().ToString("N");
+        var seed = Batch(stream, 1, [Series(0, existing, Kind.Counter)], [Chunk(0, 0, 1)]);
+        (await connection.Accept(seed)).Status.Should().Be(Status.Ok);
+        var rejected = gap
+            ? Batch(stream, 3, [Series(1, name, Kind.Counter)], [Chunk(1, 0, 1)])
+            : Batch(stream, 2, [Series(1, name, Kind.Counter), Series(2, existing, Kind.Gauge)], [Chunk(1, 0, 1), Chunk(2, 0, 1)]);
+        (await connection.Accept(rejected)).Status.Should().Be(Status.Rejected);
+
+        (await _database.Scalar<long>("SELECT count(*) FROM match_metric_series WHERE name = @name", ("name", name))).Should().Be(0);
+        var valid = Batch(stream, 2, [Series(1, name, Kind.Gauge)], [Chunk(1, 0, 2)]);
+        (await connection.Accept(valid)).Status.Should().Be(Status.Ok);
+    }
+
     [Fact]
     public async Task A_batch_is_stored_with_its_series_chunks_events_and_totals()
     {

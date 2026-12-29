@@ -59,6 +59,7 @@ How a game writes:
 - Declare each handle once (a setup, the first time a tag value appears) and keep it. A write through a handle allocates
   nothing and may run every frame. The same name and tags give the same handle.
 - A wrong name, a series over the limit, `NaN` in a counter, a write after the end of the stream throw (fail fast).
+  A counter increment that would overflow its bucket throws and leaves the previous sum intact.
 - One class per feature that writes (P1): it takes the stream from the game, subscribes to its event and writes.
 
 Sending (`Sending/MatchMetricsSender`, `Writing/MatchMetricsBuffer`):
@@ -67,7 +68,7 @@ Sending (`Sending/MatchMetricsSender`, `Writing/MatchMetricsBuffer`):
 - One request in flight per stream, the head of the buffer first; `Seq` from 1. A new link of the socket opens the stream
   again with the same `WriterId` and drops the batches the server already has (`LastSeq`).
 - No answer (a lost socket, a server error, a timeout) - the batch stays and goes again with its `Seq`: at once on a new link
-  or on the final batch of an ended stream, otherwise after `SendIntervalMs` on the same link (a failure after the last batch
+  or when the stream ends (even if the final cut is empty), otherwise after `SendIntervalMs` on the same link (a failure after the last batch
   too). A server error or a timeout is a warning in the log once per link, a lost socket is silent. `Closed`, `NotInMatch`,
   `Rejected` stop the sending of this stream with a log.
 - Over `BufferedBatches` (20 x 30 s - ten minutes without the server) the oldest unnumbered batch is dropped with an error.
@@ -105,14 +106,15 @@ Storage (`Storage/`, Npgsql over `IDbSource`, not grain states):
   ones.
 - `MatchMetricBatchWriter` - one transaction per batch: `last_seq` moves from `Seq - 1` only (a copy - `Duplicate`, a gap -
   `Rejected`), `COPY` of chunks and events, upsert of totals. A failure of the database is an error answer: the client repeats.
+  The dictionary rows of a client batch belong to that transaction. Only committed ids enter the host cache.
   A `Duplicate` found in the database reads the slots of the stream back: the stored copy may have declared slots the stream
   in memory has not seen (a reopen while the copy was still written, a commit that threw after it went through).
 - Volume at 1 s buckets: ~0.8 MB per match of 4 players and 10 min. Nothing is cleaned.
 
 Server stream: `IMatchMetricsWriter.Open(lifetime, matchId)` -> `IMatchMetricsServerStream` (`Event`, `Gauge`). Kind
 `Server`, user `Guid.Empty`, the axis is the server time since the open (the server has no clock of the run). Flushed every
-`ServerFlush` (30 s) and at the end of the lifetime; a write after the last flush throws. A failed write sends the same batch
-again first; a failed last flush is tried again every `ServerLastWriteRetry` (5 s) for `CloseGrace`. A gauge added while a flush
+`ServerFlush` (30 s) and at the end of the lifetime; a write after the last flush throws. A failed write retries the same batch
+with its original timestamp first. A failed last flush is tried again every `ServerLastWriteRetry` (5 s) for `CloseGrace`. A gauge added while a flush
 resolves the new series waits for the next flush. A gauge whose name the dictionary has as a counter is dropped with its values (logged), a later write of it
 throws. Only what the clients cannot see (the host of a session, a lost seat).
 
@@ -120,7 +122,7 @@ Reading:
 - In the process: `IMatchMetricsReader` (`GetStreams`, `GetSeries`, `GetPoints`, `GetTotals`, `GetEvents`) - for a console,
   the history of matches, agents. A bad query throws `MatchMetricsQueryException`.
 - Over HTTP: `MapMatchMetricsRead()` - GET `/api/match-metrics/series`, `/totals` (across matches),
-  `/matches/{matchId}/streams|series|totals|events`, with `groupBy`, `tag.<key>`, `step` 1/10/60, `axis` run/server. Always
+  `/matches/{matchId}/streams|series|totals|events`, with `groupBy`, `tag.<key>`, `step` 1/10/60, `axis` run/server. Repeated query keys return 400. Always
   under the console token of the game: `MapMatchMetricsRead().RequireConsoleToken()`.
 
 Registration (`MatchMetricsExtensions`, on `IHostApplicationBuilder`):

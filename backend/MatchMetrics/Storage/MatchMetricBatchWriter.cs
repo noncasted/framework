@@ -27,13 +27,6 @@ internal sealed class MatchMetricBatchWriter
         if (batch.Seq <= stream.LastSeq)
             return MatchMetricWrite.Duplicate;
 
-        var added = new Dictionary<int, MatchMetricSlot>();
-
-        foreach (var series in batch.Series)
-            added.Add(series.Slot, await _dictionary.Resolve(series.Key, series.Kind));
-
-        RequireNewSeries(stream, batch, added);
-
         await using var connection = await _db.OpenConnection();
         await using var transaction = await connection.BeginTransactionAsync();
 
@@ -57,12 +50,21 @@ internal sealed class MatchMetricBatchWriter
             return MatchMetricWrite.Duplicate;
         }
 
+        // Concurrent streams may introduce the same series. Acquire their rows in a consistent order.
+        var added = new Dictionary<int, MatchMetricSlot>();
+        foreach (var series in batch.Series.OrderBy(s => s.Key.Name, StringComparer.Ordinal).ThenBy(s => s.Key.Tags, StringComparer.Ordinal))
+            added.Add(series.Slot, await _dictionary.Resolve(connection, series.Key, series.Kind));
+
+        RequireNewSeries(stream, batch, added);
         await InsertSlots(connection, stream.Id, added);
         await InsertChunks(connection, stream, batch, added, receivedAt);
         await InsertEvents(connection, stream.Id, batch, receivedAt);
         await UpsertTotals(connection, stream, batch, added);
 
         await transaction.CommitAsync();
+        foreach (var series in batch.Series)
+            _dictionary.Remember(series.Key, added[series.Slot]);
+
         stream.OnStored(batch.Seq, added);
 
         return MatchMetricWrite.Stored;

@@ -154,7 +154,7 @@ internal sealed class MatchMetricsServerStream : IMatchMetricsServerStream
             if (batch.Chunks.Count == 0 && batch.Events.Count == 0)
                 return true;
 
-            _pending = new Pending(batch, until, events);
+            _pending = new Pending(batch, until, events, now);
             await Send(_stream, _pending);
 
             return true;
@@ -173,7 +173,7 @@ internal sealed class MatchMetricsServerStream : IMatchMetricsServerStream
     // Duplicate: an earlier send of this batch was stored, its answer lost.
     private async Task Send(MatchMetricStream stream, Pending pending)
     {
-        var result = await _writer.Write(stream, pending.Batch, Now);
+        var result = await _writer.Write(stream, pending.Batch, pending.TakenAt);
 
         if (result == MatchMetricWrite.Gap)
             throw new InvalidOperationException($"[MatchMetrics] The batch {pending.Batch.Seq} of the server is a Gap: the server is its only writer");
@@ -293,5 +293,5 @@ internal sealed class MatchMetricsServerStream : IMatchMetricsServerStream
             throw new ArgumentException($"[MatchMetrics] The name '{name}': only [a-z0-9._] up to {SharedMatchMetricsLimits.MaxNameLength}");
     }
 
-    private sealed record Pending(ParsedMatchBatch Batch, int Until, int Events);
+    private sealed record Pending(ParsedMatchBatch Batch, int Until, int Events, DateTime TakenAt);
 }

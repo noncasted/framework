@@ -52,9 +52,15 @@ public class MatchMetricsSender
 
         _buffer.Add(batch);
 
-        if (immediate == true)
-            _failedLink = null;
+        if (immediate)
+            RetryNow();
+        else
+            Pump();
+    }
 
+    internal void RetryNow()
+    {
+        _failedLink = null;
         Pump();
     }
 

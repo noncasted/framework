@@ -18,9 +18,6 @@ internal static class MatchMetricsReadQuery
             if (key.StartsWith(_tagPrefix, StringComparison.Ordinal) == false)
                 continue;
 
-            if (values.Count != 1)
-                throw new MatchMetricsQueryException($"The tag {key} once");
-
             tags[key[_tagPrefix.Length..]] = values[0]!;
         }
 

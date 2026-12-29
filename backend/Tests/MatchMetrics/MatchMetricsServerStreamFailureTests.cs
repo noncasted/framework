@@ -41,6 +41,29 @@ public class MatchMetricsServerStreamFailureTests : LifetimeTest, IClassFixture<
     }
 
     [Fact]
+    public async Task RetryingAPendingBatch_PreservesTheTimeOfEvents()
+    {
+        var db = new SwitchableDbSource(_database);
+        var lifetime = TestLifetime.Child();
+        var options = new MatchMetricsOptions { ServerFlush = TimeSpan.FromMilliseconds(100), ServerLastWriteRetry = TimeSpan.FromMilliseconds(100) };
+        var server = _database.ServerWriter(options, db).Open(lifetime, _match);
+        server.Gauge("session.users", 1);
+        await TestWait.Until(async () => await Chunks() == 1);
+
+        db.Fail();
+        server.Event("session.host");
+        await TestWait.Until(() => db.Failures > 0);
+        lifetime.Terminate();
+        await TestWait.Until(() => db.Failures > 1);
+        db.Recover();
+
+        const string query = " FROM match_metric_events e JOIN match_metric_streams s ON s.id = e.stream_id WHERE s.match_id = @m";
+        await TestWait.Until(async () => await _database.Scalar<long>("SELECT count(*)" + query, ("m", _match)) == 1);
+        var offset = await _database.Scalar<double>("SELECT abs(extract(epoch from (e.at - s.opened_at)) - e.time)::float8" + query, ("m", _match));
+        offset.Should().BeLessThan(0.005);
+    }
+
+    [Fact]
     public async Task A_gauge_of_a_name_the_dictionary_has_as_a_counter_is_dropped_and_the_rest_is_written()
     {
         var name = "players." + Guid.NewGuid().ToString("N")[..16];

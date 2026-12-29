@@ -18,6 +18,16 @@ public class MatchMetricsWritingTests
     }
 
     [Test]
+    public void Counter_OverflowPreservesPreviousValue()
+    {
+        var counter = _stream.Counter("damage");
+        counter.Add(float.MaxValue);
+
+        Assert.Throws<OverflowException>(() => counter.Add(float.MaxValue));
+        Assert.AreEqual(float.MaxValue, _stream.Cut(true).Chunks[0].Values[0]);
+    }
+
+    [Test]
     public void Counter_SumsEachSecond()
     {
         var counter = _stream.Counter("damage.dealt", MatchTags.Of("source", "orb"));

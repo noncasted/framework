@@ -32,6 +32,12 @@ public static class MatchMetricsReadEndpoints
     {
         try
         {
+            foreach (var (key, values) in context.HttpContext.Request.Query)
+            {
+                if (values.Count != 1)
+                    throw new MatchMetricsQueryException($"Specify {key} only once");
+            }
+
             return await next(context);
         }
         catch (MatchMetricsQueryException exception)

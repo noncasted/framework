@@ -64,7 +64,12 @@ public class MatchMetricBuckets
     public void Add(int slot, float value)
     {
         SyncOnWrite();
-        _current[slot] += value;
+        var sum = _current[slot] + value;
+
+        if (!float.IsFinite(sum))
+            throw new OverflowException($"[MatchMetrics] Counter overflow in slot {slot} at bucket {_bucket}");
+
+        _current[slot] = sum;
     }
 
     public void Set(int slot, float value)

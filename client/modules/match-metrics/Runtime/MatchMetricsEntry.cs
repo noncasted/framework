@@ -27,7 +27,10 @@ public class MatchMetricsEntry
             if (nowMs - _lastCutMs >= sendIntervalMs)
             {
                 _lastCutMs = nowMs;
-                Enqueue(_stream.Cut(false));
+                var batch = _stream.Cut(false);
+
+                if (batch != null)
+                    _sender.Enqueue(batch);
             }
         }
 
@@ -36,12 +39,11 @@ public class MatchMetricsEntry
 
     public void End()
     {
-        Enqueue(_stream.Cut(true), immediate: true);
-    }
+        var batch = _stream.Cut(true);
 
-    private void Enqueue(MatchMetricsBatchRecord batch, bool immediate = false)
-    {
         if (batch != null)
-            _sender.Enqueue(batch, immediate);
+            _sender.Enqueue(batch, immediate: true);
+        else
+            _sender.RetryNow();
     }
 }

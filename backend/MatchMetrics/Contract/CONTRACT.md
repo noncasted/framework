@@ -41,6 +41,9 @@ Tables created by the deploy setup of a game: `match_metric_series` (dictionary)
 from bucket `start`, `at` = receive time - `AgeMs`), `match_metric_totals` (sum, count, max per stream and series, NaN not
 counted), `match_metric_events` (`fields jsonb`). A batch is one transaction: `last_seq` moves from `Seq - 1` only.
 
+New series from a client batch commit with the sequence number. Gaps, duplicates and rejected batches leave
+the dictionary unchanged. A retry of a server batch uses the same timestamp as the original flush for all ages.
+
 ## Reading (`IMatchMetricsReader`, `MapMatchMetricsRead`)
 
 In the process: `AddMatchMetricsReader()`, `IMatchMetricsReader`. Over HTTP: GET only, under the console token of the game
@@ -55,6 +58,7 @@ In the process: `AddMatchMetricsReader()`, `IMatchMetricsReader`. Over HTTP: GET
 | `/api/match-metrics/matches/{matchId}/totals` | filter | `[{ name, group, kind, sum, count, max, streams }]` |
 | `/api/match-metrics/matches/{matchId}/events` | `name`, `user`, `from`, `to` (seconds of the run) | `[{ streamId, userId, kind, seq, index, time, at, name, fields }]`, by time |
 
+- Each query key may appear once. Repeating a key returns 400. Use a single comma-separated `groupBy`.
 - The filter: `name`; `user` (the meta id, `00000000-...` - the server); `tag.<key>=<value>` - the series having this tag (any
   count); `groupBy=<key>,<key>` - tag keys and the pseudo key `user`. A group is always one name; a series without a tag of the
   group has `""` for it. Without `groupBy` all the series of a name are one group.

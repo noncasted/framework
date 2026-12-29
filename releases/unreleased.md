@@ -23,3 +23,8 @@ Before `Connection.Run`, subscribe to each message kind the client sends. An unh
 
 Games with lobby hosting should run `git grep -nE 'ILobbyMatches|new LobbyMatch\b' -- 'backend/*.cs'`.
 Return a non-empty `LobbyMatch.SessionId` from `ILobbyMatches.Create`, including in test doubles. An empty id fails the start and resets the countdown.
+
+### 4. Send each match metrics query key once
+
+Callers of the HTTP API should run `git grep -nE '/api/match-metrics|groupBy='`.
+Send one value per key. Replace `groupBy=user&groupBy=source` with `groupBy=user,source`. A repeated key returns HTTP 400.

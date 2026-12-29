@@ -79,6 +79,9 @@ public class MatchMetricsReadEndpointTests : IClassFixture<MatchMetricsDatabase>
     }
 
     [Theory]
+    [InlineData("series?name=hearts&name=damage.dealt")]
+    [InlineData("totals?groupBy=user&groupBy=source")]
+    [InlineData("events?user=00000000-0000-0000-0000-000000000001&user=00000000-0000-0000-0000-000000000002")]
     [InlineData("series?step=5")]
     [InlineData("series?axis=wall")]
     [InlineData("series?name=Bad%20Name")]

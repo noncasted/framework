@@ -6,9 +6,7 @@ using Shared;
 
 namespace Game.MatchMetrics;
 
-// The ids of the series of the game, cached for the life of the host: a row of the dictionary never changes or goes. Written
-// outside the transaction of a batch, so a batch that fails leaves no id in the cache without its row. The same name and
-// tags with another kind break the contract.
+// Only committed rows enter the host cache. A rejected batch must leave no new name, kind or id behind.
 internal sealed class MatchMetricSeriesDictionary
 {
     public MatchMetricSeriesDictionary(IDbSource db)
@@ -21,21 +19,30 @@ internal sealed class MatchMetricSeriesDictionary
 
     public async Task<MatchMetricSlot> Resolve(MatchSeriesKey key, SharedMatchMetrics.MatchSeriesKind kind)
     {
-        if (_known.TryGetValue(key, out var known) == false)
-        {
-            known = await Upsert(key, kind);
-            _known.TryAdd(key, known);
-        }
+        if (_known.TryGetValue(key, out var known))
+            return RequireKind(key, kind, known);
 
+        await using var connection = await _db.OpenConnection();
+        var slot = await Resolve(connection, key, kind);
+        Remember(key, slot);
+        return slot;
+    }
+
+    public void Remember(MatchSeriesKey key, MatchMetricSlot slot) => _known.TryAdd(key, slot);
+
+    private static MatchMetricSlot RequireKind(MatchSeriesKey key, SharedMatchMetrics.MatchSeriesKind kind, MatchMetricSlot known)
+    {
         if (known.Kind != kind)
             throw new MatchMetricsRejectedException($"The series {key.Name} {key.Tags} is a {known.Kind}, not a {kind}");
 
         return known;
     }
 
-    private async Task<MatchMetricSlot> Upsert(MatchSeriesKey key, SharedMatchMetrics.MatchSeriesKind kind)
+    public async Task<MatchMetricSlot> Resolve(NpgsqlConnection connection, MatchSeriesKey key, SharedMatchMetrics.MatchSeriesKind kind)
     {
-        await using var connection = await _db.OpenConnection();
+        if (_known.TryGetValue(key, out var known))
+            return RequireKind(key, kind, known);
+
         await using var command = connection.CreateCommand();
 
         command.CommandText = $"""
@@ -52,6 +59,7 @@ internal sealed class MatchMetricSeriesDictionary
         if (await reader.ReadAsync() == false)
             throw new InvalidOperationException($"[MatchMetrics] No id for the series {key.Name}");
 
-        return new MatchMetricSlot(reader.GetInt32(0), (SharedMatchMetrics.MatchSeriesKind)reader.GetInt16(1));
+        var slot = new MatchMetricSlot(reader.GetInt32(0), (SharedMatchMetrics.MatchSeriesKind)reader.GetInt16(1));
+        return RequireKind(key, kind, slot);
     }
 }
