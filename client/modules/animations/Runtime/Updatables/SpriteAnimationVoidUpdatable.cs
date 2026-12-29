@@ -13,9 +13,9 @@ public class SpriteAnimationVoidUpdatable : IUpdatableSpriteAnimation
     private readonly ISpriteAnimationRenderer _renderer;
     private readonly IFrameProvider _frameProvider;
 
-    private float _frameTime;
-    private float _timer;
-    private int _index;
+    private double _duration;
+    private double _timer;
+    private int _frameCount;
 
     // The first frame is drawn at once: drawn by the first Update, the previous sprite stayed for a frame.
     public void Start(float time)
@@ -25,7 +25,7 @@ public class SpriteAnimationVoidUpdatable : IUpdatableSpriteAnimation
 
         var count = _frameProvider.FrameCount;
 
-        if (count == 0)
+        if (count <= 0)
             throw new InvalidOperationException("[Animations] The sprite animation has no frames");
 
         var frameTime = time / count;
@@ -33,8 +33,8 @@ public class SpriteAnimationVoidUpdatable : IUpdatableSpriteAnimation
         if (frameTime <= 0f)
             throw new ArgumentOutOfRangeException(nameof(time), time, "[Animations] Duration per frame underflowed to zero");
 
-        _frameTime = frameTime;
-        _index = 0;
+        _duration = time;
+        _frameCount = count;
         _timer = 0;
 
         _renderer.SetSprite(_frameProvider.GetFrame(0));
@@ -61,27 +61,20 @@ public class SpriteAnimationVoidUpdatable : IUpdatableSpriteAnimation
     {
         _timer += deltaTime;
 
-        while (_timer >= _frameTime)
+        if (_timer >= _duration)
         {
-            _timer -= _frameTime;
-            _index++;
-
-            if (_index < _frameProvider.FrameCount)
-                continue;
-
-            // A long delta may jump over the last frame: the animation still ends on it.
-            if (isLooped == false)
+            if (!isLooped)
             {
-                _renderer.SetSprite(_frameProvider.GetFrame(_frameProvider.FrameCount - 1));
+                _renderer.SetSprite(_frameProvider.GetFrame(_frameCount - 1));
                 return true;
             }
 
-            _index = 0;
+            // Repeated subtraction can stop making progress when a frame is shorter than the timer's precision.
+            _timer %= _duration;
         }
 
-        var sprite = _frameProvider.GetFrame(_index);
-        _renderer.SetSprite(sprite);
-
+        var index = (int)(_timer * _frameCount / _duration);
+        _renderer.SetSprite(_frameProvider.GetFrame(Math.Clamp(index, 0, _frameCount - 1)));
         return false;
     }
 }

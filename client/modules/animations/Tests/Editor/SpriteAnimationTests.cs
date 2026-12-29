@@ -101,9 +101,10 @@ public class SpriteAnimationTests
     {
         var (animation, renderer, frames, lifetime) = Create(4);
 
-        animation.PlayAwaited(lifetime, 1f).Forget();
+        var play = animation.PlayAwaited(lifetime, 1f);
         animation.OnUpdate(0.1f);
         animation.OnUpdate(2f);
+        play.GetAwaiter().GetResult();
 
         Assert.IsFalse(animation.IsPlaying);
         Assert.AreSame(frames[3], renderer.Sprite, "the animation ended before its last frame");
@@ -168,6 +169,67 @@ public class SpriteAnimationTests
         Assert.IsNull(animation.Current);
         Assert.DoesNotThrow(() => animation.OnUpdate(0.5f));
         lifetime.Terminate();
+    }
+
+    [Test]
+    public void PlayLooped_TinyRound_SkipsWholeRoundsInBoundedWork()
+    {
+        var frames = new GuardedFrames();
+        var play = new SpriteAnimationVoidUpdatable(new FakeRenderer(), frames);
+        play.Start(1f / (1 << 30));
+        play.UpdateLooped(0.5f);
+        Assert.AreEqual(0, frames.Index);
+        play.UpdateLooped(0.75f / (1 << 30));
+        Assert.AreEqual(1, frames.Index);
+    }
+
+    [TestCase(true)]
+    [TestCase(false)]
+    public void PlayAwaited_CancellationContinuationCanStartAnotherPlay(bool endOwner)
+    {
+        var (animation, _, _, first) = Create(2);
+        var second = new Lifetime();
+
+        try
+        {
+            var chain = Chain();
+
+            if (endOwner)
+                first.Terminate();
+            else
+                animation.PlayLooped(first);
+
+            animation.OnUpdate(1f);
+            Assert.AreEqual(UniTaskStatus.Succeeded, chain.Status);
+            chain.GetAwaiter().GetResult();
+            Assert.IsFalse(animation.IsPlaying);
+        }
+        finally
+        {
+            first.Terminate();
+            second.Terminate();
+        }
+
+        async UniTask Chain()
+        {
+            if (await animation.PlayAwaited(first).SuppressCancellationThrow())
+                await animation.PlayAwaited(second);
+        }
+    }
+
+    // Stop a regression from hanging the editor on a non-decreasing float timer.
+    private sealed class GuardedFrames : IFrameProvider
+    {
+        private int _reads;
+
+        public int Index { get; private set; }
+        public int FrameCount => ++_reads < 16 ? 2 : throw new InvalidOperationException("Unbounded frame advance");
+
+        public Sprite GetFrame(int index)
+        {
+            Index = index;
+            return null;
+        }
     }
 
     private static (SpriteAnimation, FakeRenderer, List<Sprite>, Lifetime) Create(int frameCount, float defaultTime = 1f)

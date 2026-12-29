@@ -19,10 +19,11 @@ public class SpriteAnimationAsyncUpdatable : IUpdatableSpriteAnimation
         _time = time;
         _voidUpdatable.Start(_time);
 
-        _completion?.TrySetCanceled();
-        _completion = new UniTaskCompletionSource();
-
-        return _completion.Task;
+        var previous = _completion;
+        var completion = new UniTaskCompletionSource();
+        _completion = completion;
+        previous?.TrySetCanceled();
+        return completion.Task;
     }
 
     public bool Update(float deltaTime)
@@ -44,7 +45,8 @@ public class SpriteAnimationAsyncUpdatable : IUpdatableSpriteAnimation
 
     public void Dispose()
     {
-        _completion?.TrySetCanceled();
+        var completion = _completion;
         _completion = null;
+        completion?.TrySetCanceled();
     }
 }

@@ -44,7 +44,9 @@ public class SpriteAnimation : IAnimation, IUpdatable, IScopeSetup
 
     public void Play(IReadOnlyLifetime lifetime, float time = 0)
     {
-        time = Prepare(time);
+        if (!Prepare(ref time))
+            return;
+
         _void.Start(time);
         _current = _void;
         Follow(lifetime);
@@ -52,7 +54,9 @@ public class SpriteAnimation : IAnimation, IUpdatable, IScopeSetup
 
     public async UniTask PlayAwaited(IReadOnlyLifetime lifetime, float time = 0)
     {
-        time = Prepare(time);
+        if (!Prepare(ref time))
+            throw new OperationCanceledException();
+
         _async ??= new SpriteAnimationAsyncUpdatable(_void);
 
         var process = _async.Process(time);
@@ -60,12 +64,14 @@ public class SpriteAnimation : IAnimation, IUpdatable, IScopeSetup
         Follow(lifetime);
 
         await process;
-        _current = null;
+        ManualStop();
     }
 
     public void PlayLooped(IReadOnlyLifetime lifetime, float time = 0)
     {
-        time = Prepare(time);
+        if (!Prepare(ref time))
+            return;
+
         _loop ??= new SpriteAnimationLoopUpdatable(_void);
         _loop.Start(time);
         _current = _loop;
@@ -74,8 +80,11 @@ public class SpriteAnimation : IAnimation, IUpdatable, IScopeSetup
 
     public void ManualStop()
     {
-        _current?.Dispose();
+        var current = _current;
         _current = null;
+        _lifetime?.RemoveListener(_stop);
+        _lifetime = null;
+        current?.Dispose();
     }
 
     public void OnUpdate(float delta)
@@ -83,25 +92,28 @@ public class SpriteAnimation : IAnimation, IUpdatable, IScopeSetup
         if (_current == null)
             return;
 
-        var delete = _current.Update(delta);
-
-        if (delete == true)
-            _current = null;
+        if (_current.Update(delta))
+            ManualStop();
     }
 
-    // The previous play ends; returns the time of the new one.
-    private float Prepare(float time)
+    private bool Prepare(ref float time)
     {
         ManualStop();
-        _renderer.SetColor(_color);
 
-        return time == 0f ? _defaultTime : time;
+        // Cancellation can synchronously start a newer play. It owns the listener and the frame provider now.
+        if (_current != null)
+            return false;
+
+        _renderer.SetColor(_color);
+        if (time == 0f)
+            time = _defaultTime;
+
+        return true;
     }
 
     // The current play ends with its lifetime; the lifetime of an older play has no say any more.
     private void Follow(IReadOnlyLifetime lifetime)
     {
-        _lifetime?.RemoveListener(_stop);
         _lifetime = lifetime;
         lifetime.Listen(_stop);
     }
