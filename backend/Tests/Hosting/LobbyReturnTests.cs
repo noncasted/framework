@@ -16,6 +16,19 @@ public class LobbyReturnTests
     private const string Code = "K7Q2MX";
 
     [Fact]
+    public async Task Return_OriginalPlayersHaveReservationsBeforeTheCodeIsVisible()
+    {
+        var started = await StartMatch(returnsAfterMatch: true);
+        var world = started.Lobby.World;
+        var pending = new TaskCompletionSource<IReadOnlyList<Guid>>(TaskCreationOptions.RunContinuationsAsynchronously);
+        world.Codes.Returning += id => pending.SetResult(world.Sessions[id].Admission.GetPendingUsers(world.Time.GetUtcNow().UtcDateTime));
+        world.Disconnect(started.Match, started.Players[0]);
+
+        var users = await pending.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+        users.Should().BeEquivalentTo(started.Lobby.Users.Select(user => user.BackendId));
+    }
+
+    [Fact]
     public async Task Return_FirstUserLeavesMatch_CreatesLobbyWithTheSameCode()
     {
         var started = await StartMatch(returnsAfterMatch: true);

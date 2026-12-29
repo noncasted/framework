@@ -15,6 +15,19 @@ namespace Framework.Tests.Hosting;
 public class LobbyStartTests
 {
     [Fact]
+    public async Task Zero_EmptyMatchId_ResetsTheCountdownAndAllowsAnotherStart()
+    {
+        var lobby = await TestLobby.Create(guests: 1);
+        lobby.World.ReturnEmptyMatchOnce();
+        lobby.WriteStart(true);
+        var advance = () => lobby.Advance(LobbyService.CountdownStep * LobbyCountdownState.Seconds);
+        advance.Should().Throw<InvalidOperationException>();
+        lobby.Session.Session.IsSealed.Should().BeFalse();
+        lobby.Countdown.IsActive.Should().BeFalse();
+        lobby.RunCountdown();
+    }
+
+    [Fact]
     public async Task Start_CountsDownFromFiveToZero_OneStepASecond()
     {
         var lobby = await TestLobby.Create(guests: 1);

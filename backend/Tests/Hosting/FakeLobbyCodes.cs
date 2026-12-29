@@ -52,6 +52,8 @@ public class FakeLobbyCodes : ILobbyCodes
         }
     }
 
+    public event Action<Guid>? Returning;
+
     public void SetGenerator(Func<string> generator)
     {
         _generator = generator;
@@ -178,6 +180,7 @@ public class FakeLobbyCodes : ILobbyCodes
             if (_entries.TryGetValue(code, out var entry) == false || entry.SessionId != sessionId)
                 throw new InvalidOperationException($"Lobby code {code} is not held by session {sessionId}");
 
+            Returning?.Invoke(returnSessionId);
             _entries[code] = new LobbyRegistryEntry
             {
                 ServerId = entry.ServerId,

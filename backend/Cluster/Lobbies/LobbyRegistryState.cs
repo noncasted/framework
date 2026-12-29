@@ -17,7 +17,7 @@ public class LobbyRegistryState : IDirectStateValue, IDeployScopedState
     [Id(1)] [JsonProperty] public long ListingVersion { get; private set; }
 
     // The servers whose listed lobbies were left out of the list as gone from the discovery when the version was
-    // last advanced for a change of the servers (LobbyRegistry.CheckListedServers).
+    // last advanced for a change of the servers (OpenLobbiesPublisher).
     [Id(2)] [JsonProperty(nameof(HiddenServers))] private HashSet<Guid> _hiddenServers = new();
 
     // Code -> the user that holds it outside a lobby (LobbyPresence). A code may be in both maps: the lobby the owner has

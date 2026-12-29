@@ -50,6 +50,7 @@ public class LobbyReturns : ILobbyCodeAfterMatch
         try
         {
             lobby = Create(code);
+            Prepare(lobby, code.UserIds);
         }
         catch (Exception e)
         {
@@ -61,23 +62,38 @@ public class LobbyReturns : ILobbyCodeAfterMatch
             return;
         }
 
-        // Held first: a lobby closed right away releases the code and forgets its reservations.
         code.ReturnTo(lobby);
-        lobby.Lifetime.Listen(() => _reservations.Forget(lobby));
-
-        foreach (var userId in code.UserIds)
-        {
-            if (lobby.Reserve(userId) != SessionReservation.Reserved)
-                throw new InvalidOperationException($"Returned lobby session {lobby.Id} rejected the reservation of {userId}");
-
-            _reservations.OnReserved(lobby, userId);
-        }
 
         _logger.LogInformation("[Lobby] Lobby session {SessionID} with code {Code} returned from match {MatchSessionID} for {Count} users",
             lobby.Id,
             code.Code,
             code.MatchSessionId,
             code.UserIds.Count);
+    }
+
+    private void Prepare(ISession lobby, IReadOnlyList<Guid> users)
+    {
+        try
+        {
+            foreach (var userId in users)
+            {
+                if (lobby.Reserve(userId) != SessionReservation.Reserved)
+                    throw new InvalidOperationException($"Returned lobby session {lobby.Id} rejected the reservation of {userId}");
+            }
+
+            foreach (var userId in users)
+                _reservations.OnReserved(lobby, userId);
+
+            lobby.Lifetime.Listen(() => _reservations.Forget(lobby));
+        }
+        catch
+        {
+            _reservations.Forget(lobby);
+            foreach (var userId in users)
+                lobby.CancelReservation(userId);
+
+            throw;
+        }
     }
 
     private ISession Create(LobbyMatchCode code)

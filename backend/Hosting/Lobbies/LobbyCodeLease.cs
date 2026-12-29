@@ -25,6 +25,7 @@ internal class LobbyCodeLease
 
     // The last reported listing (of the lobby, then of its match); null until the lobby reports itself.
     public LobbyListing? Listing { get; private set; }
+    public LobbyListing? EarlyMatch { get; private set; }
 
     // A player of the match has left it: told once.
     private bool _isMatchLeft;
@@ -43,6 +44,7 @@ internal class LobbyCodeLease
             throw new InvalidOperationException($"The code of lobby session {LobbySessionId} is already passed");
 
         IsPassed = true;
+        _isReportQueued = false;
     }
 
     public void MarkLobbyClosed()
@@ -88,6 +90,15 @@ internal class LobbyCodeLease
     // The listing to send; true when no report is queued yet (the queued one sends the latest listing).
     public bool QueueReport(LobbyListing listing)
     {
+        if (listing.IsRunning != IsPassed)
+        {
+            // The match service can start during creation, before the factory hands the session back.
+            if (listing.IsRunning)
+                EarlyMatch = listing;
+
+            return false;
+        }
+
         Listing = listing;
 
         if (_isReportQueued == true)

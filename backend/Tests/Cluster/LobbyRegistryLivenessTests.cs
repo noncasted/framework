@@ -15,6 +15,23 @@ public class LobbyRegistryLivenessTests(OrleansTestClusterFixture fixture)
     : IntegrationTestBase<OrleansTestClusterFixture>(fixture)
 {
     [Fact]
+    public async Task AServerReturnsBetweenSnapshots_TheVisibleListHasANewerVersion()
+    {
+        var deploy = Guid.NewGuid();
+        var registry = GetGrain<ILobbyRegistry>(deploy);
+        var server = Guid.NewGuid();
+        var code = await List(registry, server);
+        var hidden = await registry.GetOpenLobbies();
+        hidden.Entries.Should().BeEmpty();
+
+        await Announce(GetGrain<IServiceDiscoveryStorage>(deploy), server);
+        var restored = await registry.GetOpenLobbies();
+        restored.Entries.Should().ContainSingle().Which.Code.Should().Be(code);
+        restored.Version.Should().BeGreaterThan(hidden.Version);
+        (await registry.GetOpenLobbies()).Version.Should().Be(restored.Version);
+    }
+
+    [Fact]
     public async Task OpenLobbies_ServerGoneFromDiscovery_ItsLobbiesAreNotListed()
     {
         var deployId = Guid.NewGuid();

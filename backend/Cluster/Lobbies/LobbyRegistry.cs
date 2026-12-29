@@ -21,8 +21,7 @@ public class LobbyRegistry : Grain, ILobbyRegistry
     private readonly IMessaging _messaging;
     private readonly ILogger<LobbyRegistry> _logger;
 
-    // Non-zero when ListingVersion advanced and PublishOpenLobbies has not succeeded yet; retried by CheckListedServers.
-    private long _pendingPublishVersion;
+    private OpenLobbiesPublisher _listings = null!;
 
     // How often the servers of the listed lobbies are checked in the discovery of the deploy.
     public static readonly TimeSpan ListedServersCheckInterval = TimeSpan.FromSeconds(5);
@@ -31,8 +30,11 @@ public class LobbyRegistry : Grain, ILobbyRegistry
     // version and the watchers would keep its lobbies. Kept alive: a deactivated registry would miss the crash.
     public override Task OnActivateAsync(CancellationToken cancellationToken)
     {
+        var deploy = this.GetPrimaryKey();
+        _listings = new OpenLobbiesPublisher(deploy, _state, GrainFactory.GetGrain<IServiceDiscoveryStorage>(deploy),
+            _messaging, _logger);
         this.RegisterGrainTimer(
-            CheckListedServers,
+            _listings.CheckListedServers,
             new GrainTimerCreationOptions(ListedServersCheckInterval, ListedServersCheckInterval) { KeepAlive = true });
 
         return Task.CompletedTask;
@@ -166,7 +168,6 @@ public class LobbyRegistry : Grain, ILobbyRegistry
 
         // The listing was of the match: the new lobby reports itself.
         var wasListed = entry.Listing.IsListed;
-        long publishedVersion = 0;
 
         await _state.Write(value =>
         {
@@ -179,10 +180,7 @@ public class LobbyRegistry : Grain, ILobbyRegistry
             });
 
             if (wasListed == true)
-            {
                 value.AdvanceListingVersion();
-                publishedVersion = value.ListingVersion;
-            }
         });
 
         _logger.LogInformation("[LobbyRegistry] Code {Code} of session {SessionId} is returned to session {ReturnSessionId}",
@@ -191,7 +189,7 @@ public class LobbyRegistry : Grain, ILobbyRegistry
             returnSessionId);
 
         if (wasListed == true)
-            await MarkPendingAndPublish(publishedVersion);
+            await _listings.Publish();
     }
 
     public async Task Release(string code, Guid sessionId)
@@ -202,23 +200,19 @@ public class LobbyRegistry : Grain, ILobbyRegistry
             throw new InvalidOperationException($"Lobby code {code} is not held by session {sessionId}");
 
         var wasListed = entry.Listing.IsListed;
-        long publishedVersion = 0;
 
         await _state.Write(value =>
         {
             value.Remove(code);
 
             if (wasListed == true)
-            {
                 value.AdvanceListingVersion();
-                publishedVersion = value.ListingVersion;
-            }
         });
 
         _logger.LogInformation("[LobbyRegistry] Code {Code} released by session {SessionId}", code, sessionId);
 
         if (wasListed == true)
-            await MarkPendingAndPublish(publishedVersion);
+            await _listings.Publish();
     }
 
     public async Task UpdateListing(string code, Guid sessionId, LobbyListing listing)
@@ -230,123 +224,21 @@ public class LobbyRegistry : Grain, ILobbyRegistry
 
         // Only a change of the list itself is pushed: the players of a closed lobby come and go unseen.
         var isListChanged = entry.Listing.IsListed == true || listing.IsListed == true;
-        long publishedVersion = 0;
 
         await _state.Write(value =>
         {
             value.Entries[code].UpdateListing(listing);
 
             if (isListChanged == true)
-            {
                 value.AdvanceListingVersion();
-                publishedVersion = value.ListingVersion;
-            }
         });
 
         if (isListChanged == true)
-            await MarkPendingAndPublish(publishedVersion);
+            await _listings.Publish();
     }
 
     public Task<OpenLobbies> GetOpenLobbies()
     {
-        return CreateOpenLobbies();
-    }
-
-    private async Task CheckListedServers(CancellationToken cancellation)
-    {
-        try
-        {
-            var state = await _state.ReadValue();
-            var listedServers = state.Entries.Values
-                                     .Where(entry => entry.Listing.IsListed)
-                                     .Select(entry => entry.ServerId)
-                                     .ToHashSet();
-
-            if (listedServers.Count == 0 && state.HiddenServers.Count == 0)
-            {
-                if (_pendingPublishVersion > 0)
-                    await PublishOpenLobbies();
-
-                return;
-            }
-
-            var members = await GrainFactory.GetGrain<IServiceDiscoveryStorage>(this.GetPrimaryKey()).Get();
-            var goneServers = listedServers.Where(server => members.ContainsKey(server) == false).ToHashSet();
-
-            if (goneServers.SetEquals(state.HiddenServers))
-            {
-                if (_pendingPublishVersion > 0)
-                    await PublishOpenLobbies();
-
-                return;
-            }
-
-            long version = 0;
-
-            await _state.Write(value =>
-            {
-                value.HideServers(goneServers);
-                value.AdvanceListingVersion();
-                version = value.ListingVersion;
-            });
-
-            _logger.LogInformation("[LobbyRegistry] Servers gone from the list of open lobbies: {Servers}",
-                string.Join(", ", goneServers));
-
-            await MarkPendingAndPublish(version);
-        }
-        catch (Exception e)
-        {
-            // The next tick repeats the check (and retries any pending publish).
-            _logger.LogWarning(e, "[LobbyRegistry] Check of the servers of the listed lobbies failed");
-        }
-    }
-
-    private Task MarkPendingAndPublish(long version)
-    {
-        if (version > _pendingPublishVersion)
-            _pendingPublishVersion = version;
-
-        return PublishOpenLobbies();
-    }
-
-    private async Task PublishOpenLobbies()
-    {
-        var lobbies = await CreateOpenLobbies();
-
-        await _messaging.PublishChannel(new OpenLobbiesChannelId(this.GetPrimaryKey()), lobbies);
-
-        if (lobbies.Version >= _pendingPublishVersion)
-            _pendingPublishVersion = 0;
-    }
-
-    private async Task<OpenLobbies> CreateOpenLobbies()
-    {
-        var state = await _state.ReadValue();
-
-        // The entries of a game server that stopped without releasing them (a crash) stay until the end of the
-        // deploy: a lobby is listed only while its server is alive in the discovery of the deploy (Get filters stale
-        // members on the storage grain's clock).
-        var members = await GrainFactory.GetGrain<IServiceDiscoveryStorage>(this.GetPrimaryKey()).Get();
-
-        var lobbies = new OpenLobbies
-        {
-            Version = state.ListingVersion
-        };
-
-        foreach (var (code, entry) in state.Entries)
-        {
-            if (entry.Listing.IsListed == false || members.ContainsKey(entry.ServerId) == false)
-                continue;
-
-            lobbies.Entries.Add(new OpenLobby
-            {
-                Code = code,
-                ServerId = entry.ServerId,
-                Listing = entry.Listing
-            });
-        }
-
-        return lobbies;
+        return _listings.Snapshot();
     }
 }

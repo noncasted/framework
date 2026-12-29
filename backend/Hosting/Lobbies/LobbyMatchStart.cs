@@ -80,7 +80,12 @@ internal class LobbyMatchStart
     {
         try
         {
-            return _matches.Create(_info.SessionId, GetLeaderId(), userIds, _properties.Visibility.Value.IsOpen);
+            var match = _matches.Create(_info.SessionId, GetLeaderId(), userIds, _properties.Visibility.Value.IsOpen);
+
+            if (match.SessionId == Guid.Empty)
+                throw new InvalidOperationException($"The match of lobby {_info.SessionId} has an empty session id");
+
+            return match;
         }
         catch (Exception)
         {

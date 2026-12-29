@@ -109,6 +109,7 @@ public class HostingTestWorld : ILobbyFactory, ILobbyMatches, IKnownUsersMatches
 
     // Not null: the lobby factory of the game fails with it.
     private Exception? _lobbyCreationFailure;
+    private bool _emptyMatch;
     private Exception? _matchCreationFailure;
 
     // The leader the last match was created for (ILobbyMatches.Create).
@@ -178,6 +179,8 @@ public class HostingTestWorld : ILobbyFactory, ILobbyMatches, IKnownUsersMatches
         _lobbyCreationFailure = failure;
     }
 
+    public void ReturnEmptyMatchOnce() => _emptyMatch = true;
+
     public void FailMatchCreation(Exception? failure)
     {
         _matchCreationFailure = failure;
@@ -226,6 +229,12 @@ public class HostingTestWorld : ILobbyFactory, ILobbyMatches, IKnownUsersMatches
     {
         if (_matchCreationFailure != null)
             throw _matchCreationFailure;
+
+        if (_emptyMatch)
+        {
+            _emptyMatch = false;
+            return new LobbyMatch { SessionId = Guid.Empty, ServerUrl = WebSocketUrl };
+        }
 
         MatchLeaderId = leaderId;
 

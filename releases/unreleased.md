@@ -18,3 +18,8 @@ See [Microsoft's advisory](https://github.com/advisories/GHSA-rqwp-67g9-2w53).
 
 Games with a custom backend WebSocket gateway should run `git grep -nE 'IConnectionReader|[.](Requests|OneWay)[.]Advise' -- 'backend/*.cs'`.
 Before `Connection.Run`, subscribe to each message kind the client sends. An unhandled kind now closes the connection with a protocol error. A request-only gateway can keep its single handler if clients only send requests.
+
+### 3. Check lobby match factories
+
+Games with lobby hosting should run `git grep -nE 'ILobbyMatches|new LobbyMatch\b' -- 'backend/*.cs'`.
+Return a non-empty `LobbyMatch.SessionId` from `ILobbyMatches.Create`, including in test doubles. An empty id fails the start and resets the countdown.

@@ -67,11 +67,15 @@ public class LobbyCodeLeases : ILobbyCodeLeases, ILobbyListings
             if (_leases.TryGetValue(lobbySessionId, out lease) == false)
                 throw new InvalidOperationException($"Lobby session {lobbySessionId} holds no code");
 
+            // Hide the lobby while the mark is in flight. Match reports belong after the mark.
+            if (lease.Listing?.IsListed == true)
+                ReportLocked(lease, new LobbyListing { IsOpen = true, MaxPlayers = lease.Listing.MaxPlayers });
+
             lease.PassToMatch();
             Enqueue(lease, () => _codes.MarkStarted(lease.Code, lobbySessionId, match.Id));
 
             // The lobby is not shown any more; the match shows itself once its players are in.
-            ReportLocked(lease, new LobbyListing
+            ReportLocked(lease, lease.EarlyMatch ?? new LobbyListing
             {
                 IsOpen = lease.Listing?.IsOpen ?? false,
                 MaxPlayers = lease.Listing?.MaxPlayers ?? 0,
@@ -190,11 +194,17 @@ public class LobbyCodeLeases : ILobbyCodeLeases, ILobbyListings
         if (lease.QueueReport(listing) == false)
             return;
 
+        var isMatch = lease.IsPassed;
         Enqueue(lease, () => {
             LobbyListing latest;
 
             lock (_lock)
+            {
+                if (lease.IsPassed != isMatch)
+                    return Task.CompletedTask;
+
                 latest = lease.TakeReport();
+            }
 
             return _codes.UpdateListing(lease.Code, lease.LobbySessionId, latest);
         });

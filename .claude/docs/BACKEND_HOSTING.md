@@ -17,3 +17,7 @@ commands of the meta socket that call them stay in the game. The lobby codes liv
 deploy (`backend/Cluster/Lobbies`, `ILobbyCodes`). The protocol: `SharedSessionRequests` (`Search`, `CreateSolo`,
 `Result`, `TicketRequest`) and `SharedLobbies` (`CreateLobby`, `JoinLobby`, `JoinMatch`, `Subscribe`, `List`),
 tags `NetworkContextTags.Session*` / `Lobb*` (150-155, 180-184), listed by the project in its union.
+
+`ILobbyMatches.Create` must return a non-empty session id. A failed start resets the countdown and reopens admission.
+The registry receives match player counts only after the `MarkStarted` call. A returning lobby reserves every original
+player's place before `MarkReturned` exposes the code. Failed preparation cancels reservations and releases the code.

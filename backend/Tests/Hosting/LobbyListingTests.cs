@@ -20,6 +20,68 @@ namespace Framework.Tests.Hosting;
 public class LobbyListingTests : LifetimeTest
 {
     [Fact]
+    public async Task MatchServiceReportsDuringCreation_ListingWaitsForTheHandoff()
+    {
+        var codes = Substitute.For<ILobbyCodes>();
+        var leases = new LobbyCodeLeases(codes, Substitute.For<ILobbyCodeAfterMatch>(), NullLogger<LobbyCodeLeases>.Instance);
+        var lobby = Substitute.For<ISession>();
+        lobby.Id.Returns(Guid.NewGuid());
+        lobby.Lifetime.Returns(TestLifetime);
+        var match = Substitute.For<ISession>();
+        match.Id.Returns(Guid.NewGuid());
+        match.Lifetime.Returns(TestLifetime);
+        const string code = "K7Q2MX";
+        leases.Hold(code, lobby);
+        var occupied = new LobbyListing { IsRunning = true, PlayersCount = 1 };
+        leases.Report(lobby.Id, occupied);
+        await codes.DidNotReceive().UpdateListing(code, lobby.Id, occupied);
+
+        leases.PassToMatch(lobby.Id, match, Guid.NewGuid(), [], isClosedOnly: true);
+        var lobbyId = lobby.Id;
+        var matchId = match.Id;
+        Received.InOrder(() =>
+        {
+            codes.MarkStarted(code, lobbyId, matchId);
+            codes.UpdateListing(code, lobbyId, occupied);
+        });
+    }
+
+    [Fact]
+    public async Task QueuedLobbyReport_CannotPublishMatchPlayersBeforeMarkStarted()
+    {
+        var codes = Substitute.For<ILobbyCodes>();
+        var report = new TaskCompletionSource();
+        var mark = new TaskCompletionSource();
+        var marking = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var leases = new LobbyCodeLeases(codes, Substitute.For<ILobbyCodeAfterMatch>(), NullLogger<LobbyCodeLeases>.Instance);
+        var lobby = Substitute.For<ISession>();
+        lobby.Id.Returns(Guid.NewGuid());
+        lobby.Lifetime.Returns(TestLifetime);
+        var match = Substitute.For<ISession>();
+        match.Id.Returns(Guid.NewGuid());
+        match.Lifetime.Returns(TestLifetime);
+        const string code = "K7Q2MX";
+        codes.UpdateListing(code, lobby.Id, Arg.Any<LobbyListing>()).Returns(report.Task);
+        codes.MarkStarted(code, lobby.Id, match.Id).Returns(_ =>
+        {
+            marking.TrySetResult();
+            return mark.Task;
+        });
+
+        leases.Hold(code, lobby);
+        leases.Report(lobby.Id, new LobbyListing { PlayersCount = 1 });
+        leases.Report(lobby.Id, new LobbyListing { PlayersCount = 2 });
+        leases.PassToMatch(lobby.Id, match, Guid.NewGuid(), [], isClosedOnly: true);
+        var occupied = new LobbyListing { IsRunning = true, PlayersCount = 3 };
+        leases.Report(lobby.Id, occupied);
+        report.SetResult();
+        await marking.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+        await codes.DidNotReceive().UpdateListing(code, lobby.Id, occupied);
+        mark.SetResult();
+        await TestWait.Until(() => codes.ReceivedCalls().Any(call => call.GetArguments().Contains(occupied)));
+    }
+
+    [Fact]
     public async Task NewLobby_IsClosed_NotListed()
     {
         var lobby = await TestLobby.Create(guests: 1);
@@ -177,7 +239,7 @@ public class LobbyListingTests : LifetimeTest
         lobby.World.Codes.Entries[code].Listing.PlayersCount.Should().Be(0);
         lobby.World.Codes.Calls.Should().NotContain($"Mark {code}");
 
-        lobby.World.Codes.MarkStartedGate.SetResult();
+        lobby.World.Codes.MarkStartedGate!.SetResult();
         await TestWait.Until(() => lobby.World.Codes.Entries[code].Listing.PlayersCount == 1);
 
         lobby.World.Codes.FindListed(code)!.PlayersCount.Should().Be(1);
