@@ -14,3 +14,7 @@ reason of a refusal (`HeldOnlyByOwnStale`: only a stale connection of the same u
 owner of a `Connection` subscribes its `Reader` before `Run` (`Run` without a handler throws) and returns only after
 `Closed`: a socket that ends with the handler takes the close frame with it. The server sends no requests to a client; a
 message it cannot take closes the connection; a handshake is limited to 16 KiB.
+
+A reconnect must reach admission strictly before the away deadline. The session queue closes expired seats even
+when a delayed timer has yet to run. The reader needs a handler for each incoming message kind. An unsupported kind
+closes the socket with a protocol error. A message at the byte limit may end with an empty continuation frame.

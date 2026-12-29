@@ -33,18 +33,19 @@ public sealed class WebSocketMessageReader
 
         while (true)
         {
-            if (count == _buffer.Length)
-            {
-                if (_buffer.Length >= Limit)
-                    return WebSocketReadStatus.TooBig;
+            if (count == _buffer.Length && count < Limit)
+                Array.Resize(ref _buffer, (int)Math.Min(count * 2L, Limit));
 
-                Array.Resize(ref _buffer, Math.Min(_buffer.Length * 2, Limit));
-            }
-
-            var result = await webSocket.ReceiveAsync(_buffer.AsMemory(count), cancellation);
+            // At the limit only empty continuations and Close are legal. A probe that overwrites a byte
+            // necessarily discards the entire message.
+            var target = count == Limit ? _buffer.AsMemory(0, 1) : _buffer.AsMemory(count);
+            var result = await webSocket.ReceiveAsync(target, cancellation);
 
             if (result.MessageType == WebSocketMessageType.Close)
                 return WebSocketReadStatus.Close;
+
+            if (result.Count > Limit - count)
+                return WebSocketReadStatus.TooBig;
 
             count += result.Count;
 

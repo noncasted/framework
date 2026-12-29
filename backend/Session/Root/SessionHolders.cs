@@ -45,8 +45,12 @@ internal class SessionHolders
         _reservations[userId] = now + _joinTimeout;
     }
 
-    public bool TryStartJoining(Guid userId, bool allowsReturn)
+    public bool TryStartJoining(Guid userId, DateTime now, bool allowsReturn)
     {
+        // The expiry may still be waiting on the session queue. It owns removal of the expired seat.
+        if (_away.TryGetValue(userId, out var deadline) && now >= deadline)
+            return false;
+
         var isReserved = _reservations.Remove(userId);
         var isReturn = allowsReturn == true && (_away.Remove(userId) == true || _joined.ContainsKey(userId) == true);
 

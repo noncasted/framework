@@ -124,14 +124,14 @@ public class ConnectionReader : IConnectionReader
 
         switch (message)
         {
-            case OneWayMessageFromClient oneWay:
+            case OneWayMessageFromClient oneWay when _oneWay.ListenersCount > 0:
                 _oneWay.Invoke(oneWay);
                 return null;
-            case RequestMessageFromClient request:
+            case RequestMessageFromClient request when _requests.ListenersCount > 0:
                 _requests.Invoke(request);
                 return null;
             default:
-                // Null, or a response: the server sends no requests, so a response answers nothing.
+                // Null, a response, or a message kind this connection does not handle.
                 _logger.LogError("[Connection] Unexpected message {Type} ({Bytes} bytes) — closing connection",
                     message?.GetType().FullName ?? "null",
                     payload.Length);

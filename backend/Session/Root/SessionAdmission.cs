@@ -165,7 +165,7 @@ public class SessionAdmission : ISessionAdmission
 
             _holders.RemoveExpired(now);
 
-            return _holders.TryStartJoining(userId, allowsReturn);
+            return _holders.TryStartJoining(userId, now, allowsReturn);
         }
     }
 

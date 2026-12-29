@@ -15,6 +15,18 @@ namespace Framework.Tests.Network;
 public class ConnectionReaderTests : LifetimeTest
 {
     [Fact]
+    public async Task MessageReader_EmptyFinalContinuationAtLimit_IsAccepted()
+    {
+        var socket = new ScriptedSocket();
+        socket.Enqueue([1, 2], false);
+        socket.Enqueue([], false);
+        socket.Enqueue([], true);
+        var reader = new WebSocketMessageReader(2);
+        (await reader.Read(socket, TestContext.Current.CancellationToken)).Should().Be(WebSocketReadStatus.Message);
+        reader.Payload.ToArray().Should().Equal(1, 2);
+    }
+
+    [Fact]
     public async Task MessageReader_PartsAreJoinedUpToEndOfMessage()
     {
         var socket = new ScriptedSocket();

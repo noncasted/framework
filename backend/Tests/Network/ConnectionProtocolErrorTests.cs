@@ -15,6 +15,18 @@ namespace Framework.Tests.Network;
 public class ConnectionProtocolErrorTests : LifetimeTest
 {
     [Fact]
+    public async Task Reader_RequestWithoutRequestHandler_ClosesWithProtocolError()
+    {
+        var socket = new ScriptedSocket();
+        socket.Enqueue(Pack(new RequestMessageFromClient { RequestId = 7, Context = new SharedSessionLatency.Ping { Id = 0 } }), true);
+        socket.EnqueueClose();
+        var reader = new ConnectionReader(socket, NullLogger.Instance);
+        reader.OneWay.Advise(TestLifetime, _ => { });
+        await reader.Run(TestLifetime);
+        socket.SentCloseStatus.Should().Be(WebSocketCloseStatus.ProtocolError);
+    }
+
+    [Fact]
     public async Task Reader_UnreadablePayload_ClosesWithInvalidPayload()
     {
         var socket = new ScriptedSocket();

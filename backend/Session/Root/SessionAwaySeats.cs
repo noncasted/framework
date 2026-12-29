@@ -56,6 +56,8 @@ internal class SessionAwaySeats
     private void ScheduleExpiry(ISessionSeat seat, DateTime windowEnd)
     {
         var delay = windowEnd - _time.GetUtcNow().UtcDateTime;
+        if (delay < TimeSpan.Zero)
+            delay = TimeSpan.Zero;
 
         Check().NoAwait();
 

@@ -13,3 +13,8 @@ Do: the console now pins `Microsoft.Extensions.Validation` 10.0.16. Remove dupli
 Check `dotnet --list-runtimes` in framework-dependent hosts and update ASP.NET Core 10.0.0–10.0.15 to 10.0.16
 or a later patch. Rebuild self-contained hosts with a patched runtime and redeploy affected hosts.
 See [Microsoft's advisory](https://github.com/advisories/GHSA-rqwp-67g9-2w53).
+
+### 2. Check incoming message handlers
+
+Games with a custom backend WebSocket gateway should run `git grep -nE 'IConnectionReader|[.](Requests|OneWay)[.]Advise' -- 'backend/*.cs'`.
+Before `Connection.Run`, subscribe to each message kind the client sends. An unhandled kind now closes the connection with a protocol error. A request-only gateway can keep its single handler if clients only send requests.

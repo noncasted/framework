@@ -15,6 +15,18 @@ public class SessionReconnectTests : LifetimeTest
     private static readonly TimeSpan Window = TimeSpan.FromSeconds(60);
 
     [Fact]
+    public void ExpiryStillQueued_ReturnAtDeadlineIsRefused()
+    {
+        var (session, first, _) = CreateOfTwo();
+        session.Lose(first);
+        session.Time.Advance(Window);
+
+        session.Session.TryAccept(first.BackendId).Should().BeFalse();
+        session.Queue.Drain();
+        session.Seats.Entries.Should().NotContainKey(first.BackendId);
+    }
+
+    [Fact]
     public void LostConnection_SeatWaits_OthersSeeAway_OwnerPasses()
     {
         var (session, first, second) = CreateOfTwo();
