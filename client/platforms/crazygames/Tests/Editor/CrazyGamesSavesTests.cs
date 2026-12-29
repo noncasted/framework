@@ -101,6 +101,17 @@ public class CrazyGamesSavesTests
     }
 
     [Test]
+    public void Load_FailedSdkRead_CannotOverwriteStorage()
+    {
+        var sdk = new FakeCrazyGamesSdk { ReadError = new InvalidOperationException("Read failed") };
+        sdk.SetData(Key, "stored");
+        var saves = new CrazyGamesSaves(sdk);
+        Assert.Throws<InvalidOperationException>(() => saves.Load());
+        Assert.Throws<InvalidOperationException>(() => saves.Save(new SavedData()));
+        Assert.AreEqual("stored", sdk.Data[Key]);
+    }
+
+    [Test]
     public void UseBeforeLoad_Throws()
     {
         var saves = new CrazyGamesSaves(new FakeCrazyGamesSdk());

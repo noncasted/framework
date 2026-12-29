@@ -15,22 +15,53 @@ public class ItchSaves : ISaves
     private const string CorruptKey = "save_v2_corrupt";
 
     private readonly JsonSaveEntries _entries = new("ItchSaves");
-
-    private bool _isLoaded;
+    private readonly SaveLoadState _load = new(nameof(ItchSaves));
 
     // PlayerPrefs are read at once: the load completes in the call.
     public UniTask Load()
     {
-        if (_isLoaded == true)
-            throw new InvalidOperationException("[ItchSaves] Loaded twice");
+        _load.Begin();
+        Read();
+        _load.Complete();
+        return UniTask.CompletedTask;
+    }
 
-        _isLoaded = true;
+    public T Get<T>() where T : class, new()
+    {
+        _load.RequireLoaded();
 
+        var key = typeof(T).FullName!;
+
+        if (_entries.TryGet(key, out var rawEntry) == false)
+            return new T();
+
+        return _entries.Parse<T>(key, rawEntry);
+    }
+
+    public UniTask Save<T>(T data)
+    {
+        _load.RequireLoaded();
+
+        if (data == null)
+            throw new ArgumentNullException(nameof(data), $"[ItchSaves] A null {typeof(T).Name} is saved");
+
+        var key = typeof(T).FullName!;
+        _entries.Set(key, JsonUtility.ToJson(data));
+        PlayerPrefs.SetString(Key, _entries.Write());
+
+        // F2.25: on the web an unflushed value is lost with the tab.
+        PlayerPrefs.Save();
+
+        return UniTask.CompletedTask;
+    }
+
+    private void Read()
+    {
         if (PlayerPrefs.HasKey(LegacyKey) == true)
             PlayerPrefs.DeleteKey(LegacyKey);
 
         if (PlayerPrefs.HasKey(Key) == false)
-            return UniTask.CompletedTask;
+            return;
 
         var raw = PlayerPrefs.GetString(Key);
 
@@ -51,42 +82,5 @@ public class ItchSaves : ISaves
                 $"[ItchSaves] {Key} is broken, kept as {CorruptKey}: the saves start empty from the next start",
                 exception);
         }
-
-        return UniTask.CompletedTask;
-    }
-
-    public T Get<T>() where T : class, new()
-    {
-        ThrowIfNotLoaded();
-
-        var key = typeof(T).FullName!;
-
-        if (_entries.TryGet(key, out var rawEntry) == false)
-            return new T();
-
-        return _entries.Parse<T>(key, rawEntry);
-    }
-
-    public UniTask Save<T>(T data)
-    {
-        ThrowIfNotLoaded();
-
-        if (data == null)
-            throw new ArgumentNullException(nameof(data), $"[ItchSaves] A null {typeof(T).Name} is saved");
-
-        var key = typeof(T).FullName!;
-        _entries.Set(key, JsonUtility.ToJson(data));
-        PlayerPrefs.SetString(Key, _entries.Write());
-
-        // F2.25: on the web an unflushed value is lost with the tab.
-        PlayerPrefs.Save();
-
-        return UniTask.CompletedTask;
-    }
-
-    private void ThrowIfNotLoaded()
-    {
-        if (_isLoaded == false)
-            throw new InvalidOperationException("[ItchSaves] Used before Load");
     }
 }

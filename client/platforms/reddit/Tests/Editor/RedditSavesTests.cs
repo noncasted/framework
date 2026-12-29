@@ -1,4 +1,5 @@
 using System;
+using Cysharp.Threading.Tasks;
 using Internal;
 using NUnit.Framework;
 
@@ -16,6 +17,76 @@ public class RedditSavesTests
         Loaded(api).Save(new SavedData { Value = 5 }).GetAwaiter().GetResult();
 
         Assert.AreEqual(5, Loaded(api).Get<SavedData>().Value);
+    }
+
+    [Test]
+    public void Load_Pending_CannotReadOrWriteUntilReady()
+    {
+        var gate = new UniTaskCompletionSource<string>();
+        var api = new GatedDevvitApi(Server()) { ReadGate = gate };
+        var lifetime = new Lifetime();
+        var saves = new RedditSaves(api, lifetime);
+
+        try
+        {
+            var load = saves.Load();
+            Assert.Throws<InvalidOperationException>(() => saves.Get<SavedData>());
+            Assert.Throws<InvalidOperationException>(() => saves.Save(new SavedData()));
+            Assert.Throws<InvalidOperationException>(() => saves.Load().GetAwaiter().GetResult());
+            Assert.IsEmpty(api.Posts);
+            gate.TrySetResult(" { \"json\" : \"\" } ");
+            load.GetAwaiter().GetResult();
+            Assert.AreEqual(0, saves.Get<SavedData>().Value);
+        }
+        finally
+        {
+            lifetime.Terminate();
+        }
+    }
+
+    [TestCase("{}")]
+    [TestCase("{\"json\":null}")]
+    [TestCase("{\"json\":42}")]
+    [TestCase("{\"json\":{}}")]
+    public void Load_MalformedEnvelope_NeverClearsOrEnablesWrites(string response)
+    {
+        var api = Server();
+        var posts = 0;
+        api.Route("GET", RedditPaths.Saves, _ => response);
+        api.Route("POST", RedditPaths.Saves, _ => { posts++; return "{}"; });
+        var lifetime = new Lifetime();
+        var saves = new RedditSaves(api, lifetime);
+
+        try
+        {
+            Assert.Throws<InvalidOperationException>(() => saves.Load().GetAwaiter().GetResult());
+            Assert.Throws<InvalidOperationException>(() => saves.Save(new SavedData()));
+            Assert.AreEqual(0, posts);
+        }
+        finally
+        {
+            lifetime.Terminate();
+        }
+    }
+
+    [Test]
+    public void Load_FailedRequest_RemainsUnavailable()
+    {
+        var api = Server();
+        api.Route("GET", RedditPaths.Saves, _ => throw EditorDevvitApi.Refusal(RedditPaths.Saves, 503, "busy"));
+        var lifetime = new Lifetime();
+        var saves = new RedditSaves(api, lifetime);
+
+        try
+        {
+            Assert.Throws<DevvitApiException>(() => saves.Load().GetAwaiter().GetResult());
+            Assert.Throws<InvalidOperationException>(() => saves.Get<SavedData>());
+            Assert.Throws<InvalidOperationException>(() => saves.Save(new SavedData()));
+        }
+        finally
+        {
+            lifetime.Terminate();
+        }
     }
 
     [Test]

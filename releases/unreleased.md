@@ -33,3 +33,8 @@ Send one value per key. Replace `groupBy=user&groupBy=source` with `groupBy=user
 
 Editor code that constructs playtest parameters should run `git grep -nE 'Playtest(Act|Capture|Snapshot|Time)Tool' -- 'client/*.cs'`.
 Move post-construction assignments into object initializers, for example `new PlaytestTimeTool.Parameters { action = "step", frames = 1 }`. MCP and CLI arguments stay the same.
+
+### 6. Await platform saves and check custom Reddit responses
+
+Games using save adapters directly or serving their own Reddit saves should run `git grep -nE 'new (CrazyGamesSaves|ItchSaves|RedditSaves)|RedditPaths.Saves|/api/saves' -- '*.cs' '*.ts' '*.js'`.
+Await `Load()` once before `Get` or `Save`. Discard a failed adapter. The standard `await builder.AddSaves(...)` handles loading. Return a JSON object with the single string field `json` from GET saves. Send `{"json":""}` for no progress.

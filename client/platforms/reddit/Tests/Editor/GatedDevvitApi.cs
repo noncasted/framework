@@ -17,6 +17,8 @@ public class GatedDevvitApi : IDevvitApi
     private readonly UniTaskCompletionSource<string> _first = new();
     private readonly List<string> _posts = new();
 
+    public UniTaskCompletionSource<string> ReadGate { get; init; }
+
     public IReadOnlyList<string> Posts => _posts;
 
     public void OpenFirst()
@@ -26,7 +28,7 @@ public class GatedDevvitApi : IDevvitApi
 
     public UniTask<string> Get(IReadOnlyLifetime lifetime, string path)
     {
-        return _inner.Get(lifetime, path);
+        return ReadGate == null ? _inner.Get(lifetime, path) : ReadGate.Task;
     }
 
     public UniTask<string> Post(IReadOnlyLifetime lifetime, string path, string json)

@@ -52,6 +52,16 @@ public class ItchSavesTests
     }
 
     [Test]
+    public void Load_Failed_ReadAndWriteRemainDisabled()
+    {
+        PlayerPrefs.SetString(Key, "{bad");
+        var saves = new ItchSaves();
+        Assert.Throws<InvalidOperationException>(() => saves.Load());
+        Assert.Throws<InvalidOperationException>(() => saves.Get<SavedData>());
+        Assert.Throws<InvalidOperationException>(() => saves.Save(new SavedData()));
+    }
+
+    [Test]
     public void GetBeforeLoad_Throws()
     {
         Assert.Catch<InvalidOperationException>(() => new ItchSaves().Get<SavedData>());

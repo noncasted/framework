@@ -7,6 +7,7 @@ the assets and its generated `GlobalPrefabs` / `GlobalAssets`), so the project's
 - `animations` (`Internal.Animations`, namespace `Internal`, no `Add*`): sprite animations of entities on the
   updater (`ForwardSpriteAnimation`, `RegisterSpriteForwardAnimation`), the
   `SpriteAnimationRenderer` component. `ISpriteAnimationData` stays in core (the sprite catalogue returns it).
+  A long frame skips whole rounds in constant time. A cancellation handler may start a replacement play immediately.
 - `backend` (`AddBackend`): HTTP get / post / media.
 - `cameras` (`AddCamera(GlobalCamera prefab)`): camera of the global scope, `ICurrentCamera` (the camera of the
   scene set by the game: `Current`, the reactive `Value`, `SetOutputResolution` for the screen and the render texture
@@ -34,6 +35,8 @@ the assets and its generated `GlobalPrefabs` / `GlobalAssets`), so the project's
   one-off `PlatformMoment`s by `Report`, the gameplay by `Play(lifetime)`, overlapping plays counted, the share of the game completed by
   `ReportCompleted(0..100)` (`PlatformCompletion.Of`); `IPlatformLeaderboard`: `Submit(long)` a whole score to the leaderboard of the
   platform; `NoPlatformAds` / `NoPlatformMoments` / `NoPlatformLeaderboard` elsewhere).
+  The built-in save adapters require a completed `Load` before `Get` or `Save`. A failed read leaves both operations disabled.
+  Lobby presence follows the newest live `ShowInLobby` call. An already ended lifetime leaves the active room alone.
   `IPlatformUser` exposes the profile name, avatar URL and lifetime-bound login listener. `PlatformUser` supplies the
   guest profile. `IPlatformOfflineMode` exposes the platform's offline status, with `NoPlatformOfflineMode` as its default.
   `IClipboardCopy` lets the game or platform supply clipboard behavior. A game can opt into `PlatformAdPause`

@@ -26,8 +26,7 @@ public class CrazyGamesSaves : ISaves
 
     private readonly ICrazyGamesSdk _sdk;
     private readonly JsonSaveEntries _entries = new("CrazyGamesSaves");
-
-    private bool _isLoaded;
+    private readonly SaveLoadState _load = new(nameof(CrazyGamesSaves));
 
     // The Data module keeps at most 1 MB of JSON and stops the backup above it (error dataLimitExcedeed): a save that
     // does not fit is refused before it is written, the stored one stays.
@@ -35,48 +34,15 @@ public class CrazyGamesSaves : ISaves
 
     public UniTask Load()
     {
-        if (_isLoaded == true)
-            throw new InvalidOperationException("[CrazyGamesSaves] Loaded twice");
-
-        _isLoaded = true;
-
-        if (_sdk.HasData(Key) == false)
-            return UniTask.CompletedTask;
-
-        var raw = _sdk.GetData(Key);
-
-        try
-        {
-            _entries.Read(Key, raw);
-        }
-        catch (Exception exception)
-        {
-            // Keep the broken blob for diagnostics and recover with clean saves instead of aborting boot.
-            _entries.Clear();
-
-            try
-            {
-                _sdk.SetData(CorruptKey, raw);
-                _sdk.DeleteData(Key);
-            }
-            catch (Exception backupException)
-            {
-                _log.Warning("Failed to back up corrupt save {Key}: {Message}", Key, backupException.Message);
-            }
-
-            _log.Error(
-                "{Key} is broken, kept as {CorruptKey}: recovered with empty saves ({Message})",
-                Key,
-                CorruptKey,
-                exception.Message);
-        }
-
+        _load.Begin();
+        Read();
+        _load.Complete();
         return UniTask.CompletedTask;
     }
 
     public T Get<T>() where T : class, new()
     {
-        ThrowIfNotLoaded();
+        _load.RequireLoaded();
 
         var key = typeof(T).FullName!;
 
@@ -88,7 +54,7 @@ public class CrazyGamesSaves : ISaves
 
     public UniTask Save<T>(T data)
     {
-        ThrowIfNotLoaded();
+        _load.RequireLoaded();
 
         if (data == null)
             throw new ArgumentNullException(nameof(data), $"[CrazyGamesSaves] A null {typeof(T).Name} is saved");
@@ -117,9 +83,37 @@ public class CrazyGamesSaves : ISaves
         return UniTask.CompletedTask;
     }
 
-    private void ThrowIfNotLoaded()
+    private void Read()
     {
-        if (_isLoaded == false)
-            throw new InvalidOperationException("[CrazyGamesSaves] Used before Load");
+        if (_sdk.HasData(Key) == false)
+            return;
+
+        var raw = _sdk.GetData(Key);
+
+        try
+        {
+            _entries.Read(Key, raw);
+        }
+        catch (Exception exception)
+        {
+            // Keep the broken blob for diagnostics and recover with clean saves instead of aborting boot.
+            _entries.Clear();
+
+            try
+            {
+                _sdk.SetData(CorruptKey, raw);
+                _sdk.DeleteData(Key);
+            }
+            catch (Exception backupException)
+            {
+                _log.Warning("Failed to back up corrupt save {Key}: {Message}", Key, backupException.Message);
+            }
+
+            _log.Error(
+                "{Key} is broken, kept as {CorruptKey}: recovered with empty saves ({Message})",
+                Key,
+                CorruptKey,
+                exception.Message);
+        }
     }
 }

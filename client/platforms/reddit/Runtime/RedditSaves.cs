@@ -24,46 +24,21 @@ public class RedditSaves : ISaves
     private readonly IDevvitApi _api;
     private readonly IReadOnlyLifetime _lifetime;
     private readonly RedditSaveEntries _entries = new();
-
-    private bool _isLoaded;
+    private readonly SaveLoadState _load = new(nameof(RedditSaves));
     private bool _isWriting;
     private string _queued;
     private UniTaskCompletionSource _queuedDone;
 
     public async UniTask Load()
     {
-        if (_isLoaded == true)
-            throw new InvalidOperationException("[RedditSaves] Loaded twice");
-
-        _isLoaded = true;
-
-        var answer = await _api.Get(_lifetime, RedditPaths.Saves);
-        var raw = RedditSaveEntries.Parse<RedditSavesBody>(RedditPaths.Saves, answer).json;
-
-        if (string.IsNullOrEmpty(raw) == true)
-            return;
-
-        try
-        {
-            _entries.Read(raw);
-        }
-        catch (Exception exception)
-        {
-            // As ItchSaves: the start fails loudly once, the next start is empty. The server keeps one save, so the
-            // broken one goes into the report (the start of it, its size) and is cleared on the server.
-            await _api.Post(_lifetime, RedditPaths.Saves, JsonUtility.ToJson(new RedditSavesBody { json = string.Empty }));
-
-            var head = raw.Length > 200 ? raw.Substring(0, 200) : raw;
-
-            throw new InvalidOperationException(
-                $"[RedditSaves] The saves are broken ({raw.Length} chars, cleared: the next start is empty): {head}",
-                exception);
-        }
+        _load.Begin();
+        await Read();
+        _load.Complete();
     }
 
     public T Get<T>() where T : class, new()
     {
-        ThrowIfNotLoaded();
+        _load.RequireLoaded();
 
         var key = typeof(T).FullName!;
 
@@ -75,7 +50,7 @@ public class RedditSaves : ISaves
 
     public UniTask Save<T>(T data)
     {
-        ThrowIfNotLoaded();
+        _load.RequireLoaded();
 
         if (data == null)
             throw new ArgumentNullException(nameof(data), $"[RedditSaves] A null {typeof(T).Name} is saved");
@@ -109,6 +84,45 @@ public class RedditSaves : ISaves
         return done.Task;
     }
 
+    private async UniTask Read()
+    {
+        var answer = await _api.Get(_lifetime, RedditPaths.Saves);
+        var raw = ReadPayload(answer);
+
+        if (raw.Length == 0)
+            return;
+
+        try
+        {
+            _entries.Read(raw);
+        }
+        catch (Exception exception)
+        {
+            // As ItchSaves: the start fails loudly once, the next start is empty. The server keeps one save, so the
+            // broken one goes into the report (the start of it, its size) and is cleared on the server.
+            await _api.Post(_lifetime, RedditPaths.Saves, JsonUtility.ToJson(new RedditSavesBody { json = string.Empty }));
+
+            var head = raw.Length > 200 ? raw.Substring(0, 200) : raw;
+
+            throw new InvalidOperationException(
+                $"[RedditSaves] The saves are broken ({raw.Length} chars, cleared: the next start is empty): {head}",
+                exception);
+        }
+    }
+
+    // GET returns one field. JsonUtility alone turns a JSON null into an empty string, which means no save.
+    private static string ReadPayload(string answer)
+    {
+        var body = answer.AsSpan().Trim();
+        var colon = body.IndexOf(':');
+
+        if (colon < 1 || body[0] != '{' || !body[1..colon].Trim().SequenceEqual("\"json\"") ||
+            !body[(colon + 1)..].TrimStart().StartsWith('"'))
+            throw new InvalidOperationException("[RedditSaves] GET saves requires a json string");
+
+        return RedditSaveEntries.Parse<RedditSavesBody>(RedditPaths.Saves, answer).json;
+    }
+
     // One write at a time; a failed one fails the saves that waited for it, the next one is sent anyway.
     private async UniTask Write()
     {
@@ -135,11 +149,5 @@ public class RedditSaves : ISaves
         }
 
         _isWriting = false;
-    }
-
-    private void ThrowIfNotLoaded()
-    {
-        if (_isLoaded == false)
-            throw new InvalidOperationException("[RedditSaves] Used before Load");
     }
 }

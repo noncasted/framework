@@ -10,6 +10,11 @@ puts such scripts, the startup trace of `telemetry` too), `steam` (`AddSteam(Ste
 of the backend auth ticket, the connect key of invites; `#if UNITY_STANDALONE`, needs Steamworks.NET), `telegram`
 (`AddTelegramAPI(PlatformOptions, TelegramEditorOptions)`: the bridge to `window.telegramShell` of the Telegram WebGL template, a debug one in the editor that signs the init data with `TelegramBotToken` of the local backend settings file the game names in `TelegramEditorOptions`; auth and back button are alternatives the game picks).
 
+Steam removes the connect key when a lobby closes, becomes unavailable or gives way to a closed lobby.
+The web loading screen stops checking page visibility after a show timeout.
+Reddit GET saves returns a JSON object with a string field named `json`. An empty string represents no progress.
+A missing or non-string field fails loading and never triggers remote cleanup.
+
 `crazygames` (`await AddCrazyGames(PlatformOptions)`, under `#if PLATFORM_CRAZYGAMES || UNITY_EDITOR`): awaits SDK startup on
 `PlatformType.CrazyGames`, loads the Data Module, and registers the platform implementations for ads, moments, banners,
 invites, leaderboard, auth, login, name/avatar, offline mode and clipboard. A timeout selects PlayerPrefs saves and neutral

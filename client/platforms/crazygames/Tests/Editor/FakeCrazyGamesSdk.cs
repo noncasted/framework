@@ -37,6 +37,7 @@ public class FakeCrazyGamesSdk : ICrazyGamesSdk
     private UniTaskCompletionSource<PortalUser> _profile;
 
     public AdblockStatus AdblockStatus { get; private set; } = AdblockStatus.Missing;
+    public Exception ReadError { get; init; }
     public IReadOnlyDictionary<string, string> Data => _data;
     public IReadOnlyList<string> Calls => _calls;
     public CrazyAdType? RequestedType { get; private set; }
@@ -62,7 +63,7 @@ public class FakeCrazyGamesSdk : ICrazyGamesSdk
     public UniTask Init() => _init.Task;
 
     public bool HasData(string key) => _data.ContainsKey(key);
-    public string GetData(string key) => _data[key];
+    public string GetData(string key) => ReadError == null ? _data[key] : throw ReadError;
     public void SetData(string key, string value) => _data[key] = value;
     public void DeleteData(string key) => _data.Remove(key);
 
