@@ -203,7 +203,8 @@ kill_stage_processes() {
 
 stage_unity() {
     local stage="$1" project="$2" platform="$3" code=0
-    TEST_ALL_STAGE="$LOGS/$stage" limited "$stage" "$UNITY" -batchmode -projectPath "$project" -runTests -testPlatform "$platform" \
+    TEST_ALL_STAGE="$LOGS/$stage" limited "$stage" "$ROOT/.claude/skills/control/control" unity -- \
+        "$UNITY" -batchmode -projectPath "$project" -runTests -testPlatform "$platform" \
         -enable-alc-leak-detection -testResults "$LOGS/$stage.xml" -logFile "$LOGS/$stage.log" >"$LOGS/$stage.out" 2>&1 || code=$?
     kill_stage_processes "$stage"
     record_report "$stage" "$code" "$LOGS/$stage.xml"

@@ -45,6 +45,7 @@ import wasm_cut  # noqa: E402
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 FRAMEWORK = os.path.dirname(os.path.dirname(ROOT))
 TOOLS = os.path.join(ROOT, 'tools')
+CONTROL = os.path.join(FRAMEWORK, '.claude', 'skills', 'control', 'control')
 SLOT_DIR = '/tmp/claude-1000'
 BUILD_TIMEOUT = 3600
 FRAMEWORK_PREFIX = 'framework:'
@@ -370,7 +371,7 @@ def bootstrap(editor, project, manifest):
     settings = os.path.join(project, 'ProjectSettings', 'EditorSettings.asset')
     log = os.path.join(project, 'bootstrap.log')
     print(f'First start of {os.path.basename(project)} (log {log})', flush=True)
-    code = subprocess.run([editor, '-batchmode', '-quit', '-nographics', '-projectPath', project, '-buildTarget', 'WebGL',
+    code = subprocess.run([CONTROL, 'unity', '--', editor, '-batchmode', '-quit', '-nographics', '-projectPath', project, '-buildTarget', 'WebGL',
                            '-logFile', log], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                           timeout=BUILD_TIMEOUT).returncode
     if not os.path.isfile(settings):
@@ -673,7 +674,7 @@ def build(editor, paths, flags):
         started = time.time()
         # -nographics: no windows of the editor on the desktop (the importer window of TextMeshPro opens when its settings
         # are read before the scene step makes them); the WebGL shaders are compiled without a device.
-        command = [editor, '-batchmode', '-quit', '-nographics', '-projectPath', paths.project, '-buildTarget', 'WebGL',
+        command = [CONTROL, 'unity', '--', editor, '-batchmode', '-quit', '-nographics', '-projectPath', paths.project, '-buildTarget', 'WebGL',
                    '-executeMethod', 'Measurement.MeasurementBuild.Run', '-buildOutput', paths.output,
                    '-measurementStrip', os.path.join(paths.project, 'Measurement', 'strip.txt'),
                    '-measurementRecord', record_path, '-logFile', log] + flags

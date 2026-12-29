@@ -79,7 +79,8 @@ build_target() {
     started="$(date +%s)"
     echo "Building $target: profile $profile -> $output (limit $limit s, log $log)"
     # 9>&-: no process of Unity holds the slot. In the background: the subshell can be stopped while Unity runs.
-    (env "$marker" timeout --signal=KILL "$limit" "$UNITY" -batchmode -quit -projectPath "$copy/client" \
+    (env "$marker" timeout --signal=KILL "$limit" "$DEPLOY_CLIENT_SCRIPTS_DIR/../../.claude/skills/control/control" unity -- \
+        "$UNITY" -batchmode -quit -projectPath "$copy/client" \
         -buildTarget WebGL -activeBuildProfile "$profile" -executeMethod Internal.WebGlBuild.Build \
         -buildOutput "$output" -logFile "$log"; exit $?) >/dev/null 2>&1 9>&- &
     wait $! || code=$?

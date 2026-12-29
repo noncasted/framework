@@ -11,7 +11,7 @@ from pathlib import Path
 import crash
 import dialogs
 from bridge import bridge_command
-from editor_graphics import configure_vulkan
+from editor_graphics import check_graphics, configure_vulkan, process_graphics
 from shutdown import bug_reporters, close_bug_reporters, exit_through_bridge, save_open_work
 from common import ControlError, descendants, kill_now, listening, lock, processes, spawn_detached, terminate
 
@@ -115,6 +115,7 @@ def status(client, hung_after):
             info = json.loads(file.read_text(encoding="utf-8"))
         except (OSError, ValueError):
             pass    # read during a write of the editor; the next call reads it whole
+    result["graphics"] = process_graphics(proc)
     result.update(pid=proc.pid, uptime=round(uptime), heartbeat_age=_round(heartbeat), log_age=_round(logs), headless=any(arg.lower() == "-batchmode" for arg in proc.args))
     if ports:
         result["port"] = ports[0]
@@ -154,13 +155,16 @@ def wait(client, hung_after, timeout):
     deadline = time.time() + timeout
     ignored = False
     while True:
-        proc = find_editor(client)
-        if proc is not None and dialogs.ignore_safe_mode(proc.pid):
-            ignored = True
-        result = status(client, hung_after)
+        result = check_graphics(status(client, hung_after), os.environ)
+        if "error" in result:
+            return result
         if result["state"] == "ready":
-            return {**result, "note": "started with compile errors, Safe Mode ignored: read them in the log"} if ignored else result
-        if result["state"] in ("down", "hung", "stopped", "dialog", "crashed"):
+            if ignored:
+                result["note"] = "started with compile errors, Safe Mode ignored: read them in the log"
+            return result
+        if result["pid"] and dialogs.ignore_safe_mode(result["pid"]):
+            ignored = True
+        elif result["state"] in ("down", "hung", "stopped", "dialog", "crashed"):
             return {**result, "error": f"the editor is {result['state']}; log: {result['log']}"}
         if time.time() >= deadline:
             return {**result, "error": f"not ready in {timeout} s"}
@@ -191,6 +195,15 @@ def launch(project, client, headless):
     args = [binary, "-projectPath", str(client), "-ignoreCompilerErrors"]
     env = {**os.environ, "UNITY_DONOTSTARTBUGREPORTER": "1"}
     configure_vulkan(args, env)
+    # control waits for the stdio bridge. Pin it for this session only, even when the Hub uses HTTP.
+    manifest = client / "Packages" / "manifest.json"
+    if manifest.is_file():
+        try:
+            package = json.loads(manifest.read_text(encoding="utf-8-sig")).get("dependencies", {}).get("com.coplaydev.unity-mcp", "")
+        except (OSError, ValueError) as error:
+            raise ControlError(f"{manifest}: {error}") from error
+        if package.startswith("file:") and (manifest.parent / package[5:] / "Editor/McpCiBoot.cs").is_file():
+            args.extend(["-executeMethod", "MCPForUnity.Editor.McpCiBoot.StartStdioForCi"])
     (client / "Temp" / "UnityLockfile").unlink(missing_ok=True)
     (client / "Logs").mkdir(exist_ok=True)
     log = client / "Logs" / "control-launch.log"
@@ -257,12 +270,15 @@ def restart(project, client, force, save, headless, hung_after, timeout):
     with lock(project, f"editor-{hash_of(client)}"):
         current = status(client, hung_after)
         if not force:
+            current = check_graphics(current, os.environ)
+            if "error" in current:
+                return {**current, "restarted": False}
             if current["state"] == "ready":
                 return {**current, "restarted": False, "note": "the editor is ready: nothing to restart, --force restarts it anyway"}
             if current["state"] in ("starting", "busy"):
                 current = wait(client, hung_after, timeout)
-                if current["state"] == "ready":
-                    return {**current, "restarted": False, "note": "the editor was busy and is ready now"}
+                if current["state"] == "ready" or "graphics_error" in current:
+                    return {**current, "restarted": False}
         evidence = _keep_evidence(client)
         stopped = _stop(client, save)
         result = _start(project, client, headless, True, hung_after, timeout)

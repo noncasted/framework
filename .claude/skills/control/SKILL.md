@@ -12,6 +12,12 @@ them to do it. Run from the root of the project (or of a copy). Editor, copy, an
 C=.claude/skills/control/control
 ```
 
+Start Unity through this command for every editor, test, build and temporary project.
+Use `$C unity -- "$UNITY" ...` for one-off jobs. A raw editor command bypasses the
+user's graphics settings. Check the `graphics` field of `editor status` or `editor all`
+and verify the renderer in the current Unity log when diagnosing GPU usage.
+
+
 ## Cluster
 
 ```
@@ -127,9 +133,16 @@ absolute path of a Vulkan driver manifest. For Radeon with Mesa on Arch:
 {"vulkan_driver": "/usr/share/vulkan/icd.d/radeon_icd.json"}
 ```
 
-New editor processes started by `control`, including batchmode and copies, launch with `-force-vulkan` and pass
-`VK_DRIVER_FILES` to their children. Restart an editor to apply the setting. The file is shared by all projects for the
-current user. Omit the file or the option to use the normal Unity startup.
+New graphical editors, including batchmode with graphics and copies, use `-force-vulkan` and
+`VK_DRIVER_FILES`. Jobs with `-nographics` keep the null renderer. The file is shared by projects
+of this user. Omit the file or option for normal Unity startup.
+
+`editor start`, `wait` and non-forced `restart` report `graphics_error` when an existing editor
+lacks the requested launch options. Its process stays open. Use an isolated copy for other
+people's work or `editor restart --force` when the editor is safe to close.
+The launch settings alone do not identify the physical device. Check `Vulkan renderer=` or
+`Renderer:` in the current editor log. For a local Unity MCP package with `McpCiBoot`,
+managed editors use its stdio bridge for this session, leaving user preferences unchanged.
 
 Scripts that manage their own Unity process can use `control unity -- /path/to/Unity -batchmode ...`. It applies the same
 graphics settings and replaces itself with Unity, preserving Unity's output and exit status. It can run outside the project root.

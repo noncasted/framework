@@ -27,3 +27,13 @@ For 3D comparisons, `visualize` passes individual model paths to `lightbox-pick`
 as image picks. Blender is a local dependency only for model files. The offline WebGL viewer ships in
 `tools/scripts/lightbox/ui/renderer.min.js`. Rebuild it after changing `tools/scripts/lightbox/Source~/renderer.js`
 with `npm ci && npm run build` in that directory.
+
+## Unity processes
+
+`control editor` and `control copy` own long-lived editors. They use the package's
+session-scoped stdio bootstrap when available. Start one-off Unity processes through
+`.claude/skills/control/control unity -- "$UNITY" ...`, even in tests and deployment scripts.
+This preserves the executable's exit code and applies the user's `claude-control/editor.json`
+graphics policy. Keep `-nographics` on jobs that already use the null renderer.
+The `graphics` field of a running editor reports its launch arguments and Vulkan driver setting.
+A `graphics_error` blocks automatic reuse of an incompatible editor without stopping it.

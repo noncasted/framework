@@ -62,7 +62,8 @@ done
 [[ -s "$ADDRESS_FILE" ]] || die "the host did not start in $HOST_START_SECONDS s, see $HOST_LOG"
 
 UNITY_CODE=0
-CLIENT_TELEMETRY_HOST="$(<"$ADDRESS_FILE")" CLIENT_TELEMETRY_TOKEN="$TOKEN" timeout -k 5 "$TIMEOUT" "$UNITY" \
+CLIENT_TELEMETRY_HOST="$(<"$ADDRESS_FILE")" CLIENT_TELEMETRY_TOKEN="$TOKEN" timeout -k 5 "$TIMEOUT" \
+    "$ROOT/.claude/skills/control/control" unity -- "$UNITY" \
     -batchmode -nographics -projectPath "$PROJECT" \
     -runTests -testPlatform PlayMode -testFilter "$FILTER" \
     -testResults "$RESULTS" -logFile "$UNITY_LOG" || UNITY_CODE=$?
