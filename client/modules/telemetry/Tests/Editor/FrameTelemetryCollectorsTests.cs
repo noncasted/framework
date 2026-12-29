@@ -253,7 +253,7 @@ public class FrameTelemetryCollectorsTests
         var sample = new RecordingSample();
 
         Frame(clock, Phases());
-        query.Result = 4d;
+        query.SetResult(4d);
 
         for (var i = 1; i < GpuQueryTelemetryCollector.IntervalFrames * 2; i++)
             Frame(clock, Phases());
@@ -268,7 +268,8 @@ public class FrameTelemetryCollectorsTests
     [Test]
     public void GpuQuery_DisjointOrUnavailable_NoMetric()
     {
-        var query = new FakeGpuQuery { IsAvailable = true, Result = TelemetryGpuQueryResults.Lost };
+        var query = new FakeGpuQuery { IsAvailable = true };
+        query.SetResult(TelemetryGpuQueryResults.Lost);
         var collector = new GpuQueryTelemetryCollector(query);
         collector.Start(_running);
         var clock = Clock(collector);

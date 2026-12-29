@@ -112,6 +112,30 @@ public class TelemetryAddedCollectorsTests
         session.Terminate();
     }
 
+    [TestCase(true)]
+    [TestCase(false)]
+    public void Added_OwnerEndsDuringPass_SkipsLaterCollector(bool duringStart)
+    {
+        var session = new Lifetime();
+        var owner = session.Child();
+        var later = new LiveProbeCollector("run.enemies");
+
+        try
+        {
+            _fixture.Telemetry.AddCollector(session, new EndingCollector(owner, duringStart));
+            _fixture.Telemetry.AddCollector(owner, later);
+            _fixture.Telemetry.StartSession(session, "run");
+            _fixture.Sampler.Sample();
+
+            Assert.AreEqual(duringStart ? 0 : 1, later.Starts);
+            Assert.AreEqual(0, later.Collects);
+        }
+        finally
+        {
+            session.Terminate();
+        }
+    }
+
     [Test]
     public void Added_TelemetryOff_NeverCalled()
     {
@@ -123,5 +147,20 @@ public class TelemetryAddedCollectorsTests
         fixture.Sampler.Sample();
 
         Assert.AreEqual(0, added.Starts + added.Collects);
+    }
+
+    private sealed class EndingCollector(ILifetime owner, bool duringStart) : ITelemetryCollector, ITelemetryLiveCollector
+    {
+        public void Start(IReadOnlyLifetime running)
+        {
+            if (duringStart)
+                owner.Terminate();
+        }
+
+        public void Collect(ITelemetrySample sample)
+        {
+            if (!duringStart)
+                owner.Terminate();
+        }
     }
 }

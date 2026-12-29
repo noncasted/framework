@@ -5,11 +5,13 @@ public class FakeGpuQuery : ITelemetryGpuQuery
 {
     private bool _isPending;
 
-    public bool IsAvailable { get; set; }
-    public double Result { get; set; } = 1d;
+    public bool IsAvailable { get; init; }
+    public double Result { get; private set; } = 1d;
     public int Begins { get; private set; }
     public int Ends { get; private set; }
     public int Drops { get; private set; }
+
+    public void SetResult(double result) => Result = result;
 
     public bool Begin()
     {

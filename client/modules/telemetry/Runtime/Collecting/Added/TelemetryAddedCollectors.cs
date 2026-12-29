@@ -12,7 +12,7 @@ namespace Global.Telemetry;
 public class TelemetryAddedCollectors : ITelemetryCollector, ITelemetryLiveCollector
 {
     private readonly List<(ITelemetryCollector Collector, IReadOnlyLifetime Lifetime)> _added = new();
-    private ITelemetryCollector[] _snapshot = Array.Empty<ITelemetryCollector>();
+    private (ITelemetryCollector Collector, IReadOnlyLifetime Lifetime)[] _snapshot = [];
     private IReadOnlyLifetime _running;
 
     public void Add(IReadOnlyLifetime lifetime, ITelemetryCollector collector)
@@ -24,7 +24,7 @@ public class TelemetryAddedCollectors : ITelemetryCollector, ITelemetryLiveColle
             return;
 
         _added.Add((collector, lifetime));
-        TakeSnapshot();
+        _snapshot = _added.ToArray();
         lifetime.Listen(() => Remove(collector, lifetime));
 
         if (_running != null && _running.IsTerminated == false)
@@ -35,20 +35,22 @@ public class TelemetryAddedCollectors : ITelemetryCollector, ITelemetryLiveColle
     {
         _running = running;
 
-        foreach (var (collector, lifetime) in _added.ToArray())
+        foreach (var (collector, lifetime) in _snapshot)
             StartOne(collector, lifetime);
     }
 
     public void Collect(ITelemetrySample sample)
     {
-        var collectors = _snapshot;
-
-        for (var i = 0; i < collectors.Length; i++)
+        foreach (var (collector, lifetime) in _snapshot)
         {
+            // An earlier collector can end a later one's lifetime in this same pass.
+            if (lifetime.IsTerminated)
+                continue;
+
             // The isolation of subscribers, as in TelemetrySampler.
             try
             {
-                collectors[i].Collect(sample);
+                collector.Collect(sample);
             }
             catch (Exception exception)
             {
@@ -59,7 +61,7 @@ public class TelemetryAddedCollectors : ITelemetryCollector, ITelemetryLiveColle
 
     private void StartOne(ITelemetryCollector collector, IReadOnlyLifetime lifetime)
     {
-        if (collector is not ITelemetryLiveCollector live)
+        if (lifetime.IsTerminated || _running.IsTerminated || collector is not ITelemetryLiveCollector live)
             return;
 
         try
@@ -75,14 +77,6 @@ public class TelemetryAddedCollectors : ITelemetryCollector, ITelemetryLiveColle
     private void Remove(ITelemetryCollector collector, IReadOnlyLifetime lifetime)
     {
         _added.Remove((collector, lifetime));
-        TakeSnapshot();
-    }
-
-    private void TakeSnapshot()
-    {
-        _snapshot = new ITelemetryCollector[_added.Count];
-
-        for (var i = 0; i < _added.Count; i++)
-            _snapshot[i] = _added[i].Collector;
+        _snapshot = _added.ToArray();
     }
 }

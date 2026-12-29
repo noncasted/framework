@@ -15,7 +15,8 @@ and their host: [BACKEND_CLIENT_TELEMETRY_TEST_HOST.md](BACKEND_CLIENT_TELEMETRY
   authorization of the socket. Nothing runs without a session.
 - Collectors: `AddStandardTelemetryCollectors`; a game adds its own as `ITelemetryCollector` in the scope of the telemetry, or
   from a scope below (a run) with `AddCollector(lifetime, collector)`: sampled in every session while the lifetime lives, a
-  live one started per session with the session cut by its lifetime.
+  live one started per session with the session cut by its lifetime. If another collector ends its lifetime during
+  a start or sampling pass, the remaining callbacks for that collector are skipped in the same pass.
 
 ## What it sends
 
