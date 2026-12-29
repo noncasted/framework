@@ -41,6 +41,31 @@ public class ClientTelemetryConnectionTests : ClientTelemetryStorageTest
     }
 
     [Fact]
+    public async Task DisconnectDuringBatch_ImmediatelyStopsStartupIntake()
+    {
+        var grain = Substitute.For<IClientTelemetrySession>();
+        var blocked = new TaskCompletionSource<bool>();
+        grain.Accept(Arg.Any<TelemetryBatch>()).Returns(blocked.Task);
+        var orleans = Substitute.For<IOrleans>();
+        orleans.Grains.GetGrain<IClientTelemetrySession>(Arg.Any<Guid>(), Arg.Any<string?>()).Returns(grain);
+        var startup = Substitute.For<IClientTelemetryStartup>();
+        orleans.Grains.GetGrain<IClientTelemetryStartup>(Arg.Any<Guid>(), Arg.Any<string?>()).Returns(startup);
+        _switch.IsEnabled.Returns(true);
+        var connection = new ClientTelemetryConnection(_switch, orleans, NullLogger<ClientTelemetryConnection>.Instance);
+        var id = (await connection.Start(Start())).SessionId;
+        var batch = connection.Accept(OneSample(id));
+        var closing = connection.OnDisconnected();
+        var trace = new SharedClientTelemetry.StartupTrace { Name = "Boot", Device = new SharedClientTelemetry.Device() };
+        var result = await connection.AcceptStartup(trace, default);
+        blocked.SetResult(true);
+        await batch;
+        await closing;
+
+        result.Enabled.Should().BeFalse();
+        startup.ReceivedCalls().Should().BeEmpty();
+    }
+
+    [Fact]
     public async Task TheEndOfTheLifetime_WritesTheSession_AsLost_WithItsData()
     {
         var (connection, lifetime) = Open();

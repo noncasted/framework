@@ -7,6 +7,28 @@ public static class TelemetryConsoleSamples
 {
     private static readonly DateTime _start = new(2026, 11, 3, 12, 0, 0, DateTimeKind.Utc);
 
+    public static TelemetryStartupInfo Startup(TelemetryDevice device, DateTime receivedAt, double durationMs, bool final)
+    {
+        return new TelemetryStartupInfo
+        {
+            Id = Guid.NewGuid(),
+            Device = device,
+            Name = "Boot",
+            Final = final,
+            ReceivedAt = receivedAt,
+            UpdatedAt = receivedAt,
+            DurationMs = durationMs,
+            Frames = 10,
+            SpanCount = 3,
+            Depth = 2,
+            UnfinishedSpans = final ? 0 : 1,
+            DroppedSpans = 0,
+            RejectedSpans = 0,
+            CutNames = 0,
+            BackendTraceId = null
+        };
+    }
+
     public static TelemetryStoredSample Sample(long seq, long time, double? value, bool hidden = false)
     {
         return new TelemetryStoredSample(seq, time, [value], hidden, _start);

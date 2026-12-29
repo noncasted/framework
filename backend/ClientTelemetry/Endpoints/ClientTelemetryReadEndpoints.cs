@@ -223,8 +223,9 @@ public static class ClientTelemetryReadEndpoints
         }
 
         var nowUtc = httpContext.RequestServices.GetService<TelemetrySessionClock>()?.UtcNow ?? DateTime.UtcNow;
-        var sessions = await reader.GetSessions(new TelemetrySessionFilter { Limit = _maxLimit });
-        var startups = await reader.GetStartups(_maxLimit);
+        // The limit applies to groups after filtering. Both inputs are the retained in-memory indexes.
+        var sessions = await reader.GetSessions(new TelemetrySessionFilter { Limit = int.MaxValue });
+        var startups = await reader.GetStartups(int.MaxValue);
         var digest = TelemetryCohortCalculator.Calculate(sessions, startups, nowUtc, buildList, tier, sinceHours, limit ?? _defaultSessions);
 
         return Json(digest);

@@ -1,3 +1,4 @@
+using static Framework.Tests.ClientTelemetry.TelemetryConsoleSamples;
 using FluentAssertions;
 using Game.ClientTelemetry;
 using Xunit;
@@ -10,6 +11,9 @@ public class TelemetryCohortCalculatorTests
     private static readonly DateTime _now = new(2026, 12, 25, 12, 0, 0, DateTimeKind.Utc);
 
     [Theory]
+    [InlineData("web", "SteamOS", 8, 8.0, "desktop")]
+    [InlineData("ChromeOS", null, 8, 8.0, "desktop")]
+    [InlineData("iPadOS", null, 6, 4.0, "mid-mobile")]
     [InlineData("web", "Android", 4, 2.0, "low-mobile")]
     [InlineData("web", "Android", 8, 4.0, "mid-mobile")]
     [InlineData("web", "Android", 8, 8.0, "high-mobile")]
@@ -256,28 +260,6 @@ public class TelemetryCohortCalculatorTests
                 new TelemetrySessionSummary(10, 0, metrics),
                 new TelemetrySessionErrorGroups([], 0, 0),
                 warningCount)
-        };
-    }
-
-    private static TelemetryStartupInfo Startup(TelemetryDevice device, DateTime receivedAt, double durationMs, bool final)
-    {
-        return new TelemetryStartupInfo
-        {
-            Id = Guid.NewGuid(),
-            Device = device,
-            Name = "Boot",
-            Final = final,
-            ReceivedAt = receivedAt,
-            UpdatedAt = receivedAt,
-            DurationMs = durationMs,
-            Frames = 10,
-            SpanCount = 3,
-            Depth = 2,
-            UnfinishedSpans = final ? 0 : 1,
-            DroppedSpans = 0,
-            RejectedSpans = 0,
-            CutNames = 0,
-            BackendTraceId = null
         };
     }
 

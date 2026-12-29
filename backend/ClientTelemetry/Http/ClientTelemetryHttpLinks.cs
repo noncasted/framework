@@ -32,18 +32,25 @@ internal sealed class ClientTelemetryHttpLinks
 
     public ClientTelemetryConnection Of(Guid linkId)
     {
+        ClientTelemetryHttpLink? expired = null;
+        ClientTelemetryConnection connection;
+
         lock (_links)
         {
-            if (!_links.TryGetValue(linkId, out var link))
+            var now = _time.GetUtcNow();
+            if (!_links.TryGetValue(linkId, out var link) || now - link.LastRequest >= _idleAfter)
             {
+                expired = link;
                 link = new ClientTelemetryHttpLink(linkId, _time, Expire);
-                _links.Add(linkId, link);
+                _links[linkId] = link;
             }
 
-            link.Touch(_time.GetUtcNow(), _idleAfter);
-
-            return _connections.Of(link.Lifetime);
+            link.Touch(now, _idleAfter);
+            connection = _connections.Of(link.Lifetime);
         }
+
+        expired?.End();
+        return connection;
     }
 
     // The timer runs on the coarse ticks of the runtime and may fire a few milliseconds before the clock says the silence is over:
@@ -52,6 +59,9 @@ internal sealed class ClientTelemetryHttpLinks
     {
         lock (_links)
         {
+            if (!_links.TryGetValue(link.Id, out var current) || current != link)
+                return;
+
             var rest = _idleAfter - (_time.GetUtcNow() - link.LastRequest);
 
             if (rest > TimeSpan.Zero)

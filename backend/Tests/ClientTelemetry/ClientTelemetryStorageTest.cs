@@ -36,18 +36,16 @@ public abstract class ClientTelemetryStorageTest : IAsyncLifetime
         Cluster.Storage.FailWrites(false);
         _lifetime.Terminate();
 
-        foreach (var id in _startedSessions)
+        try
         {
-            try
-            {
-                await Cluster.Orleans.GetGrain<IClientTelemetrySession>(id).Close(TelemetrySessionStatus.Ended);
-            }
-            catch
-            {
-            }
+            var closes = _startedSessions.Select(id =>
+                Cluster.Orleans.GetGrain<IClientTelemetrySession>(id).Close(TelemetrySessionStatus.Ended));
+            await Task.WhenAll(closes);
         }
-
-        await Cluster.PumpSideEffects();
+        finally
+        {
+            await Cluster.PumpSideEffects();
+        }
     }
 
     // Through the grain, as ClientTelemetryConnection does. The first step starts the session, the guid is the one of the test.

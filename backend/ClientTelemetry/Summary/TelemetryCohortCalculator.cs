@@ -29,12 +29,12 @@ public static class TelemetryCohortCalculator
 
     public static string ClassifyTier(TelemetryDevice device)
     {
-        if (ContainsAny(device.Os, "windows", "mac", "linux", "chromeos", "cros")
-            || ContainsAny(device.Platform, "windows", "mac", "osx", "linux", "desktop", "steam"))
+        if (ContainsAny(device.Os, "windows", "mac", "linux", "chromeos", "cros", "steamos")
+            || ContainsAny(device.Platform, "windows", "mac", "osx", "linux", "chromeos", "cros", "desktop", "steam"))
             return DesktopTier;
 
         if (ContainsAny(device.Os, "android", "ios", "ipados")
-            || ContainsAny(device.Platform, "android", "ios", "mobile"))
+            || ContainsAny(device.Platform, "android", "ios", "ipados", "mobile"))
             return ClassifyMobile(device);
 
         return UnknownTier;

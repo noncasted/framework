@@ -13,6 +13,30 @@ public class ClientTelemetryHttpLinksTests
     private static readonly TimeSpan _idleAfter = TimeSpan.FromMilliseconds(300);
 
     [Fact]
+    public void RequestAtDeadline_ReplacesTheLinkEvenBeforeTheTimerRuns()
+    {
+        var time = new ManualTimeProvider();
+        var connections = new RecordingConnections();
+        var links = new ClientTelemetryHttpLinks(connections, new ClientTelemetryHttpOptions { IdleAfter = _idleAfter },
+            new ClientTelemetryStorageOptions(), time, NullLogger<ClientTelemetryHttpLinks>.Instance);
+        var id = Guid.NewGuid();
+        links.Of(id);
+        var previous = connections.Last!;
+        var queued = time.Timer;
+        time.Advance(_idleAfter);
+        links.Of(id);
+
+        previous.IsTerminated.Should().BeTrue();
+        var current = connections.Last!;
+        queued.RunQueuedCallback();
+        links.Of(id);
+        connections.Last.Should().BeSameAs(current);
+        time.Advance(_idleAfter);
+        time.Timer.Fire();
+        current.IsTerminated.Should().BeTrue();
+    }
+
+    [Fact]
     public void ATimerFiredEarly_ArmsAgain_AndEndsTheLinkAtItsTime()
     {
         var time = new ManualTimeProvider();
@@ -79,6 +103,8 @@ public class ClientTelemetryHttpLinksTests
         private readonly object? _state;
 
         public TimeSpan DueTime { get; private set; }
+
+        public void RunQueuedCallback() => _callback(_state);
 
         public void Fire()
         {

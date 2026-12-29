@@ -18,7 +18,8 @@ What the client sends: [CLIENT_TELEMETRY.md](CLIENT_TELEMETRY.md). The host and 
 ## Cohorts
 
 `GET /api/client-telemetry/cohorts` aggregates stored sessions and startup traces in memory by `(buildVersion, deviceTier)` so
-production digests can compare builds without pulling raw sessions over the wire.
+production digests can compare builds without pulling raw sessions over the wire. Filters run over all retained
+records. The limit caps the resulting groups even when more than 5,000 records contribute.
 
 - **Query parameters** (400 on invalid values):
   - `builds`: optional comma-separated list of exact build versions (`?builds=1.2.0,1.3.0`; empty entries are rejected).

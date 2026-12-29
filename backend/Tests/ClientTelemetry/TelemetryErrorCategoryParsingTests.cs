@@ -14,6 +14,7 @@ public class TelemetryErrorCategoryParsingTests
     [InlineData("Internal.LogsTests.Owner")]
     [InlineData("Global.Network.Pool<Packet>")]
     [InlineData("Global.Cache<Item, Int32>")]
+    [InlineData("Game.Map<Key, Pool<Item>>.Nested")]
     [InlineData("_Game.Run2")]
     public void ANameOfAType_IsKept(string category)
     {
@@ -21,6 +22,13 @@ public class TelemetryErrorCategoryParsingTests
     }
 
     [Theory]
+    [InlineData("Player, Name")]
+    [InlineData(">")]
+    [InlineData("A<B>C")]
+    [InlineData("A<>")]
+    [InlineData("A<B")]
+    [InlineData("A<B, >")]
+    [InlineData("A<B><C>")]
     [InlineData("")]
     [InlineData("Global.Network ivan")]
     [InlineData("ivan@example.com")]

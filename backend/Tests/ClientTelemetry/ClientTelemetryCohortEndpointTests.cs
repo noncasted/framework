@@ -7,6 +7,7 @@ using Infrastructure;
 using Internal;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
+using NSubstitute;
 using Shared;
 using Xunit;
 
@@ -17,6 +18,25 @@ public class ClientTelemetryCohortEndpointTests : ClientTelemetryEndpointTest
 {
     public ClientTelemetryCohortEndpointTests(ClientTelemetryClusterFixture cluster) : base(cluster)
     {
+    }
+
+    [Fact]
+    public async Task Cohorts_IncludeMatchingInputsBeyondThePageLimit()
+    {
+        var reader = Substitute.For<IClientTelemetryReader>();
+        var host = await StartHost(configure: builder => builder.Services.AddSingleton(reader));
+        var first = TelemetryConsoleSamples.SessionOf() with { Device = new TelemetryDevice { BuildVersion = "latest" } };
+        var old = new TelemetryDevice { BuildVersion = "older" };
+        var startup = TelemetryConsoleSamples.Startup(first.Device, first.StartedAt, 1500, true);
+        var sessions = Enumerable.Repeat(first, 5000).Append(first with { Device = old });
+        var startups = Enumerable.Repeat(startup, 5000).Append(startup with { Device = old });
+        reader.GetSessions(Arg.Any<TelemetrySessionFilter>()).Returns(call => sessions.Take(call.Arg<TelemetrySessionFilter>().Limit).ToArray());
+        reader.GetStartups(Arg.Any<int>()).Returns(call => startups.Take(call.Arg<int>()).ToArray());
+
+        var digest = await Get(host, "/cohorts?builds=older&limit=1");
+        var group = digest.GetProperty("groups").EnumerateArray().Single();
+        group.GetProperty("sessionCount").GetInt32().Should().Be(1);
+        group.GetProperty("startupCount").GetInt32().Should().Be(1);
     }
 
     [Fact]

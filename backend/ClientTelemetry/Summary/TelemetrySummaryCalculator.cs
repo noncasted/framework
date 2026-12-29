@@ -71,7 +71,11 @@ public static class TelemetrySummaryCalculator
     {
         var sum = values.Sum();
 
-        return double.IsFinite(sum) ? sum / values.Length : values.Sum(value => value / values.Length);
+        if (double.IsFinite(sum))
+            return sum / values.Length;
+
+        var scale = values.Max(value => Math.Abs(value));
+        return values.Sum(value => value / scale) / values.Length * scale;
     }
 
     private static double? Growth(double[] values)

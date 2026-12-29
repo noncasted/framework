@@ -9,6 +9,16 @@ public class TelemetrySummaryCalculatorTests
     private static readonly TelemetryMetricName _frame = new(0, "frame.dt", "ms");
     private static readonly TelemetryMetricName _memory = new(1, "memory.heap", "bytes");
 
+    [Theory]
+    [InlineData(double.MaxValue)]
+    [InlineData(double.MinValue)]
+    public void RepeatedExtremeValues_ProduceASerializableAverage(double value)
+    {
+        var summary = Calculate([_frame], [Sample(value), Sample(value), Sample(value)]);
+        summary.Metrics.Single().Average.Should().Be(value);
+        System.Text.Json.JsonSerializer.Serialize(summary).Should().NotBeEmpty();
+    }
+
     [Fact]
     public void Statistics_OfAMetric()
     {

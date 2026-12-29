@@ -129,12 +129,12 @@ public sealed class ClientTelemetryConnection
     // The socket is gone, which counts as a crash of the client: no retry and no reconnect can continue this session.
     public async Task OnDisconnected()
     {
+        _startups.Close();
         await _gate.WaitAsync();
 
         try
         {
             _isDisconnected = true;
-            _startups.Close();
             await CloseCurrent(TelemetrySessionStatus.Lost);
         }
         finally

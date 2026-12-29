@@ -50,8 +50,8 @@ Null lists are empty. `Time` is milliseconds since the start of the session, no 
 A batch of 30 metrics with 2 samples (every 2 seconds) is under 600 bytes, the first one with the names under 1500.
 
 **The socket decides.** Its close (for an HTTP link: `IdleAfter` without a request) counts as a crash of the client: no retry, no
-reconnect, no queue. The end of the lifetime of the
-connection closes its session with status `lost`, with the summary and the log. A failure of that write is logged there and never
+reconnect, no queue. Startup intake stops immediately even while a session batch is being written.
+The end of the lifetime of the connection closes its session with status `lost`, with the summary and the log. A failure of that write is logged there and never
 reaches the gateway.
 
 ## The previous session
@@ -123,8 +123,8 @@ For a client that cannot open the meta socket (a page in an iframe that reaches 
   authorization: the game maps it on its group and puts its filter there (`app.MapGroup(...).AddEndpointFilter(...).MapClientTelemetryHttpIntake()`).
 - **The link.** Every request holds `linkId`, a random guid the client makes per page (per transport); the server keeps a link by it
   as a socket: a session, the startup ids given on it. A link without a request for `ClientTelemetryHttpOptions.IdleAfter` (60 s, must be
-  below `LostAfter`) is a closed socket: its session closes as `lost`. A request with an unknown id opens a new link (the batch of an
-  older session gets `enabled` false). The client takes a new link after any request that failed on the way (a network failure, the
+  below `LostAfter`) is a closed socket: its session closes as `lost`. A request at or beyond this deadline opens a new
+  link even if the timer is late. An unknown id also opens a new link. An old batch gets `enabled` false. The client takes a new link after any request that failed on the way (a network failure, the
   timeout of `TelemetryHttpOptions`, a status that is not 2xx) and after `TelemetryHttpOptions.LinkIdleSeconds` (50 s by default,
   below `IdleAfter`) without a successful request, so it never reuses a link the server may have already expired: the server may have
   taken the failed request or not, so the old link counts as lost. Nothing is repeated. A page in the background that stops sending
@@ -160,9 +160,12 @@ without a grain.
   { groups: [{ fingerprint, level, message, count, rows, firstSeenAt, lastSeenAt, category }], omittedGroups, omittedCount }` with up to 12
   groups) is null
   while it is live and for a session closed without its data.
+- `GET .../cohorts?builds=&tier=&sinceHours=&limit=` groups retained sessions and startups by build and device tier.
+  The limit applies to groups after filtering. See [Cohorts](../../../.claude/docs/BACKEND_CLIENT_TELEMETRY.md#cohorts).
 - `GET .../sessions/{id}/summary?from=&to=`: the window in `t` of the session, inclusive. `{ samples, hiddenSamples, metrics: [{ name,
   unit, count, average, p50, p95, min, max, growth }] }`. Hidden samples are out of everything; percentiles are by the nearest
-  rank; `growth` (last minus first value) only for the unit `bytes`, else null; a metric without a point is not listed.
+  rank. The average stays finite for finite samples even if their sum overflows.
+  `growth` (last minus first value) only for the unit `bytes`, else null; a metric without a point is not listed.
 - `GET .../sessions/{id}/samples?after=<seq>&wait=<0-30 s>&limit=`: `{ status, lastSeq, items: [{ seq, time, hidden, receivedAt,
   values: { <name>: <value> } }] }`. A metric without a value is absent from `values`. `lastSeq` goes into the next `after`.
   With `wait` the request asks the grain every 500 ms until rows come, never the database; it ends when the session closes.
@@ -216,7 +219,8 @@ The client is not trusted; `TelemetryBatchParser` is the only way into the model
 - **Scrubs** `Message` and `Stack` (`Scrubber`); the client scrubs them too, by the same corpus (`Tests/ClientTelemetry/Golden/pii_corpus.json`).
   A braced text becomes `{<str>}`, except a placeholder of a template of the logger: `{Identifier}`, a letter or `_` and then letters,
   digits or `_`, 32 characters at most. It exposes nothing more than a plain word, which passes anyway (and a word of 32 characters and
-  more, or of hex digits, is still `<id>` inside the braces). The category is a name of the code and is not scrubbed.
+  more, or of hex digits, is still `<id>` inside the braces). A category is a type name with balanced generic arguments
+  separated by `, ` inside angle brackets. Invalid categories are dropped without dropping the error.
 
 The limit of a plain word: `Scrubber` cannot tell a name written without quotes or a key ("Player Ivan left") from the
 template. Such a text must not get into the messages of the code.
