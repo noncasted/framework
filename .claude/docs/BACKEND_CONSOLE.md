@@ -9,6 +9,10 @@ of the framework uses only the classes that are in the `app.css` of every game. 
 `AddConsoleInfrastructure(ConsoleInfrastructureOptions)` (`CoordinatorConfigFolder`: the folder of the coordinator configs, no
 Write JSON button without it) and the table of the audit log, created by the deploy setup with `AuditLogTable.Create(connection)`.
 
+State Explorer accepts `key+extension` for compound keys. Only the first plus separates the two parts.
+Startup and error pages discard late responses when the route changes. Heap report names gain a suffix on a
+collision. A failed write propagates to the caller.
+
 ## Backend traces
 
 The startup page of a client draws the backend trace of the authorization of its socket (`BackendTraceId`, the lowercase hex

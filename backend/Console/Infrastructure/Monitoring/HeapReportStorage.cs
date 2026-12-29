@@ -62,16 +62,22 @@ public class HeapReportStorage : IHeapReportStorage
                 fileName = attempt == 0 ? $"{baseName}{FileSuffix}" : $"{baseName}-{attempt}{FileSuffix}";
                 filePath = Path.Combine(_directory, fileName);
 
+                FileStream stream;
                 try
                 {
-                    using var stream = new FileStream(filePath, FileMode.CreateNew, FileAccess.Write, FileShare.None);
-                    using var writer = new StreamWriter(stream);
-                    writer.Write(text);
-                    break;
+                    stream = new FileStream(filePath, FileMode.CreateNew, FileAccess.Write, FileShare.None);
                 }
-                catch (IOException) when (File.Exists(filePath))
+                catch (IOException e) when (File.Exists(filePath))
                 {
+                    _logger.LogDebug(e, "[HeapReport] Report {FileName} exists, choosing a new name", fileName);
+                    continue;
                 }
+
+                using (stream)
+                using (var writer = new StreamWriter(stream))
+                    writer.Write(text);
+
+                break;
             }
         }
 

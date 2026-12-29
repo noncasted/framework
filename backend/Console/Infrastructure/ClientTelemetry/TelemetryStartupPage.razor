@@ -146,6 +146,7 @@
     private TelemetryStartupInfo? _startup;
     private TelemetryStartupTree? _tree;
     private IReadOnlyList<TelemetrySessionInfo> _sessions = [];
+    private Guid? _loadedId;
     private bool _isLoaded;
 
     // Registered by AddConsoleAspireDashboardTraces or AddConsoleVictoriaTraces only: a console without them shows the id alone.
@@ -156,28 +157,56 @@
         _backendTraces = Services.GetService<IBackendTraceSource>();
     }
 
-    // The spans are read again only when the record has changed: a snapshot may stay one for good.
+    protected override async Task OnParametersSetAsync()
+    {
+        if (_loadedId == null || _loadedId == Id)
+            return;
+
+        _startup = null;
+        _tree = null;
+        _sessions = [];
+        _expanded.Clear();
+        _isLoaded = false;
+        await Restart();
+    }
+
     protected override async Task Refresh()
     {
-        var startup = await Reader.GetStartup(Id);
-        _isLoaded = true;
+        var run = RefreshLifetime;
+        var id = Id;
+        _loadedId = id;
+        var startup = await Reader.GetStartup(id);
+        if (run.IsTerminated)
+            return;
 
         if (startup == null)
         {
             _startup = null;
+            _isLoaded = true;
             return;
         }
 
-        if (_tree == null || startup.UpdatedAt != _startup?.UpdatedAt)
+        var tree = _tree;
+        if (tree == null || startup.UpdatedAt != _startup?.UpdatedAt)
         {
-            _tree = new TelemetryStartupTree(TelemetryStartupAnalysis.Of(await Reader.GetStartupSpans(Id)), startup.DurationMs);
+            var spans = await Reader.GetStartupSpans(id);
+            if (run.IsTerminated)
+                return;
 
-            if (_startup == null)
-                _expanded.UnionWith(_tree.Roots);
+            tree = new TelemetryStartupTree(TelemetryStartupAnalysis.Of(spans), startup.DurationMs);
         }
 
+        var sessions = await Reader.GetSessions(new TelemetrySessionFilter { StartupId = id, Limit = MaxSessions });
+        if (run.IsTerminated)
+            return;
+
+        if (_startup == null)
+            _expanded.UnionWith(tree.Roots);
+
+        _tree = tree;
         _startup = startup;
-        _sessions = await Reader.GetSessions(new TelemetrySessionFilter { StartupId = Id, Limit = MaxSessions });
+        _sessions = sessions;
+        _isLoaded = true;
     }
 
     private void Toggle(int index)

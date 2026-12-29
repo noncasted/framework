@@ -48,7 +48,7 @@
 
             <div class="flex flex-col gap-1.5 flex-1">
                 <label class="text-xs font-medium text-muted-foreground">Grain Key</label>
-                <input type="text" @bind="_grainKey" placeholder="GUID or string key..."
+                <input type="text" @bind="_grainKey" placeholder="Key or key+extension"
                        class="h-9 rounded-md border border-input bg-transparent px-3 text-sm shadow-sm"/>
             </div>
 
@@ -138,11 +138,26 @@
                 return;
             }
 
+            var primary = _grainKey;
+            string? extension = null;
+            if (info.KeyType is GrainKeyType.GuidAndString or GrainKeyType.IntegerAndString)
+            {
+                var separator = primary.IndexOf('+');
+                if (separator <= 0 || separator == primary.Length - 1)
+                {
+                    ToastService.Error("Enter the primary key and extension as key+extension", "Error");
+                    return;
+                }
+
+                extension = primary[(separator + 1)..];
+                primary = primary[..separator];
+            }
+
             object key;
             switch (info.KeyType)
             {
                 case GrainKeyType.Guid or GrainKeyType.GuidAndString:
-                    if (!Guid.TryParse(_grainKey, out var guidKey))
+                    if (!Guid.TryParse(primary, out var guidKey))
                     {
                         ToastService.Error("Invalid GUID format", "Error");
                         return;
@@ -153,7 +168,7 @@
                     key = _grainKey;
                     break;
                 case GrainKeyType.Integer or GrainKeyType.IntegerAndString:
-                    if (!long.TryParse(_grainKey, out var longKey))
+                    if (!long.TryParse(primary, out var longKey))
                     {
                         ToastService.Error("Invalid integer format", "Error");
                         return;
@@ -169,7 +184,7 @@
             {
                 Key = key,
                 Type = info.Name,
-                Extension = null,
+                Extension = extension,
                 TableName = info.TableName
             };
 

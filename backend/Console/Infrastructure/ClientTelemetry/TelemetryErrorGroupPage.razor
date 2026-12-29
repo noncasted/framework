@@ -100,10 +100,19 @@
 
     protected override async Task Refresh()
     {
+        var run = RefreshLifetime;
         var fingerprint = Fingerprint;
         _loadedFingerprint = fingerprint;
-        _group = await Reader.GetErrorGroup(fingerprint);
-        _example = _group != null ? await TelemetryErrorExample.Find(Reader, _group) : null;
+        var group = await Reader.GetErrorGroup(fingerprint);
+        if (run.IsTerminated)
+            return;
+
+        var example = group != null ? await TelemetryErrorExample.Find(Reader, group) : null;
+        if (run.IsTerminated)
+            return;
+
+        _group = group;
+        _example = example;
         _isLoaded = true;
     }
 }

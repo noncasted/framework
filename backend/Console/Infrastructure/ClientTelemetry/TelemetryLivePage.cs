@@ -17,6 +17,8 @@ public abstract class TelemetryLivePage : UiComponent
 
     private ILifetime? _run;
 
+    protected IReadOnlyLifetime RefreshLifetime => _run!;
+
     protected string? RefreshError => _loop.Error;
 
     protected virtual bool KeepsRefreshing => true;

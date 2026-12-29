@@ -97,13 +97,16 @@ public class AuditRegressionConsoleTests
         result.Should().BeOfType<BackendTraceResult.Failed>();
     }
 
-    [Fact]
-    public async Task StateExplorer_TwoStatesSharingTable_LoadsSelectedByName()
+    [Theory]
+    [InlineData(GrainKeyType.String, "second+config", null)]
+    [InlineData(GrainKeyType.IntegerAndString, "42+one+two", "one+two")]
+    [InlineData(GrainKeyType.GuidAndString, "e1960186-a330-46cf-ae86-d1af735d94cd+two", "two")]
+    public async Task StateExplorer_TwoStatesSharingTable_LoadsSelectedByName(GrainKeyType type, string key, string? extension)
     {
         var registry = Substitute.For<IGrainStatesRegistry>();
         registry.All.Returns([
             new GrainStateInfo { TableName = "configs", KeyType = GrainKeyType.String, Type = typeof(object), Name = "first_config" },
-            new GrainStateInfo { TableName = "configs", KeyType = GrainKeyType.String, Type = typeof(object), Name = "second_config" }
+            new GrainStateInfo { TableName = "configs", KeyType = type, Type = typeof(object), Name = "second_config" }
         ]);
 
         StateIdentity? requested = null;
@@ -122,13 +125,15 @@ public class AuditRegressionConsoleTests
         var page = await renderer.RenderPage(typeof(StateExplorer), new());
         page.GetType().GetField("_selectedName", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(page, "second_config");
         page.GetType().GetField("_selectedTable", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(page, "configs");
-        page.GetType().GetField("_grainKey", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(page, "second_config");
+        page.GetType().GetField("_grainKey", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(page, key);
 
         await renderer.Handle(page, "Load");
 
         requested.Should().NotBeNull();
         requested!.Type.Should().Be("second_config");
         requested.TableName.Should().Be("configs");
+        requested.Extension.Should().Be(extension);
+        requested.Key.ToString().Should().Be(extension == null ? key : key.Split('+')[0]);
     }
 
     private sealed class StubHandler(HttpStatusCode status) : HttpMessageHandler
