@@ -1,5 +1,6 @@
 using System;
 using System.Runtime.InteropServices;
+using System.Threading;
 using Cysharp.Threading.Tasks;
 using Global.UI;
 using Internal;
@@ -18,9 +19,7 @@ public class WebLoadingScreen : ILoadingScreen
     {
         WebLoadingScreenShow();
 
-        await UniTask
-              .WaitUntil(() => WebLoadingScreenIsShown() == true)
-              .Timeout(ShowTimeout, DelayType.Realtime);
+        await WaitForShow(WebLoadingScreenIsShown, ShowTimeout);
     }
 
     public void ShowInstantly()
@@ -36,6 +35,13 @@ public class WebLoadingScreen : ILoadingScreen
     public UniTask WaitHidden(IReadOnlyLifetime lifetime)
     {
         return UniTask.WaitUntil(() => WebLoadingScreenIsHidden() == true, cancellationToken: lifetime.Token);
+    }
+
+    internal static async UniTask WaitForShow(Func<bool> isShown, TimeSpan timeout)
+    {
+        using var wait = new CancellationTokenSource();
+        await UniTask.WaitUntil(isShown, cancellationToken: wait.Token)
+                     .Timeout(timeout, DelayType.Realtime, taskCancellationTokenSource: wait);
     }
 
     // The functions of the .jslib exist only in a WebGL player: an IL2CPP standalone build fails to link them.

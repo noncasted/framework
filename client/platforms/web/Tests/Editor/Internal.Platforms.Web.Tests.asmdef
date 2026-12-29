@@ -3,6 +3,9 @@
     "rootNamespace": "",
     "references": [
         "Internal.Editor",
+        "Internal.Platforms.Web",
+        "Internal.UI",
+        "UniTask",
         "Internal.Platforms.Web.Editor",
         "UnityEngine.TestRunner",
         "UnityEditor.TestRunner"
