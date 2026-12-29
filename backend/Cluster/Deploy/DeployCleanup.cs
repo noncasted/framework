@@ -38,15 +38,7 @@ public class DeployCleanup : IDeployCleanup
         if (currentDeployId == Guid.Empty)
             throw new InvalidOperationException("No active deploy, refusing to run cleanup");
 
-        // The local deploy id of a host started before the current deploy (a lagging console) is an old one: the rows
-        // of the deploy the cluster runs would be taken for stale. The coordinator answers the current one.
-        var clusterDeploy = await _messaging.SendPipe<DeployIdResponse>(DeployIdPipe.Id, new DeployIdRequest());
-
-        if (clusterDeploy.DeployId != currentDeployId)
-        {
-            throw new InvalidOperationException(
-                $"Local deploy {currentDeployId} is not the current deploy {clusterDeploy.DeployId} of the cluster, refusing to run cleanup");
-        }
+        await EnsureCurrent(currentDeployId);
 
         var lifetime = new Lifetime();
 
@@ -78,6 +70,8 @@ public class DeployCleanup : IDeployCleanup
 
             if (toDelete.Count > 0)
             {
+                await EnsureOlder(currentDeployId, staleIds);
+                await EnsureCurrent(currentDeployId);
                 await _stateStorage.Delete(new StateDeleteRequest { Identities = toDelete });
 
                 _logger.LogInformation(
@@ -100,6 +94,34 @@ public class DeployCleanup : IDeployCleanup
         {
             lifetime.Terminate();
         }
+    }
+
+    private async Task EnsureCurrent(Guid current)
+    {
+        var cluster = await _messaging.SendPipe<DeployIdResponse>(DeployIdPipe.Id, new DeployIdRequest());
+
+        if (cluster.DeployId != current || _deployContext.DeployId != current || _deployContext.DeployLifetime.IsTerminated)
+            throw new InvalidOperationException($"Deploy {current} is no longer current, refusing to run cleanup");
+    }
+
+    private async Task EnsureOlder(Guid current, HashSet<Guid> candidates)
+    {
+        // An old coordinator can still answer the pipe during a switch. Only DeployState carries the creation time.
+        // Old scoped rows without a corresponding deploy row can still be cleaned up.
+        var info = _stateStorage.Registry.Get<DeployState>();
+        var keys = candidates.Append(current).Select(id => new StateIdentity
+        {
+            Key = id,
+            Type = info.Name,
+            TableName = info.TableName,
+            Extension = null
+        }).ToArray();
+
+        var deploys = await _stateStorage.ReadBatch<Guid, DeployState>(keys);
+
+        if (deploys.TryGetValue(current, out var active) == false ||
+            deploys.Any(pair => pair.Key != current && pair.Value.CreatedAt >= active.CreatedAt))
+            throw new InvalidOperationException($"Cannot establish that deploy {current} is the newest, refusing to run cleanup");
     }
 
     // The registered states marked with IDeployScopedState, in a stable order.

@@ -20,6 +20,35 @@ public class DeploymentStateEpochTests : LifetimeTest
     }
 
     [Fact]
+    public async Task ChannelDeliveryFromOldEpoch_DoesNotAdvanceTheNewWatermark()
+    {
+        var orleans = Substitute.For<IOrleans>();
+        orleans.Serializer.Returns(new JsonTestSerializer());
+        orleans.StateStorage.Read<AddressableStateValue>(Arg.Any<StateIdentity>()).Returns(new AddressableStateValue());
+        var messaging = Substitute.For<IMessaging>();
+        var callbacks = new List<Func<AddressableStateValue, Task>>();
+        messaging.RuntimeChannel.Listen(Arg.Any<IReadOnlyLifetime>(), Arg.Any<IRuntimeChannelId>(),
+            Arg.Do<Func<AddressableStateValue, Task>>(callbacks.Add), Arg.Any<Action>()).Returns(Task.CompletedTask);
+        var state = new TestState(orleans, messaging);
+        var old = TestLifetime.Child();
+        await state.OnDeployChanged(Guid.NewGuid(), old);
+        old.Terminate();
+        await state.OnDeployChanged(Guid.NewGuid(), TestLifetime.Child());
+
+        await callbacks[0](Row(9));
+        state.Value.Value.Should().Be(0);
+        await callbacks[1](Row(2));
+        state.Value.Value.Should().Be(2);
+
+        AddressableStateValue Row(int value) => new()
+        {
+            IsInitialized = true,
+            UpdateDate = DateTime.UnixEpoch.AddSeconds(value),
+            Value = orleans.Serializer.Serialize(new Marker { Value = value })
+        };
+    }
+
+    [Fact]
     public async Task SetValue_CompletesAfterDeploySwitch_NotAppliedToTheNewEpoch()
     {
         var first = Guid.NewGuid();

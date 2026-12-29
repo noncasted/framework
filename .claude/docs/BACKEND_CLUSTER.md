@@ -12,6 +12,16 @@ to a tracer provider any other way is lost in a monolith. Dev metrics snapshots:
 (`Monitoring/`, the only way to register `MetricsSnapshotService`) writes `metrics_<role>.json` by `IServiceEnvironment.Tag`
 in Development; in a monolith the hosts write none and the process writes one (§ Monolith).
 
+Channel updates and load completion belong to the deploy that started the subscription. The online tracker uses the
+latest set of users at each hour boundary and coalesces changes while a write is in flight.
+
+`IDeployCleanup` checks the active local deploy and the coordinator before scanning and again before deleting.
+It requires a current deploy row and refuses deletion if a candidate has an equal or later `CreatedAt`.
+Orphaned keys from earlier versions without a deploy row remain eligible for cleanup.
+
+When discovery hides or restores a server, the lobby registry advances the stored listing version before returning
+a snapshot. The registry timer publishes any version still pending after a read or a failed publish.
+
 ## Monolith (`Monolith/`)
 
 Several hosts of the cluster in one process, for test deploys; the separate services stay the normal mode. Each host

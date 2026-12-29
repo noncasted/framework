@@ -71,12 +71,14 @@ public class OnlineTracker : ICoordinatorSetupCompleted
         HourTicks(lifetime).NoAwait();
     }
 
-    private void Apply(IReadOnlyLifetime lifetime, IReadOnlySet<Guid> online)
+    private void Apply(IReadOnlyLifetime lifetime, IReadOnlySet<Guid>? online = null)
     {
         lock (_lock)
         {
-            _online = online;
-            _counter.Apply(online, DateTime.UtcNow);
+            if (online != null)
+                _online = online;
+
+            _counter.Apply(_online, DateTime.UtcNow);
             _hasPendingApply = true;
 
             if (_flushScheduled == true)
@@ -98,12 +100,7 @@ public class OnlineTracker : ICoordinatorSetupCompleted
                 var next = new DateTime(now.Year, now.Month, now.Day, now.Hour, 0, 0, DateTimeKind.Utc).AddHours(1);
                 await Task.Delay(next - now + TimeSpan.FromSeconds(1), lifetime.Token);
 
-                IReadOnlySet<Guid> online;
-
-                lock (_lock)
-                    online = _online;
-
-                Apply(lifetime, online);
+                Apply(lifetime);
             }
         }
         catch (OperationCanceledException) when (lifetime.IsTerminated == true)
@@ -116,6 +113,7 @@ public class OnlineTracker : ICoordinatorSetupCompleted
     private async Task Flush(IReadOnlyLifetime lifetime)
     {
         var consecutiveFailures = 0;
+        var released = false;
 
         try
         {
@@ -168,6 +166,7 @@ public class OnlineTracker : ICoordinatorSetupCompleted
                     if (_hasPendingApply == false)
                     {
                         _flushScheduled = false;
+                        released = true;
                         return;
                     }
                 }
@@ -179,8 +178,12 @@ public class OnlineTracker : ICoordinatorSetupCompleted
         }
         finally
         {
-            lock (_lock)
-                _flushScheduled = false;
+            // A new flush may have taken over since the idle transition.
+            if (released == false)
+            {
+                lock (_lock)
+                    _flushScheduled = false;
+            }
         }
     }
 

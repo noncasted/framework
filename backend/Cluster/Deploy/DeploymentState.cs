@@ -66,20 +66,31 @@ public class DeploymentState<T> : SharedViewableProperty<T>, IDeploymentState<T>
         // The value of the previous epoch is not valid for the new one: readers must not see
         // IsInitialized == true until the new epoch is loaded. A load failure propagates to
         // DeployContext, which ends the epoch and crashes the caller.
-        _isInitialized = false;
-
         var epoch = new Epoch(newDeployId, CreateStateIdentity(newDeployId), new DeploymentStateChannelId<T>(newDeployId));
 
         lock (_gate)
+        {
+            _isInitialized = false;
             Volatile.Write(ref _epoch, epoch);
+        }
 
         // Listening before the read: an update published while the read runs is not lost, the watermark keeps the
         // newer of the two. A gap of the channel (missed updates) reloads the value from the database.
-        await _messaging.ListenChannel<AddressableStateValue>(deployLifetime, epoch.ChannelId, OnUpdate,
-            () => Load(epoch).NoAwait());
+        await _messaging.ListenChannel<AddressableStateValue>(deployLifetime, epoch.ChannelId, state =>
+        {
+            lock (_gate)
+            {
+                if (_epoch == epoch && deployLifetime.IsTerminated == false)
+                    OnUpdate(state);
+            }
+        }, () => Load(epoch).NoAwait());
 
         await Load(epoch);
-        _isInitialized = true;
+        lock (_gate)
+        {
+            if (_epoch == epoch && deployLifetime.IsTerminated == false)
+                _isInitialized = true;
+        }
     }
 
     public virtual async Task SetValue(T value)

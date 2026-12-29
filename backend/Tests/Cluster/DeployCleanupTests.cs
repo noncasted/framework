@@ -32,6 +32,41 @@ public class DeployCleanupTests(OrleansTestClusterFixture fixture) : Integration
         typeof(OnlineStatsLiveData),
     ];
 
+    [Fact]
+    public async Task Run_OldCoordinatorStillAnswering_CannotRemoveNewerDeploy()
+    {
+        var storage = GetSiloService<IStateStorage>();
+        var current = Guid.NewGuid();
+        var newer = Guid.NewGuid();
+        await WriteAllScopedStates(storage, current);
+        await WriteAllScopedStates(storage, newer);
+
+        var run = () => CreateCleanup(storage, current).Run();
+
+        await run.Should().ThrowAsync<InvalidOperationException>();
+        (await Keys<DeployState>(storage)).Should().BeEquivalentTo([current, newer]);
+        (await Keys<LobbyRegistryState>(storage)).Should().BeEquivalentTo([current, newer]);
+    }
+
+    [Fact]
+    public async Task Run_CoordinatorChangesDuringScan_CancelsDelete()
+    {
+        var storage = GetSiloService<IStateStorage>();
+        var current = Guid.NewGuid();
+        var other = Guid.NewGuid();
+        await WriteAllScopedStates(storage, other);
+        await WriteAllScopedStates(storage, current);
+        var context = Substitute.For<IDeployContext>();
+        context.DeployId.Returns(current);
+        var messaging = Substitute.For<IMessaging>();
+        messaging.RuntimePipe.Send<DeployIdResponse>(DeployIdPipe.Id, Arg.Any<object>())
+            .Returns(new DeployIdResponse { DeployId = current }, new DeployIdResponse { DeployId = Guid.NewGuid() });
+
+        var run = () => new DeployCleanup(context, storage, messaging, NullLogger<DeployCleanup>.Instance).Run();
+        await run.Should().ThrowAsync<InvalidOperationException>();
+        (await Keys<DeployState>(storage)).Should().BeEquivalentTo([current, other]);
+    }
+
     // DeploymentState writes these rows (an AddressableStateValue under the default identity): the registered state
     // name must be the one it writes, or the cleanup would look for rows nobody writes.
     [Fact]
