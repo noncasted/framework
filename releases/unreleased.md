@@ -28,3 +28,8 @@ Return a non-empty `LobbyMatch.SessionId` from `ILobbyMatches.Create`, including
 
 Callers of the HTTP API should run `git grep -nE '/api/match-metrics|groupBy='`.
 Send one value per key. Replace `groupBy=user&groupBy=source` with `groupBy=user,source`. A repeated key returns HTTP 400.
+
+### 5. Initialize playtest tool parameters at construction
+
+Editor code that constructs playtest parameters should run `git grep -nE 'Playtest(Act|Capture|Snapshot|Time)Tool' -- 'client/*.cs'`.
+Move post-construction assignments into object initializers, for example `new PlaytestTimeTool.Parameters { action = "step", frames = 1 }`. MCP and CLI arguments stay the same.

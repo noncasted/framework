@@ -4,20 +4,6 @@ using UnityEngine;
 
 namespace Internal.Playtest;
 
-public readonly struct PlaytestDiffMetrics
-{
-    public PlaytestDiffMetrics(float changedPixelRatio, float rmse, bool sizeMismatch)
-    {
-        ChangedPixelRatio = changedPixelRatio;
-        Rmse = rmse;
-        SizeMismatch = sizeMismatch;
-    }
-
-    public float ChangedPixelRatio { get; }
-    public float Rmse { get; }
-    public bool SizeMismatch { get; }
-}
-
 public static class PlaytestImageDiff
 {
     // Compares two textures with per-channel tolerance (0..255). Optionally writes a red-highlighted diff texture.

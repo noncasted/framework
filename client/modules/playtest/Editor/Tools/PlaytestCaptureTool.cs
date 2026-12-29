@@ -12,25 +12,25 @@ public static class PlaytestCaptureTool
     public sealed class Parameters
     {
         [ToolParameter("Optional camera GameObject name. Omit to use ICurrentCamera or Camera.main.", Required = false)]
-        public string camera { get; set; }
+        public string camera { get; init; }
 
         [ToolParameter("Output PNG path. Omit to write under Temp/Playtest/.", Required = false)]
-        public string output_path { get; set; }
+        public string output_path { get; init; }
 
         [ToolParameter("Capture width in pixels (default 1280).", Required = false, DefaultValue = "1280")]
-        public int width { get; set; }
+        public int width { get; init; }
 
         [ToolParameter("Capture height in pixels (default 720).", Required = false, DefaultValue = "720")]
-        public int height { get; set; }
+        public int height { get; init; }
 
         [ToolParameter("Optional baseline PNG path to compare against.", Required = false)]
-        public string baseline_path { get; set; }
+        public string baseline_path { get; init; }
 
         [ToolParameter("Changed pixel ratio threshold (0..1, default 0.005).", Required = false, DefaultValue = "0.005")]
-        public float diff_threshold { get; set; }
+        public float diff_threshold { get; init; }
 
         [ToolParameter("Per-channel byte tolerance (0..255, default 6).", Required = false, DefaultValue = "6")]
-        public int channel_tolerance { get; set; }
+        public int channel_tolerance { get; init; }
     }
 
     public static object HandleCommand(JObject parameters)

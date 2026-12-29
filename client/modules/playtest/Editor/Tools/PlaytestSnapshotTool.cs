@@ -10,10 +10,10 @@ public static class PlaytestSnapshotTool
     public sealed class Parameters
     {
         [ToolParameter("Optional comma-separated sections to include: scopes,states,ui,probes,commands. Omit for all.", Required = false)]
-        public string include { get; set; }
+        public string include { get; init; }
 
         [ToolParameter("Maximum scope tree depth (default 4).", Required = false, DefaultValue = "4")]
-        public int max_depth { get; set; }
+        public int max_depth { get; init; }
     }
 
     public static object HandleCommand(JObject parameters)

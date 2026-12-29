@@ -12,16 +12,16 @@ public static class PlaytestActTool
     public sealed class Parameters
     {
         [ToolParameter("Action kind: 'ui_click' or 'command'.", Required = true)]
-        public string kind { get; set; }
+        public string kind { get; init; }
 
         [ToolParameter("Target UI semantic ID (e.g. 'MenuBindings/PlayButton') or IPlaytestCommand name.", Required = true)]
-        public string target { get; set; }
+        public string target { get; init; }
 
         [ToolParameter("Optional JSON arguments object for kind='command'.", Required = false)]
-        public string args { get; set; }
+        public string args { get; init; }
 
         [ToolParameter("Command timeout in milliseconds (default 10000).", Required = false, DefaultValue = "10000")]
-        public int timeout_ms { get; set; }
+        public int timeout_ms { get; init; }
     }
 
     public static async Task<object> HandleCommand(JObject parameters)

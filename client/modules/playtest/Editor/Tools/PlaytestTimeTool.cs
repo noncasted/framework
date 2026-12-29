@@ -10,19 +10,19 @@ public static class PlaytestTimeTool
     public sealed class Parameters
     {
         [ToolParameter("Action: 'pause', 'continue', 'speed', or 'step'.", Required = true)]
-        public string action { get; set; }
+        public string action { get; init; }
 
         [ToolParameter("Number of frames to step when action='step' (default 1).", Required = false, DefaultValue = "1")]
-        public int frames { get; set; }
+        public int frames { get; init; }
 
         [ToolParameter("Delta seconds per step when action='step' (default 0.0166667).", Required = false, DefaultValue = "0.0166667")]
-        public float dt { get; set; }
+        public float dt { get; init; }
 
         [ToolParameter("Updater speed multiplier when action='speed' (default 1).", Required = false, DefaultValue = "1")]
-        public float speed { get; set; }
+        public float speed { get; init; }
 
         [ToolParameter("Also run FixedUpdate passes when action='step' (default false).", Required = false, DefaultValue = "false")]
-        public bool include_fixed { get; set; }
+        public bool include_fixed { get; init; }
     }
 
     public static object HandleCommand(JObject parameters)
