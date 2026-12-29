@@ -72,6 +72,55 @@ public class ContentLoaderTests
     });
 
     [UnityTest]
+    public IEnumerator LoadAfterLoadNow_SharesTargetUntilLastRelease() => UniTask.ToCoroutine(async () =>
+    {
+        var (loader, extra) = await Register(ContentTestDistributions.Local());
+        var first = _lifetime.Child();
+        var second = _lifetime.Child();
+        var target = loader.LoadNow(first, extra);
+        var wait = loader.Load(second, extra);
+
+        Assert.AreEqual(UniTaskStatus.Succeeded, wait.Status);
+        Assert.AreSame(target, await wait);
+        first.Terminate();
+        Assert.AreSame(target, extra.Target);
+        second.Terminate();
+        Assert.IsFalse(extra.IsLoaded);
+    });
+
+    [UnityTest]
+    public IEnumerator LoadNow_FinalHoldReleasedByObserver_DoesNotRefillReference() => UniTask.ToCoroutine(async () =>
+    {
+        var (loader, extra) = await Register(ContentTestDistributions.Local());
+        var first = _lifetime.Child();
+        AssetLoads.Ended.Advise(first, _ => first.Terminate());
+
+        Assert.Throws<OperationCanceledException>(() => loader.LoadNow(first, extra));
+        Assert.IsFalse(extra.IsLoaded);
+        Assert.IsTrue(loader.LoadNow(_lifetime, extra) != null);
+    });
+
+    [UnityTest]
+    public IEnumerator Fetch_FailedRequest_AllowsImmediateRetry() => UniTask.ToCoroutine(async () =>
+    {
+        var distribution = ContentTestDistributions.Fetched();
+        var (loader, extra) = await Register(distribution);
+        distribution.FailNext();
+
+        try
+        {
+            await loader.Fetch(_lifetime, extra);
+            Assert.Fail("The first fetch should fail");
+        }
+        catch (System.IO.IOException)
+        {
+            await loader.Fetch(_lifetime, extra);
+        }
+
+        Assert.IsTrue(loader.LoadNow(_lifetime, extra) != null);
+    });
+
+    [UnityTest]
     public IEnumerator LifetimeEndsDuringLoad_Canceled_Released() => UniTask.ToCoroutine(async () =>
     {
         var (loader, extra) = await Register(ContentTestDistributions.Local());

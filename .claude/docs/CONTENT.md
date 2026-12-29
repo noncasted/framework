@@ -41,7 +41,9 @@ Unity 7000 (`Loadable<T>`, Range requests of one archive): it is gone.
   gives `OperationCanceledException`; a fetch nobody waits for is aborted (`AbortController`); a load of the engine already started
   ends and is unloaded at once, and the next load of that bundle waits for it (the engine refuses two loads of one file).
 - **Counted per reference instance.** Two loads of the same `ContentReference` share one load; two references to one target give one
-  object of the bundle. One fetch per file for every load and prefetch waiting for it.
+  object of the bundle. A `Load` following `LoadNow` on a held reference completes immediately and adds its own hold.
+  Concurrent loads and prefetches share one fetch per file. A retry in the failure continuation starts a fresh fetch.
+  Both direct construction and `FromJson` validate and index the catalog before returning it.
 - **Registered bundles** (the main one of `AddContent`, the ones of `AddContentBundle`) are loaded whole and held as long as the
   root: their roots are `IContentLoader.RootAssets`, their objects never unloaded. Keep such a bundle thin (lazy references only) and
   put the heavy targets into bundles of their own: they are loaded on the lifetime of their user and unloaded after it (the game of the

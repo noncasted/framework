@@ -18,6 +18,7 @@ internal sealed class GatedContentDistribution : IContentDistribution
     private readonly string _source;
     private readonly string _folder;
     private readonly UniTaskCompletionSource _gate = new();
+    private bool _failNext;
 
     // Shut: a fetch waits for Open.
     public bool IsGated { get; private set; }
@@ -25,6 +26,11 @@ internal sealed class GatedContentDistribution : IContentDistribution
     public int Fetches { get; private set; }
     public int Aborts { get; private set; }
     public int Forgotten { get; private set; }
+
+    public void FailNext()
+    {
+        _failNext = true;
+    }
 
     public void Shut()
     {
@@ -61,6 +67,12 @@ internal sealed class GatedContentDistribution : IContentDistribution
         {
             Aborts++;
             throw;
+        }
+
+        if (_failNext)
+        {
+            _failNext = false;
+            throw new IOException("Fetch failed");
         }
 
         File.Copy($"{_source}/{file.Name}", PathOf(bundle, file));

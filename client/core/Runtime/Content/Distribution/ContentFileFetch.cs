@@ -50,37 +50,40 @@ internal sealed class ContentFileFetch
             return;
 
         Over();
-        _lifetime.Terminate();
     }
 
     // The top of a task nobody awaits: the outcome goes to the waiters through the completion.
     private async UniTaskVoid Run(Func<IReadOnlyLifetime, UniTask> work)
     {
+        Exception failure = null;
+
         try
         {
             // The work starts in the next frame: the first waiter is counted before it can end.
             await UniTask.Yield(_lifetime.Token);
             await work(_lifetime);
-            _completion.TrySetResult();
-        }
-        catch (OperationCanceledException)
-        {
-            _completion.TrySetCanceled();
         }
         catch (Exception exception)
         {
-            _completion.TrySetException(exception);
+            failure = exception;
         }
-        finally
-        {
-            if (_isOver == false)
-                Over();
-        }
+
+        // A waiter may retry synchronously. An abandoned fetch already gave up its slot to the next one.
+        if (!_isOver)
+            Over();
+
+        if (failure is OperationCanceledException)
+            _completion.TrySetCanceled();
+        else if (failure != null)
+            _completion.TrySetException(failure);
+        else
+            _completion.TrySetResult();
     }
 
     private void Over()
     {
         _isOver = true;
         _onOver();
+        _lifetime.Terminate();
     }
 }

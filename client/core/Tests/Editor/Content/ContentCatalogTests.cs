@@ -29,6 +29,16 @@ public class ContentCatalogTests
     }
 
     [Test]
+    public void Constructor_IndexesEntriesWithoutJsonRoundTrip()
+    {
+        var catalog = Catalog("Shared");
+
+        Assert.AreEqual("Main", catalog.Bundle("main").Name);
+        Assert.AreEqual("Main", catalog.Object("target-guid", 7).Bundle);
+        Assert.AreEqual("Assets/Level.unity", catalog.Scene("scene-guid").Path);
+    }
+
+    [Test]
     public void UnknownEntries_Throw()
     {
         var catalog = ContentCatalog.FromJson(Catalog("Shared").ToJson());

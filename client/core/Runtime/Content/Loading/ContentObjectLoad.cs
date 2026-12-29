@@ -23,9 +23,9 @@ internal sealed class ContentObjectLoad<T> where T : Object
     private readonly IContentSource _source;
     private readonly IProgress<long> _progress;
     private readonly Action<ContentReference> _onOver;
-    private readonly UniTaskCompletionSource<T> _completion = new();
     private readonly Lifetime _hold = new();
     private readonly List<Hold> _holds = new();
+    private UniTaskCompletionSource<T> _completion;
     private ContentLoadPhase _phase = ContentLoadPhase.Loading;
 
     public bool IsLoaded => _phase == ContentLoadPhase.Loaded;
@@ -41,6 +41,11 @@ internal sealed class ContentObjectLoad<T> where T : Object
     public UniTask<T> Add(IReadOnlyLifetime lifetime)
     {
         AddHold(lifetime);
+
+        if (IsLoaded)
+            return UniTask.FromResult(_reference.Target);
+
+        _completion ??= new UniTaskCompletionSource<T>();
         return _completion.Task.AttachExternalCancellation(lifetime.Token);
     }
 
@@ -50,6 +55,7 @@ internal sealed class ContentObjectLoad<T> where T : Object
         if (_holds.Count > 0)
             throw new InvalidOperationException($"[Content] {_reference} is loading already");
 
+        AddHold(lifetime);
         var load = AssetLoads.Begin($"Content: {_reference.Guid}");
         T target;
 
@@ -61,12 +67,14 @@ internal sealed class ContentObjectLoad<T> where T : Object
         {
             load.Fail(exception);
             End();
+            // An AssetLoads observer may have joined the synchronous load with Load.
+            _completion?.TrySetException(exception);
             throw;
         }
 
         load.Finish($"Content: {target.name}");
         Loaded(target);
-        AddHold(lifetime);
+        lifetime.Token.ThrowIfCancellationRequested();
         return target;
     }
 
@@ -110,17 +118,25 @@ internal sealed class ContentObjectLoad<T> where T : Object
         }
 
         // The name of the asset is known only now: the span started under the type.
-        load.Finish($"Content: {target.name}");
-        span.SetName($"Content: {target.name}");
+        var name = $"Content: {target.name}";
+        span.SetName(name);
+        load.Finish(name);
 
         Loaded(target);
-        _completion.TrySetResult(target);
     }
 
     private void Loaded(T target)
     {
+        // An AssetLoads.Ended observer can synchronously release the last hold.
+        if (_phase == ContentLoadPhase.Over)
+        {
+            _completion?.TrySetCanceled();
+            return;
+        }
+
         _phase = ContentLoadPhase.Loaded;
         _reference.Fill(target);
+        _completion?.TrySetResult(target);
     }
 
     private void OnHoldEnded(Hold hold)

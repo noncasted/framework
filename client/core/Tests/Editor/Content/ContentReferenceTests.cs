@@ -1,4 +1,5 @@
 using System;
+using Cysharp.Threading.Tasks;
 using NUnit.Framework;
 using UnityEngine;
 using Object = UnityEngine.Object;
@@ -59,6 +60,24 @@ public class ContentReferenceTests
 
         Assert.IsFalse(reference.IsLoaded);
         Assert.Throws<InvalidOperationException>(() => _ = reference.Target);
+    }
+
+    [Test]
+    public void LoadNow_FailureAlsoReachesReentrantLoad()
+    {
+        var reference = new ContentReference<TextAsset>("0123456789abcdef0123456789abcdef", 11400000);
+        var first = _lifetime.Child();
+        UniTask<TextAsset> joined = default;
+        AssetLoads.Started.Advise(_lifetime, _ =>
+        {
+            joined = _loader.Load(_lifetime, reference);
+            first.Terminate();
+        });
+
+        var failure = Assert.Throws<InvalidOperationException>(() => _loader.LoadNow(first, reference));
+        Assert.AreEqual(UniTaskStatus.Faulted, joined.Status);
+        Assert.AreSame(failure, Assert.Throws<InvalidOperationException>(() => joined.GetAwaiter().GetResult()));
+        Assert.IsFalse(reference.IsLoaded);
     }
 
     [Test]

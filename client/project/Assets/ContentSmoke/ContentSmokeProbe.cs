@@ -48,6 +48,10 @@ public sealed class ContentSmokeProbe : MonoBehaviour
         {
             Debug.LogException(exception);
             Debug.Log("[ContentSmoke] failed");
+#if !UNITY_WEBGL
+            Application.Quit(1);
+#endif
+            return;
         }
 #if !UNITY_WEBGL
         Application.Quit(0);

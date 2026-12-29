@@ -24,6 +24,7 @@ public sealed class ContentCatalog
         _bundles = new List<ContentCatalogBundleEntry>(bundles);
         _objects = new List<ContentCatalogObjectEntry>(objects);
         _scenes = new List<ContentCatalogSceneEntry>(scenes);
+        Index();
     }
 
     [SerializeField] private int _version;

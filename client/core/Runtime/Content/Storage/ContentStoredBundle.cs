@@ -156,6 +156,7 @@ internal sealed class ContentStoredBundle
         if (_load == lifetime)
             _load = null;
 
+        lifetime.Terminate();
         unwound.TrySetResult();
 
         if (failure is OperationCanceledException)
