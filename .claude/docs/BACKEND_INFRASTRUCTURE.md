@@ -28,3 +28,8 @@ The exporter of each signal is `AddOtlpExporter` with its named options (`otlp-l
 `UseOtlpExporter`: that one turns on all three signals of the container and cannot be combined with a per-signal
 exporter. `AddOtlpExporter` itself ignores the per-signal variables, step 2 applies them, so logs and traces can go
 straight to two receivers (VictoriaLogs, VictoriaTraces) without a router. Per-signal headers are not read.
+
+## Task scheduling
+
+`TaskBalancer` observes the current concurrency limit while waiting for an execution slot. Reducing the limit
+lets running tasks finish. Shutdown drains all acquired slots before the execution loop exits.

@@ -120,18 +120,7 @@ public class TaskBalancer : ITaskBalancer
 
     private async Task ExecuteLoop(IReadOnlyLifetime lifetime)
     {
-        var activeGate = new object();
-        var activeCount = 0;
-        var draining = false;
-        var slotAvailable = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var drained = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-
-        _config.Advise(lifetime, _ =>
-        {
-            lock (activeGate)
-                SignalSlotLocked();
-        });
-
+        var slots = new TaskExecutionSlots(_config, lifetime);
         var failed = false;
 
         while (lifetime.IsTerminated == false)
@@ -147,14 +136,14 @@ public class TaskBalancer : ITaskBalancer
                     await Task.Delay(_config.Value.EmptyDelayMs, lifetime.Token);
                 }
 
-                await AcquireSlot(lifetime.Token);
+                await slots.Acquire(lifetime.Token);
                 acquired = true;
 
                 var options = _config.Value;
 
                 if (TryPickMaxScored(out var entry) == false)
                 {
-                    ReleaseSlot();
+                    slots.Release();
                     acquired = false;
                     TaskBalancerTelemetry.QueueDepth.Record(0);
                     await Task.Delay(options.EmptyDelayMs, lifetime.Token);
@@ -172,7 +161,7 @@ public class TaskBalancer : ITaskBalancer
             catch (OperationCanceledException)
             {
                 if (acquired)
-                    ReleaseSlot();
+                    slots.Release();
                 break;
             }
             catch (Exception e)
@@ -180,81 +169,17 @@ public class TaskBalancer : ITaskBalancer
                 _logger.LogError(e, "[TaskBalancer] ExecuteLoop iteration failed");
 
                 if (acquired)
-                    ReleaseSlot();
+                    slots.Release();
 
                 failed = true;
             }
         }
 
         // Graceful drain: wait until every executing task has completed.
-        Task? drainTask = null;
-        int remaining;
-
-        lock (activeGate)
-        {
-            draining = true;
-            remaining = activeCount;
-
-            if (remaining > 0)
-                drainTask = drained.Task;
-        }
-
+        var drain = slots.Drain(out var remaining);
         _logger.LogInformation("[TaskBalancer] Draining {Count} executing tasks...", remaining);
-
-        if (drainTask != null)
-            await drainTask;
-
+        await drain;
         _logger.LogInformation("[TaskBalancer] Drained");
-
-        return;
-
-        async Task AcquireSlot(CancellationToken token)
-        {
-            while (true)
-            {
-                Task wait;
-
-                lock (activeGate)
-                {
-                    var limit = Math.Max(1, _config.Value.ConcurrentTasks);
-
-                    if (activeCount < limit)
-                    {
-                        activeCount++;
-                        return;
-                    }
-
-                    wait = slotAvailable.Task;
-                }
-
-                await wait.WaitAsync(token);
-            }
-        }
-
-        void ReleaseSlot()
-        {
-            lock (activeGate)
-            {
-                activeCount--;
-                SignalSlotLocked();
-
-                if (activeCount == 0 && draining)
-                    drained.TrySetResult();
-            }
-        }
-
-        void SignalSlotLocked()
-        {
-            var previous = slotAvailable;
-            slotAvailable = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-            previous.TrySetResult();
-        }
-
-        int GetFreeSlots()
-        {
-            lock (activeGate)
-                return Math.Max(0, Math.Max(1, _config.Value.ConcurrentTasks) - activeCount);
-        }
 
         async Task Execute(TaskEntry entry)
         {
@@ -269,7 +194,7 @@ public class TaskBalancer : ITaskBalancer
             try
             {
                 _logger.LogTrace("[TaskBalancer] Executing task, free handles: {Count}, taskId: {TaskId}",
-                    GetFreeSlots(),
+                    slots.GetFreeSlots(),
                     entry.Task.Id);
 
                 await entry.Task.Execute();
@@ -295,7 +220,7 @@ public class TaskBalancer : ITaskBalancer
             }
             finally
             {
-                ReleaseSlot();
+                slots.Release();
                 TaskBalancerTelemetry.Executed.Add(1);
 
                 if (success)
