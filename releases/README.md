@@ -57,6 +57,7 @@ A game stands on a release, not on a random commit, and gets the list of what to
 | [0.28.0](0.28.0.md) | 2026-12-25 | Forked Unity built-in packages (`rp.core`, `rp.universal`, `ugui`) updated to `7000.0.0b2`, `7000.0.0b2` WebGL measurements, `IClientTelemetrySwitch` enabled by default | Yes: Unity `7000.0.0b2`, clean up manual WebGL ICU/`icudt.dat` workarounds, check `IClientTelemetrySwitch` default |
 | [0.28.1](0.28.1.md) | 2026-12-25 | `webgl-cut/repack.py` Unity `7000.0.0*` support and `drop_data` / `drop_builtin_resources` options | No |
 | [0.29.0](0.29.0.md) | 2026-12-25 | Roslyn analyzers `FWR010`–`FWR015` + code fixes, WebGL IL2CPP hot paths & span WebRTC framing, `rendering` & `playtest` modules, `fw-inspect`, `perf-gate`, telemetry cohorts | Yes: `FWR010`–`FWR015` warnings, `ReadOnlySpan<byte>` WebRTC APIs, optional `rendering` module |
+| [0.30.0](0.30.0.md) | 2026-12-29 | State transactions, deploy cleanup, lobbies, reconnects, telemetry, match metrics, content loading, platform saves and Unity graphics settings | Check ASP.NET Core 10.0.16+, gateway handlers, lobby ids, query keys, playtest initializers and save loading |
 
 ## Versions
 
