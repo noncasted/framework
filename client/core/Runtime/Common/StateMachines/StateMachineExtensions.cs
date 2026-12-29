@@ -14,10 +14,8 @@ public static class StateMachineExtensions
         public void View(IStateHandle stateHandle, Action<IReadOnlyLifetime, T> listener) => property.View(stateHandle.Lifetime, listener);
     }
 
-    /// <summary>
-    /// Exits the state when <paramref name="lifetime"/> terminates, for example when an external object
-    /// the state works with is destroyed. The subscription lives while the state is active.
-    /// </summary>
+    // Exits the state when lifetime terminates, for example when an external object
+    // the state works with is destroyed. The subscription lives while the state is active.
     public static void ExitOnTermination(this IStateHandle stateHandle, IReadOnlyLifetime lifetime)
     {
         Action exit = stateHandle.Exit;

@@ -5,7 +5,7 @@ namespace Internal;
 // Measurements of the offset between the engine frames and the profiler frames, in Play Mode.
 internal sealed class ProfilerFrameOffsets
 {
-    /// <summary>How many offset measurements to keep, to take the median and not drift on an outlier.</summary>
+    // How many offset measurements to keep, to take the median and not drift on an outlier.
     private const int OffsetSamples = 32;
 
     private readonly List<int> _offsets = new();
@@ -23,11 +23,9 @@ internal sealed class ProfilerFrameOffsets
             _offsets.RemoveAt(0);
     }
 
-    /// <summary>
-    /// Offset between <see cref="Time.frameCount"/> and the profiler frame counter. Takes the median
-    /// of accumulated measurements: a single measurement can be off by a frame if the profiler callback
-    /// arrived after the engine had already started the next frame.
-    /// </summary>
+    // Offset between Time.frameCount and the profiler frame counter. Takes the median
+    // of accumulated measurements: a single measurement can be off by a frame if the profiler callback
+    // arrived after the engine had already started the next frame.
     public bool TryGetOffset(out int offset)
     {
         offset = 0;

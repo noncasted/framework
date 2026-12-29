@@ -3,28 +3,26 @@ using System.Collections.Generic;
 
 namespace Internal;
 
-/// <summary>
-/// Flat representation of the trace for serialization: JsonUtility cannot handle recursive
-/// structures, so the tree is stored as a list with parent references.
-/// </summary>
+// Flat representation of the trace for serialization: JsonUtility cannot handle recursive
+// structures, so the tree is stored as a list with parent references.
 [Serializable]
 public class ProfilerTraceData
 {
     public string Name;
 
-    /// <summary>Timestamp in the file name. The frame dump next to the trace is found by it.</summary>
+    // Timestamp in the file name. The frame dump next to the trace is found by it.
     public string Id;
 
     public string StartedAt;
     public double DurationMs;
     public int Frames;
 
-    /// <summary>First and last engine frame the trace took. Absolute.</summary>
+    // First and last engine frame the trace took. Absolute.
     public int StartFrame;
 
     public int EndFrame;
 
-    /// <summary>Trace bounds by the profiler clock, ns.</summary>
+    // Trace bounds by the profiler clock, ns.
     public long StartNs;
 
     public long EndNs;

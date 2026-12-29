@@ -3,9 +3,7 @@ using System.Collections.Generic;
 
 namespace Internal;
 
-/// <summary>
-/// Snapshot of the alive lifetime tree by primary parent, built once per graph sync.
-/// </summary>
+// Snapshot of the alive lifetime tree by primary parent, built once per graph sync.
 internal sealed class LifetimeTree
 {
     public LifetimeTree(IReadOnlyDictionary<int, LifetimeRecord> alive)

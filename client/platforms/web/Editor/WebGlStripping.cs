@@ -3,11 +3,9 @@ using Unity.Web.Stripping.Editor;
 
 namespace Internal;
 
-/// <summary>
-///     Makes the submodule stripping of the Web Stripping Tool run after a WebGL build: the package skips it
-///     silently when its settings are not loaded yet (batchmode) or the post-build flag is off.
-///     The active settings asset belongs to the game (the project settings of the package).
-/// </summary>
+// Makes the submodule stripping of the Web Stripping Tool run after a WebGL build: the package skips it
+// silently when its settings are not loaded yet (batchmode) or the post-build flag is off.
+// The active settings asset belongs to the game (the project settings of the package).
 public static class WebGlStripping
 {
     public static void Require()

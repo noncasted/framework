@@ -3,10 +3,8 @@ using UnityEngine;
 
 namespace Global.UI;
 
-/// <summary>
-/// Base inspector for the design layouts. Keeps the common blocks (fit, pivot, refresh, padding)
-/// identical between the container and the grid, and fixes the order of the sections.
-/// </summary>
+// Base inspector for the design layouts. Keeps the common blocks (fit, pivot, refresh, padding)
+// identical between the container and the grid, and fixes the order of the sections.
 internal abstract class DesignLayoutEditor : Editor
 {
     private static readonly GUIContent[] FitOptions =
@@ -34,10 +32,10 @@ internal abstract class DesignLayoutEditor : Editor
 
     protected abstract string MainSectionTitle { get; }
 
-    /// <summary>Everything that is specific to the concrete layout. Drawn first, right after the script field.</summary>
+    // Everything that is specific to the concrete layout. Drawn first, right after the script field.
     protected abstract void DrawLayoutSection();
 
-    /// <summary>The two container fit properties, in width then height order.</summary>
+    // The two container fit properties, in width then height order.
     protected abstract void DrawFitSection();
 
     protected virtual void OnEnable()

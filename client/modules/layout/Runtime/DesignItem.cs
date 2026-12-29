@@ -2,10 +2,8 @@ using UnityEngine;
 
 namespace Global.UI;
 
-/// <summary>
-/// Optional per child settings for <see cref="DesignContainer"/>.
-/// Without it a child takes its own size (or a weight of 1 in <see cref="DesignMainAxisMode.Fill"/>).
-/// </summary>
+// Optional per child settings for DesignContainer.
+// Without it a child takes its own size (or a weight of 1 in DesignMainAxisMode.Fill).
 [DisallowMultipleComponent]
 public class DesignItem : MonoBehaviour
 {

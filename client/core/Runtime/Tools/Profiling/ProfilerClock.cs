@@ -2,14 +2,12 @@ using Unity.Profiling.LowLevel.Unsafe;
 
 namespace Internal;
 
-/// <summary>
-/// Unity profiler clock. With it trace spans are placed on the same frames the
-/// profiler recorded: frame numbers on the two sides do not match (the profiler
-/// counts its own and skips those that were not recorded), but the time is shared.
-/// </summary>
+// Unity profiler clock. With it trace spans are placed on the same frames the
+// profiler recorded: frame numbers on the two sides do not match (the profiler
+// counts its own and skips those that were not recorded), but the time is shared.
 public static class ProfilerClock
 {
-    /// <summary>Current profiler clock time in nanoseconds. 0 if the build has no profiler.</summary>
+    // Current profiler clock time in nanoseconds. 0 if the build has no profiler.
     public static long NowNs()
     {
 #if ENABLE_PROFILER

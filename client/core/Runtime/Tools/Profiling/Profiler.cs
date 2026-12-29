@@ -34,13 +34,13 @@ public class Profiler : IProfiler
 
     public double ElapsedMs => _watch.Elapsed.TotalMilliseconds;
 
-    /// <summary>Engine frame the trace started on. Absolute.</summary>
+    // Engine frame the trace started on. Absolute.
     public int StartFrame => _startFrame;
 
-    /// <summary>Frames since the trace start. Shows whether a span waited for frames or computed.</summary>
+    // Frames since the trace start. Shows whether a span waited for frames or computed.
     public int ElapsedFrames => Time.frameCount - _startFrame;
 
-    /// <summary>The closed trace as it was saved. Null until <see cref="Finish"/>.</summary>
+    // The closed trace as it was saved. Null until Finish.
     public ProfilerTraceData Final { get; private set; }
 
     public IProfilerScope CreateScope(string name)
@@ -79,11 +79,9 @@ public class Profiler : IProfiler
         return Flatten();
     }
 
-    /// <summary>
-    /// The trace as it is now, while it goes on: changes nothing in it, so what <see cref="Finish"/> saves is the same with
-    /// or without a snapshot. Open spans have the duration so far and are <see cref="ProfilerSpanData.Unfinished"/>; a
-    /// parent does not cover its children yet, that is done once, at the finish.
-    /// </summary>
+    // The trace as it is now, while it goes on: changes nothing in it, so what Finish saves is the same with
+    // or without a snapshot. Open spans have the duration so far and are ProfilerSpanData.Unfinished; a
+    // parent does not cover its children yet, that is done once, at the finish.
     public ProfilerTraceData Snapshot()
     {
         return Flatten();

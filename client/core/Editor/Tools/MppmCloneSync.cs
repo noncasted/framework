@@ -11,19 +11,14 @@ using Debug = UnityEngine.Debug;
 
 namespace Internal;
 
-/// <summary>
-/// Workaround for two Multiplayer Play Mode (6000.7) bugs for clones with Keep Active.
-///
-/// Main editor: the "clone connected" flag lives in SessionState, but System.Text.Json does not write
-/// fields, so it is reset after every domain reload. A clone reports itself once per
-/// process, so the scenario deploy waits for it forever. Before the reload we remember which clones were
-/// connected, and after the reload restore the flag for those whose process stayed the same.
-///
-/// Clone: the assemblies are shared with the main editor, but the clone does not reload them and keeps
-/// running old code. We watch ScriptAssemblies and reload the domain outside Play.
-///
-/// MPPM is internal, so everything goes through reflection: if the API changes, the script silently turns off.
-/// </summary>
+// Workaround for two Multiplayer Play Mode (6000.7) bugs for clones with Keep Active.
+// Main editor: the "clone connected" flag lives in SessionState, but System.Text.Json does not write
+// fields, so it is reset after every domain reload. A clone reports itself once per
+// process, so the scenario deploy waits for it forever. Before the reload we remember which clones were
+// connected, and after the reload restore the flag for those whose process stayed the same.
+// Clone: the assemblies are shared with the main editor, but the clone does not reload them and keeps
+// running old code. We watch ScriptAssemblies and reload the domain outside Play.
+// MPPM is internal, so everything goes through reflection: if the API changes, the script silently turns off.
 [InitializeOnLoad]
 [NoAutoStaticsCleanup]
 public static class MppmCloneSync

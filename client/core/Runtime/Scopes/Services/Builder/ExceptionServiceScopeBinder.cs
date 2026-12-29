@@ -3,10 +3,8 @@ using UnityEngine;
 
 namespace Internal;
 
-/// <summary>
-/// Binder of a scope without its own scene: there is nowhere to move objects, so any attempt is
-/// a scope configuration error.
-/// </summary>
+// Binder of a scope without its own scene: there is nowhere to move objects, so any attempt is
+// a scope configuration error.
 public class ExceptionServiceScopeBinder : IServiceScopeBinder
 {
     private readonly string _scopeName;

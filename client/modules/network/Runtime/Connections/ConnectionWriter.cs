@@ -51,19 +51,15 @@ public class ConnectionWriter : IConnectionWriter
         run.SendLoop().NoAwait();
     }
 
-    /// <summary>
-    /// Connection loss: no more responses will arrive, so pending requests complete
-    /// immediately instead of on timeout. The send queue stops, there is no socket to write to.
-    /// </summary>
+    // Connection loss: no more responses will arrive, so pending requests complete
+    // immediately instead of on timeout. The send queue stops, there is no socket to write to.
     private void OnClosed(SocketCloseInfo info)
     {
         Close();
     }
 
-    /// <summary>
-    /// The socket of this run never opened (NetworkConnection.Run: its Connect failed): the connection is closed
-    /// as after a loss, so a caller that checks <see cref="IsClosed"/> opens it again instead of taking it alive.
-    /// </summary>
+    // The socket of this run never opened (NetworkConnection.Run: its Connect failed): the connection is closed
+    // as after a loss, so a caller that checks IsClosed opens it again instead of taking it alive.
     public void Close()
     {
         if (_run == null)

@@ -1,12 +1,10 @@
 namespace Internal;
 
-/// <summary>
-/// Menu of the framework tools: one folder at the end of Tools, after the items of the game (default priority
-/// 1000), split by area. A submenu takes the priority of its first item and a gap over 10 draws a separator,
-/// so every item of the folder uses the priorities below. Menu attributes take constants only: the paths are
-/// composed here. Assemblies without a reference to the editor assembly (the runtime <c>ColorCatalog.Refresh</c>,
-/// the tests) repeat the path and the priority.
-/// </summary>
+// Menu of the framework tools: one folder at the end of Tools, after the items of the game (default priority
+// 1000), split by area. A submenu takes the priority of its first item and a gap over 10 draws a separator,
+// so every item of the folder uses the priorities below. Menu attributes take constants only: the paths are
+// composed here. Assemblies without a reference to the editor assembly (the runtime ColorCatalog.Refresh,
+// the tests) repeat the path and the priority.
 public static class FrameworkMenu
 {
     public const string Root = "Tools/Framework/";

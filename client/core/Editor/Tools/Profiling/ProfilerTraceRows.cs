@@ -125,11 +125,9 @@ internal sealed class ProfilerTraceRows
         }
     }
 
-    /// <summary>
-    /// An expanded trace is about a hundred rows, and in a vertical scroll the waterfall
-    /// cannot be read: the overall picture of the run is lost. So rows shrink to fit
-    /// the window height as long as it stays readable.
-    /// </summary>
+    // An expanded trace is about a hundred rows, and in a vertical scroll the waterfall
+    // cannot be read: the overall picture of the run is lost. So rows shrink to fit
+    // the window height as long as it stays readable.
     private float FitRowHeight(int count)
     {
         if (count <= 0)
@@ -153,10 +151,8 @@ internal sealed class ProfilerTraceRows
         Rebuild();
     }
 
-    /// <summary>
-    /// Default state: the trace opens collapsed, then it is expanded
-    /// along the stages that turned out to be long.
-    /// </summary>
+    // Default state: the trace opens collapsed, then it is expanded
+    // along the stages that turned out to be long.
     private void CollapseSpans()
     {
         _collapsed.Clear();

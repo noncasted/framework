@@ -28,10 +28,8 @@ public class ServiceScopeSceneLoader
         return result;
     }
 
-    /// <summary>
-    /// An empty container for the scope objects: there is no need to load a scene asset for it,
-    /// it is unloaded together with the other scenes of the scope.
-    /// </summary>
+    // An empty container for the scope objects: there is no need to load a scene asset for it,
+    // it is unloaded together with the other scenes of the scope.
     public ILoadedScene Create(string name)
     {
         var scene = SceneManager.CreateScene(name, new CreateSceneParameters(LocalPhysicsMode.None));

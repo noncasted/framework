@@ -7,10 +7,8 @@ using UnityEngine;
 
 namespace Internal;
 
-/// <summary>
-/// Traces are written to disk: measuring happens in Play mode, but we view it in the editor window
-/// after exiting, when domain objects are already dead.
-/// </summary>
+// Traces are written to disk: measuring happens in Play mode, but we view it in the editor window
+// after exiting, when domain objects are already dead.
 [NoAutoStaticsCleanup]
 public static class ProfilerTraceStorage
 {
@@ -22,20 +20,16 @@ public static class ProfilerTraceStorage
 
     public static ProfilerTraceData Last { get; private set; }
 
-    /// <summary>File of the last saved trace. Needed by the editor frame capture: it writes the dump next to it.</summary>
+    // File of the last saved trace. Needed by the editor frame capture: it writes the dump next to it.
     public static string LastPath { get; private set; }
 
-    /// <summary>
-    /// The run happens on freshly recompiled assemblies and a reset asset cache.
-    /// Set by an editor hook, cleared after the first saved trace.
-    /// </summary>
+    // The run happens on freshly recompiled assemblies and a reset asset cache.
+    // Set by an editor hook, cleared after the first saved trace.
     public static bool ColdDomain { get; private set; }
 
-    /// <summary>
-    /// Traces are stored next to the project, in client/traces: it is more convenient to view them where
-    /// the code is, rather than in persistentDataPath. A player has no project folder -
-    /// there we fall back to persistentDataPath.
-    /// </summary>
+    // Traces are stored next to the project, in client/traces: it is more convenient to view them where
+    // the code is, rather than in persistentDataPath. A player has no project folder -
+    // there we fall back to persistentDataPath.
     public static string Directory
     {
         get
@@ -48,11 +42,9 @@ public static class ProfilerTraceStorage
         }
     }
 
-    /// <summary>
-    /// Where the window looks for traces. In the editor it is both the project folder and the player directory:
-    /// persistentDataPath in the editor points exactly where a build with the same
-    /// company/product writes, so traces from a build show up in the same window.
-    /// </summary>
+    // Where the window looks for traces. In the editor it is both the project folder and the player directory:
+    // persistentDataPath in the editor points exactly where a build with the same
+    // company/product writes, so traces from a build show up in the same window.
     public static IReadOnlyList<string> SearchDirectories
     {
         get
@@ -135,11 +127,9 @@ public static class ProfilerTraceStorage
         return JsonUtility.FromJson<ProfilerTraceData>(File.ReadAllText(path));
     }
 
-    /// <summary>
-    /// The profiler sample dump lies next to the trace and is named by its timestamp:
-    /// it is heavy, and there is no reason to carry it inside the trace itself - the window reads it only
-    /// when a scope is actually inspected.
-    /// </summary>
+    // The profiler sample dump lies next to the trace and is named by its timestamp:
+    // it is heavy, and there is no reason to carry it inside the trace itself - the window reads it only
+    // when a scope is actually inspected.
     public static string FramesPath(string tracePath)
     {
         if (string.IsNullOrEmpty(tracePath))
@@ -154,7 +144,7 @@ public static class ProfilerTraceStorage
         return Path.Combine(directory, $"frames_{name.Substring("trace_".Length)}.json");
     }
 
-    /// <summary>Only our own traces are cleaned, there is no reason to touch the player directory.</summary>
+    // Only our own traces are cleaned, there is no reason to touch the player directory.
     public static void Clear()
     {
         Last = null;

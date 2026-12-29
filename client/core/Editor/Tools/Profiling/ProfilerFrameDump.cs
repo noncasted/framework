@@ -13,10 +13,8 @@ internal static class ProfilerFrameDump
     private const int MaxSamplesPerFrame = 1500;
     private const int MaxFrames = 900;
 
-    /// <summary>
-    /// Overall cap for the dump. Loading takes over a thousand frames, and without it a single run
-    /// with deep profiling puts a hundred megabytes into traces.
-    /// </summary>
+    // Overall cap for the dump. Loading takes over a thousand frames, and without it a single run
+    // with deep profiling puts a hundred megabytes into traces.
     private const int MaxTotalSamples = 150_000;
 
     public static ProfilerFramesData Capture(ProfilerTraceData trace, ProfilerFrameOffsets offsets)
@@ -85,10 +83,8 @@ internal static class ProfilerFrameDump
         return frames;
     }
 
-    /// <summary>
-    /// What is missing from the dump. A silently truncated dump is worse than a missing one: from it
-    /// people conclude there is nothing heavy in loading, when the heavy part simply was not recorded.
-    /// </summary>
+    // What is missing from the dump. A silently truncated dump is worse than a missing one: from it
+    // people conclude there is nothing heavy in loading, when the heavy part simply was not recorded.
     private static string Describe(ProfilerFramesData frames)
     {
         if (string.IsNullOrEmpty(frames.Warning) == false)
@@ -157,10 +153,8 @@ internal static class ProfilerFrameDump
         }
     }
 
-    /// <summary>
-    /// Depth-first traversal of the frame tree. The root is not written to the dump: it is a service node
-    /// "whole frame", its numbers are already in <see cref="ProfilerFrameData.DurationMs"/>.
-    /// </summary>
+    // Depth-first traversal of the frame tree. The root is not written to the dump: it is a service node
+    // "whole frame", its numbers are already in ProfilerFrameData.DurationMs.
     private static void Append(
         HierarchyFrameDataView view,
         int id,

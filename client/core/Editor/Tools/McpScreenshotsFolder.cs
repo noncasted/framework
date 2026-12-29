@@ -2,11 +2,9 @@ using UnityEditor;
 
 namespace Internal;
 
-/// <summary>
-/// MCP for Unity writes screenshots to "Assets/Screenshots" by default, which pollutes the
-/// asset database with imported PNGs. The folder is stored in per-user EditorPrefs, so it is
-/// re-applied on every project load to keep it out of Assets.
-/// </summary>
+// MCP for Unity writes screenshots to "Assets/Screenshots" by default, which pollutes the
+// asset database with imported PNGs. The folder is stored in per-user EditorPrefs, so it is
+// re-applied on every project load to keep it out of Assets.
 [InitializeOnLoad]
 public static class McpScreenshotsFolder
 {

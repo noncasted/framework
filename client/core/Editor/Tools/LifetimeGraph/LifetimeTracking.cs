@@ -4,10 +4,8 @@ using UnityEditor;
 
 namespace Internal;
 
-/// <summary>
-/// Main-thread model of alive lifetimes, fed by <see cref="LifetimeAnalytics"/>.
-/// Drains every editor update even when the graph window is closed, so the queue never grows.
-/// </summary>
+// Main-thread model of alive lifetimes, fed by LifetimeAnalytics.
+// Drains every editor update even when the graph window is closed, so the queue never grows.
 [InitializeOnLoad]
 [NoAutoStaticsCleanup]
 public static class LifetimeTracking

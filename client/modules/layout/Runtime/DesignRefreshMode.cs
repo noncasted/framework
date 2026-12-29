@@ -2,11 +2,11 @@ namespace Global.UI;
 
 public enum DesignRefreshMode
 {
-    /// <summary>Rebuild when the container, its children or their sizes change.</summary>
+    // Rebuild when the container, its children or their sizes change.
     OnChange,
 
     EveryFrame,
 
-    /// <summary>Rebuild only on an explicit <c>Rebuild()</c> call (still previews in the editor).</summary>
+    // Rebuild only on an explicit Rebuild() call (still previews in the editor).
     Manual
 }

@@ -7,10 +7,8 @@ public static class ProfilerExtensions
 {
     extension(IProfilerScope parent)
     {
-        /// <summary>
-        /// Measures a nested operation on a specific scope, without the stack: needed where
-        /// operations start in parallel (WhenAll) and stack nesting cannot be built.
-        /// </summary>
+        // Measures a nested operation on a specific scope, without the stack: needed where
+        // operations start in parallel (WhenAll) and stack nesting cannot be built.
         public async UniTask Measure(string name, UniTask task)
         {
             var scope = parent.Child(name);
@@ -41,7 +39,7 @@ public static class ProfilerExtensions
             }
         }
 
-        /// <summary>Same, but the task is created already under the started scope.</summary>
+        // Same, but the task is created already under the started scope.
         public async UniTask Measure(string name, Func<UniTask> factory)
         {
             var scope = parent.Child(name);
@@ -72,11 +70,9 @@ public static class ProfilerExtensions
             }
         }
 
-        /// <summary>
-        /// Measures a step inside which unrelated code is measured: for the duration of the wait the span
-        /// is made current, so nested measurements go into it rather than into the scope's stage.
-        /// Suitable only for a linear chain - siblings running in parallel would nest here too.
-        /// </summary>
+        // Measures a step inside which unrelated code is measured: for the duration of the wait the span
+        // is made current, so nested measurements go into it rather than into the scope's stage.
+        // Suitable only for a linear chain - siblings running in parallel would nest here too.
         public async UniTask MeasureNested(string name, Func<UniTask> factory)
         {
             var scope = parent.Child(name);
@@ -113,10 +109,8 @@ public static class ProfilerExtensions
             }
         }
 
-        /// <summary>
-        /// Closes an already open span when the task finishes: for measurements that
-        /// open in one place and finish in another.
-        /// </summary>
+        // Closes an already open span when the task finishes: for measurements that
+        // open in one place and finish in another.
         public async UniTask Track(UniTask task)
         {
             try

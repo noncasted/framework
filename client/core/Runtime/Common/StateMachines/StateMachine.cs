@@ -57,10 +57,8 @@ public class StateMachine : IStateMachine
         return CanInterrupt(_currentState, state);
     }
 
-    /// <summary>
-    /// Whether <paramref name="next"/> may interrupt the running <paramref name="current"/>. Always by default:
-    /// priorities are resolved only by the queue. A specific object's machine narrows the rule.
-    /// </summary>
+    // Whether next may interrupt the running current. Always by default:
+    // priorities are resolved only by the queue. A specific object's machine narrows the rule.
     protected virtual bool CanInterrupt(IState current, IState next)
     {
         return true;
@@ -86,10 +84,8 @@ public class StateMachine : IStateMachine
         return new StateHandle(state, this, lifetime);
     }
 
-    /// <summary>
-    /// An explicit restart of the current state: the lifetime of the previous entry ends, a new one is issued.
-    /// <see cref="Exited"/> is not raised, otherwise a waiting state could enter between the exit and the entry.
-    /// </summary>
+    // An explicit restart of the current state: the lifetime of the previous entry ends, a new one is issued.
+    // Exited is not raised, otherwise a waiting state could enter between the exit and the entry.
     public IStateHandle RestartHandle(IState state)
     {
         if (state != _currentState)

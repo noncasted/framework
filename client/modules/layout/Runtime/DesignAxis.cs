@@ -1,6 +1,6 @@
 namespace Global.UI;
 
-/// <summary>Direction the container lays its children out in.</summary>
+// Direction the container lays its children out in.
 public enum DesignAxis
 {
     Horizontal,

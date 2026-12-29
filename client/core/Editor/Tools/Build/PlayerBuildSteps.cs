@@ -7,22 +7,17 @@ using UnityEditor.Build.Reporting;
 
 namespace Internal;
 
-/// <summary>
-///     Runs the project <see cref="IPlayerBuildStep" />s around a player build: <see cref="IPlayerBuildStep.BeforeBuild" />
-///     in the order of the full type names, then the build, then <see cref="IPlayerBuildStep.AfterBuild" /> in reverse
-///     order. Not tied to a platform: the build entry point of a platform (<c>Internal.WebGlBuild</c>) wraps its whole
-///     build in <see cref="Run" /> and turns a failure into the batchmode exit code.
-/// </summary>
+// Runs the project IPlayerBuildSteps around a player build: IPlayerBuildStep.BeforeBuild
+// in the order of the full type names, then the build, then IPlayerBuildStep.AfterBuild in reverse
+// order. Not tied to a platform: the build entry point of a platform (Internal.WebGlBuild) wraps its whole
+// build in Run and turns a failure into the batchmode exit code.
 public static class PlayerBuildSteps
 {
     private static readonly ILog _log = Logs.Of(typeof(PlayerBuildSteps));
 
-    /// <returns>The report of <paramref name="build" />.</returns>
-    /// <exception cref="AggregateException">More than one of the build and the steps threw.</exception>
-    /// <remarks>
-    ///     An exception of the build or of a step is rethrown only after every started step got its
-    ///     <see cref="IPlayerBuildStep.AfterBuild" />.
-    /// </remarks>
+    // Multiple failures are reported together in an AggregateException.
+    // An exception of the build or of a step is rethrown only after every started step got its
+    // IPlayerBuildStep.AfterBuild.
     public static BuildReport Run(BuildTarget target, Func<BuildReport> build)
     {
         var steps = Find();

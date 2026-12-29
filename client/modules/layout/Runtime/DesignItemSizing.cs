@@ -1,17 +1,17 @@
 namespace Global.UI;
 
-/// <summary>Per child override of the size it takes along the layout axis.</summary>
+// Per child override of the size it takes along the layout axis.
 public enum DesignItemSizing
 {
-    /// <summary>Keep the size the child already has.</summary>
+    // Keep the size the child already has.
     Preferred,
 
-    /// <summary>Take a fraction (0..1) of the container size.</summary>
+    // Take a fraction (0..1) of the container size.
     Percent,
 
-    /// <summary>Share the free space with other weighted items. Used by <see cref="DesignMainAxisMode.Fill"/>.</summary>
+    // Share the free space with other weighted items. Used by DesignMainAxisMode.Fill.
     Weight,
 
-    /// <summary>The child is not laid out at all.</summary>
+    // The child is not laid out at all.
     Ignore
 }

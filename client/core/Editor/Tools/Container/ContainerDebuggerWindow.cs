@@ -5,10 +5,8 @@ using UnityEngine.UIElements;
 
 namespace Internal;
 
-/// <summary>
-/// Read-only view of live containers. Data comes only from
-/// <see cref="ContainerRegistryDebug"/> / <see cref="IContainerDiagnostics"/>.
-/// </summary>
+// Read-only view of live containers. Data comes only from
+// ContainerRegistryDebug / IContainerDiagnostics.
 public class ContainerDebuggerWindow : EditorWindow
 {
     private static readonly ILog _log = Logs.Of<ContainerDebuggerWindow>();

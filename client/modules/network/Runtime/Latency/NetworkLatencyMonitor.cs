@@ -4,14 +4,12 @@ using Shared;
 
 namespace Internal;
 
-/// <summary>
-/// Measures a session: the round trip to the backend (ping), the loop to every other client through the backend
-/// split into the local leg and the leg of the other client (see SharedSessionLatency), the frame time (the
-/// writer sends once a frame and a received message is applied in the frame it arrives) and the traffic.
-/// Logged every few seconds; shown by NetworkLatencyOverlay of Internal.Network.Overlay while IsMeasuring. In a
-/// P2P match (IPeerMatch) the session is on the client of the host: the probes go through the host, so the host
-/// shows the legs to its guests, a guest its leg to the host and the loops to the other guests through the host.
-/// </summary>
+// Measures a session: the round trip to the backend (ping), the loop to every other client through the backend
+// split into the local leg and the leg of the other client (see SharedSessionLatency), the frame time (the
+// writer sends once a frame and a received message is applied in the frame it arrives) and the traffic.
+// Logged every few seconds; shown by NetworkLatencyOverlay of Internal.Network.Overlay while IsMeasuring. In a
+// P2P match (IPeerMatch) the session is on the client of the host: the probes go through the host, so the host
+// shows the legs to its guests, a guest its leg to the host and the loops to the other guests through the host.
 public class NetworkLatencyMonitor : INetworkLatencyMonitor, IScopeSetup
 {
     public NetworkLatencyMonitor(

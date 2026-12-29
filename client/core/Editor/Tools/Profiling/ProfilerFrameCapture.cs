@@ -6,25 +6,20 @@ using UnityEngine;
 
 namespace Internal;
 
-/// <summary>
-/// Pulls from the Unity profiler the samples of the frames covered by the trace and stores them
-/// next to it as a separate file. Works only in the editor: per-frame data lives
-/// in the profiler ring buffer, which the runtime cannot reach.
-///
-/// The profiler numbers frames with its own counter that does not match <see cref="Time.frameCount"/>,
-/// so frames are looked up by time - see <see cref="ProfilerFrameRange.TryResolveRange"/>.
-/// </summary>
+// Pulls from the Unity profiler the samples of the frames covered by the trace and stores them
+// next to it as a separate file. Works only in the editor: per-frame data lives
+// in the profiler ring buffer, which the runtime cannot reach.
+// The profiler numbers frames with its own counter that does not match Time.frameCount,
+// so frames are looked up by time - see ProfilerFrameRange.TryResolveRange.
 [InitializeOnLoad]
 [NoAutoStaticsCleanup]
 public static class ProfilerFrameCapture
 {
     private const string EnabledKey = "Internal.Profiler.CaptureFrames";
 
-    /// <summary>
-    /// How many editor ticks to wait for the profiler to catch up with the trace tail. The last loading
-    /// frames get into the buffer only after the trace has closed, and the heaviest of
-    /// them are exactly the tail ones.
-    /// </summary>
+    // How many editor ticks to wait for the profiler to catch up with the trace tail. The last loading
+    // frames get into the buffer only after the trace has closed, and the heaviest of
+    // them are exactly the tail ones.
     private const int TailTicks = 30;
 
     private static readonly ProfilerFrameOffsets _offsets = new();
@@ -44,11 +39,9 @@ public static class ProfilerFrameCapture
         StartRecording();
     }
 
-    /// <summary>
-    /// Frame capture keeps the profiler recording, and its buffer takes gigabytes, so it is off until
-    /// requested. The request lives in the session: it survives a domain reload and ends with the editor.
-    /// Turning it off stops the recording and releases the buffer.
-    /// </summary>
+    // Frame capture keeps the profiler recording, and its buffer takes gigabytes, so it is off until
+    // requested. The request lives in the session: it survives a domain reload and ends with the editor.
+    // Turning it off stops the recording and releases the buffer.
     public static bool Enabled => SessionState.GetBool(EnabledKey, false);
 
     public static void SetEnabled(bool enabled)
@@ -70,11 +63,9 @@ public static class ProfilerFrameCapture
         StartRecording();
     }
 
-    /// <summary>
-    /// While requested, recording is kept on in advance, already in Edit Mode: if it is enabled on
-    /// entering Play Mode, the first frames of the run - the heaviest ones - do not get into the buffer,
-    /// the profiler takes a couple of frames to start.
-    /// </summary>
+    // While requested, recording is kept on in advance, already in Edit Mode: if it is enabled on
+    // entering Play Mode, the first frames of the run - the heaviest ones - do not get into the buffer,
+    // the profiler takes a couple of frames to start.
     private static void StartRecording()
     {
         if (Enabled && ProfilerDriver.enabled == false)
@@ -89,11 +80,9 @@ public static class ProfilerFrameCapture
         _offsets.Add(frameIndex - Time.frameCount);
     }
 
-    /// <summary>
-    /// Frames cannot be captured right here: the trace closes mid-frame, and neither that frame nor
-    /// a couple of previous ones have landed in the profiler buffer yet. So we wait until the profiler
-    /// catches up to the end of the trace, and only then read.
-    /// </summary>
+    // Frames cannot be captured right here: the trace closes mid-frame, and neither that frame nor
+    // a couple of previous ones have landed in the profiler buffer yet. So we wait until the profiler
+    // catches up to the end of the trace, and only then read.
     private static void OnTraceSaved(ProfilerTraceData trace)
     {
         if (Enabled == false)
@@ -153,7 +142,7 @@ public static class ProfilerFrameCapture
         ProfilerTraceStorage.Saved -= OnTraceSaved;
     }
 
-    /// <summary>The last recorded frame covered the end of the trace - nothing more to wait for.</summary>
+    // The last recorded frame covered the end of the trace - nothing more to wait for.
     private static bool HasTail(ProfilerTraceData trace)
     {
         if (trace == null || trace.EndNs <= 0L)

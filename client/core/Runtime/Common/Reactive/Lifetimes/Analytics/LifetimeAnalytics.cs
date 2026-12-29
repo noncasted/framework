@@ -10,11 +10,9 @@ using Unity.Scripting.LifecycleManagement;
 
 namespace Internal;
 
-/// <summary>
-/// Editor-only feed of lifetime creation/termination for the Lifetime Graph, installed into
-/// <see cref="LifetimeTracker"/> of Framework.Common on load. Lifetimes can be created on any thread,
-/// so events go through a concurrent queue that the editor drains on the main thread.
-/// </summary>
+// Editor-only feed of lifetime creation/termination for the Lifetime Graph, installed into
+// LifetimeTracker of Framework.Common on load. Lifetimes can be created on any thread,
+// so events go through a concurrent queue that the editor drains on the main thread.
 [NoAutoStaticsCleanup]
 public static class LifetimeAnalytics
 {

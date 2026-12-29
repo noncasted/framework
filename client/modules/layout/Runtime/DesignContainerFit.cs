@@ -1,6 +1,6 @@
 namespace Global.UI;
 
-/// <summary>How the container itself reacts to the size of its content.</summary>
+// How the container itself reacts to the size of its content.
 public enum DesignContainerFit
 {
     None,

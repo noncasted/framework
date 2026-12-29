@@ -6,14 +6,12 @@ using UnityEngine;
 
 namespace Internal;
 
-/// <summary>
-///     Batchmode entry point for CI/deploy scripts:
-///     Unity -quit -batchmode -projectPath client -executeMethod Internal.WebGlBuild.Build
-///     Output goes to client/build (or -buildOutput), with the settings of the active build profile.
-///     The project <see cref="IPlayerBuildStep" />s run around the build (<see cref="PlayerBuildSteps" />), the
-///     content bundles among them (<see cref="ContentBuild" />).
-///     The submodule stripping of the build is required (<see cref="WebGlStripping" />).
-/// </summary>
+// Batchmode entry point for CI/deploy scripts:
+// Unity -quit -batchmode -projectPath client -executeMethod Internal.WebGlBuild.Build
+// Output goes to client/build (or -buildOutput), with the settings of the active build profile.
+// The project IPlayerBuildSteps run around the build (PlayerBuildSteps), the
+// content bundles among them (ContentBuild).
+// The submodule stripping of the build is required (WebGlStripping).
 public static class WebGlBuild
 {
     private const string DefaultOutput = "build";

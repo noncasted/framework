@@ -4,10 +4,8 @@ using Cysharp.Threading.Tasks;
 
 namespace Internal;
 
-/// <summary>
-/// WebSocket implementation for WebGL platform using JavaScript interop.
-/// Uses handler-based architecture with unique IDs for each connection.
-/// </summary>
+// WebSocket implementation for WebGL platform using JavaScript interop.
+// Uses handler-based architecture with unique IDs for each connection.
 public class JsWebSocket : IWebSocket
 {
     private static readonly ILog _log = Logs.Of<JsWebSocket>();

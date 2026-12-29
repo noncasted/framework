@@ -102,11 +102,9 @@ public class DefaultWebSocket : IWebSocket
         await UniTask.SwitchToMainThread();
     }
 
-    /// <summary>
-    /// The receive loop ends on any loss of the connection (a Close frame or a socket error) and reports it.
-    /// The send waits for that and reports 1006 itself only if the loop stays silent: a guarantee that the loss is
-    /// never swallowed, not a second source of the close code.
-    /// </summary>
+    // The receive loop ends on any loss of the connection (a Close frame or a socket error) and reports it.
+    // The send waits for that and reports 1006 itself only if the loop stays silent: a guarantee that the loss is
+    // never swallowed, not a second source of the close code.
     private async UniTaskVoid OnSendFailed(WebSocketException exception)
     {
         await UniTask.SwitchToMainThread();
@@ -127,17 +125,13 @@ public class DefaultWebSocket : IWebSocket
             $"send failed, receive loop silent: {exception.WebSocketErrorCode} {exception.Message}"));
     }
 
-    /// <summary>
-    /// Receiving without the lifetime token: cancelling a pending ReceiveAsync puts ClientWebSocket
-    /// into Aborted, and it can no longer close properly after that. The loop ends either with
-    /// a Close frame or with socket Dispose from <see cref="Shutdown"/>.
-    /// </summary>
-    /// <para>
-    /// The loop runs on the thread pool: ClientWebSocket answers the pings of the server only inside a pending
-    /// ReceiveAsync, so a loop that waited for the main thread between two receives (a long frame, a scene load)
-    /// left the pings unanswered and the server timed the client out. The frames go to the main thread through
-    /// the inbox, in their order.
-    /// </para>
+    // Receiving without the lifetime token: cancelling a pending ReceiveAsync puts ClientWebSocket
+    // into Aborted, and it can no longer close properly after that. The loop ends either with
+    // a Close frame or with socket Dispose from Shutdown.
+    // The loop runs on the thread pool: ClientWebSocket answers the pings of the server only inside a pending
+    // ReceiveAsync, so a loop that waited for the main thread between two receives (a long frame, a scene load)
+    // left the pings unanswered and the server timed the client out. The frames go to the main thread through
+    // the inbox, in their order.
     private async UniTask Receive(IReadOnlyLifetime lifetime)
     {
         await UniTask.SwitchToThreadPool();
@@ -208,10 +202,8 @@ public class DefaultWebSocket : IWebSocket
         await NotifyClosed(closeInfo);
     }
 
-    /// <summary>
-    /// The server sent Close: reply with our own Close frame to complete the handshake.
-    /// CloseOutputAsync does not wait for the peer frame and does not conflict with the receive loop.
-    /// </summary>
+    // The server sent Close: reply with our own Close frame to complete the handshake.
+    // CloseOutputAsync does not wait for the peer frame and does not conflict with the receive loop.
     private async UniTask AcknowledgeClose()
     {
         if (_socket.State != WebSocketState.CloseReceived)
@@ -247,10 +239,8 @@ public class DefaultWebSocket : IWebSocket
         _closed.Invoke(info);
     }
 
-    /// <summary>
-    /// Local termination: send a Close frame if the connection is still alive, and destroy
-    /// the socket. Dispose aborts the pending ReceiveAsync, the receive loop exits without notification.
-    /// </summary>
+    // Local termination: send a Close frame if the connection is still alive, and destroy
+    // the socket. Dispose aborts the pending ReceiveAsync, the receive loop exits without notification.
     private async UniTask Shutdown()
     {
         try

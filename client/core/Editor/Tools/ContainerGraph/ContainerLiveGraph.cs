@@ -7,10 +7,8 @@ using UnityEngine;
 
 namespace Internal;
 
-/// <summary>
-/// Live Graph Toolkit view of <see cref="ContainerRegistryDebug.Roots"/>.
-/// The graph asset is a transient scratch file, not a source of truth.
-/// </summary>
+// Live Graph Toolkit view of ContainerRegistryDebug.Roots.
+// The graph asset is a transient scratch file, not a source of truth.
 [Serializable]
 [Graph(AssetExtension)]
 public sealed class ContainerLiveGraph : Graph

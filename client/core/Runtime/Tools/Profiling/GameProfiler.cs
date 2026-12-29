@@ -4,17 +4,14 @@ using Unity.Scripting.LifecycleManagement;
 
 namespace Internal;
 
-/// <summary>
-/// Access point to the loading trace. Loading stages are spread across static
-/// scope extensions, where the profiler cannot be passed through DI, so the current
-/// trace lives in a static, and nesting is kept by a stack of open scopes.
-///
-/// The stack is correct while the await chain is linear. The big steps of the game (startup, meta, menu, a run) are
-/// stages (<see cref="Stage"/>), the roots of the trace. A record made while the stack is empty (the continuation of
-/// a parallel branch, a request of a session) goes to the last stage opened, even a closed one, and not to the root:
-/// the parent covers it in the trace. A branch that outlives its stage holds its own span and nests into it
-/// explicitly (<see cref="IProfilerScope.Child"/>, <see cref="Ambient"/>): the stage is the next one by then.
-/// </summary>
+// Access point to the loading trace. Loading stages are spread across static
+// scope extensions, where the profiler cannot be passed through DI, so the current
+// trace lives in a static, and nesting is kept by a stack of open scopes.
+// The stack is correct while the await chain is linear. The big steps of the game (startup, meta, menu, a run) are
+// stages (Stage), the roots of the trace. A record made while the stack is empty (the continuation of
+// a parallel branch, a request of a session) goes to the last stage opened, even a closed one, and not to the root:
+// the parent covers it in the trace. A branch that outlives its stage holds its own span and nests into it
+// explicitly (IProfilerScope.Child, Ambient): the stage is the next one by then.
 [AutoStaticsCleanup]
 public static partial class GameProfiler
 {
@@ -23,10 +20,8 @@ public static partial class GameProfiler
 
     public static IProfiler Current { get; private set; }
 
-    /// <summary>
-    /// The first trace of this run of the game: its start. Stays after it finishes, with the traces of the next stages of
-    /// the game going on (<see cref="Profiler.Final"/>). Null until the first <see cref="Begin"/>.
-    /// </summary>
+    // The first trace of this run of the game: its start. Stays after it finishes, with the traces of the next stages of
+    // the game going on (Profiler.Final). Null until the first Begin.
     public static Profiler Startup { get; private set; }
 
     public static bool IsRunning => Current != null;
@@ -56,7 +51,7 @@ public static partial class GameProfiler
         current.Finish();
     }
 
-    /// <summary>Scope inside the currently open stage.</summary>
+    // Scope inside the currently open stage.
     public static IProfilerScope Scope(string name)
     {
         if (Current == null)
@@ -65,11 +60,9 @@ public static partial class GameProfiler
         return Open(Create(name, CurrentParent));
     }
 
-    /// <summary>
-    /// A span that runs in parallel with its siblings: nested into the current stage, but it
-    /// does not go on the stack itself. Otherwise a sibling load started by the same WhenAll would nest
-    /// into it and the trace would lie about causality.
-    /// </summary>
+    // A span that runs in parallel with its siblings: nested into the current stage, but it
+    // does not go on the stack itself. Otherwise a sibling load started by the same WhenAll would nest
+    // into it and the trace would lie about causality.
     public static IProfilerScope Concurrent(string name)
     {
         if (Current == null)
@@ -82,16 +75,12 @@ public static partial class GameProfiler
         return scope;
     }
 
-    /// <summary>
-    /// The span opened at the current stage. Needed by code that measures its own steps
-    /// after the first await: there is no stack there and nowhere to take the parent from.
-    /// </summary>
+    // The span opened at the current stage. Needed by code that measures its own steps
+    // after the first await: there is no stack there and nowhere to take the parent from.
     public static IProfilerScope CurrentScope => CurrentParent ?? NullProfilerScope.Instance;
 
-    /// <summary>
-    /// Makes an already open span current. Needed for parallel branches: while their
-    /// synchronous prologue runs, nested measurements must go into their own branch, not a sibling one.
-    /// </summary>
+    // Makes an already open span current. Needed for parallel branches: while their
+    // synchronous prologue runs, nested measurements must go into their own branch, not a sibling one.
     public static IDisposable Ambient(IProfilerScope scope)
     {
         if (Current == null || scope is NullProfilerScope)
@@ -102,10 +91,8 @@ public static partial class GameProfiler
         return new AmbientHandle(scope);
     }
 
-    /// <summary>
-    /// A big step of the game, a root of the trace. Stays the place of the late records after it is closed, until the
-    /// next stage opens.
-    /// </summary>
+    // A big step of the game, a root of the trace. Stays the place of the late records after it is closed, until the
+    // next stage opens.
     public static IProfilerScope Stage(string name)
     {
         if (Current == null)
@@ -116,10 +103,8 @@ public static partial class GameProfiler
         return Open(_stage);
     }
 
-    /// <summary>
-    /// A branch of the current stage that runs in parallel with the main chain: a child of the stage whatever
-    /// is on the stack, not on the stack itself, so unrelated code does not nest into it.
-    /// </summary>
+    // A branch of the current stage that runs in parallel with the main chain: a child of the stage whatever
+    // is on the stack, not on the stack itself, so unrelated code does not nest into it.
     public static IProfilerScope Detached(string name)
     {
         if (Current == null)
@@ -131,11 +116,9 @@ public static partial class GameProfiler
         return scope;
     }
 
-    /// <summary>
-    /// A branch nothing waits for (a load that is used when it is ready): a root of the trace of its own, not a stage and
-    /// not on the stack, so it neither holds a stage open in the trace nor takes the late records. What it measures after
-    /// its synchronous part is created inside <see cref="Ambient"/> of it.
-    /// </summary>
+    // A branch nothing waits for (a load that is used when it is ready): a root of the trace of its own, not a stage and
+    // not on the stack, so it neither holds a stage open in the trace nor takes the late records. What it measures after
+    // its synchronous part is created inside Ambient of it.
     public static IProfilerScope Background(string name)
     {
         if (Current == null)
@@ -170,7 +153,7 @@ public static partial class GameProfiler
             _stack.RemoveAt(index);
     }
 
-    /// <summary>Pops the span from the stack without stopping it: its owner stops it.</summary>
+    // Pops the span from the stack without stopping it: its owner stops it.
     private class AmbientHandle : IDisposable
     {
         public AmbientHandle(IProfilerScope scope)
@@ -196,10 +179,8 @@ public static partial class GameProfiler
         }
     }
 
-    /// <summary>
-    /// Wrapper that pops the scope from the stack on Dispose. Removes by reference, not
-    /// from the top: parallel branches close in a different order than they opened.
-    /// </summary>
+    // Wrapper that pops the scope from the stack on Dispose. Removes by reference, not
+    // from the top: parallel branches close in a different order than they opened.
     private class AmbientScope : IProfilerScope
     {
         public AmbientScope(IProfilerScope scope)

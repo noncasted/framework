@@ -1,8 +1,6 @@
 namespace Internal;
 
-/// <summary>
-/// Builder of the application root scope: no scene and no parent, registrations only.
-/// </summary>
+// Builder of the application root scope: no scene and no parent, registrations only.
 public class RootBuilder : IBuilder
 {
     public RootBuilder(ContainerBuilder containerBuilder, IEventLoop events, IReadOnlyLifetime lifetime)

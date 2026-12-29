@@ -76,11 +76,9 @@ public class EventLoop : IEventLoop
         Invoke(ResolveList<IScopeSetup>(), lifetime, static (l, lt) => l.OnSetup(lt));
     }
 
-    /// <summary>
-    /// Resolving the list also creates all the services of the stage, so it is measured
-    /// separately from their own callbacks: otherwise the construction cost gets lost.
-    /// The segment name is built only under the profiler: it is a string per phase of every scope.
-    /// </summary>
+    // Resolving the list also creates all the services of the stage, so it is measured
+    // separately from their own callbacks: otherwise the construction cost gets lost.
+    // The segment name is built only under the profiler: it is a string per phase of every scope.
     private IReadOnlyList<T> ResolveList<T>()
     {
         if (GameProfiler.IsRunning == false)
@@ -108,11 +106,9 @@ public class EventLoop : IEventLoop
         return _container.ResolveAll<T>();
     }
 
-    /// <summary>
-    /// Listeners run strictly one after another, so each one goes into the trace
-    /// as a separate stage and its own measurements nest inside it.
-    /// Index-based loop: foreach over IReadOnlyList boxes the array enumerator.
-    /// </summary>
+    // Listeners run strictly one after another, so each one goes into the trace
+    // as a separate stage and its own measurements nest inside it.
+    // Index-based loop: foreach over IReadOnlyList boxes the array enumerator.
     private void Invoke<T, TState>(IReadOnlyList<T> listeners, TState state, Action<T, TState> invoker)
     {
         var count = listeners.Count;

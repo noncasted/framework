@@ -11,7 +11,7 @@ internal static class ProfilerTraceRow
 
     private const float ValueFontSize = 10f;
 
-    /// <summary>Small allocations only add noise to the bar label: the full number is always in the tooltip.</summary>
+    // Small allocations only add noise to the bar label: the full number is always in the tooltip.
     private const long MinShownAllocBytes = 64L * 1024L;
 
     private static readonly Color[] _barColors =

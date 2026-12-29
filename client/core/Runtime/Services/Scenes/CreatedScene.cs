@@ -3,11 +3,9 @@ using UnityEngine.SceneManagement;
 
 namespace Internal;
 
-/// <summary>
-/// A scene created at runtime instead of loading an empty asset: the services container
-/// needs only the <see cref="Scene"/> itself, while a bundle with zero content costs
-/// a file open and a couple of frames of an async operation.
-/// </summary>
+// A scene created at runtime instead of loading an empty asset: the services container
+// needs only the Scene itself, while a bundle with zero content costs
+// a file open and a couple of frames of an async operation.
 public class CreatedScene : ILoadedScene
 {
     public CreatedScene(Scene scene)

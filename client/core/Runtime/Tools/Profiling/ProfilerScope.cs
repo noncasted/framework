@@ -29,26 +29,22 @@ public class ProfilerScope : IProfilerScope
 
     public string Name { get; private set; }
 
-    /// <summary>
-    /// Engine frame the span opened on. Absolute (<see cref="UnityEngine.Time.frameCount"/>),
-    /// not relative to the trace start: the editor uses it to fetch profiler samples of exactly the frames
-    /// the scope took.
-    /// </summary>
+    // Engine frame the span opened on. Absolute (UnityEngine.Time.frameCount),
+    // not relative to the trace start: the editor uses it to fetch profiler samples of exactly the frames
+    // the scope took.
     public int StartFrame => _startFrame;
 
-    /// <summary>Frame the span closed on. -1 until the scope is stopped.</summary>
+    // Frame the span closed on. -1 until the scope is stopped.
     public int EndFrame => _endFrame;
 
-    /// <summary>Span bounds by the profiler clock, ns: the editor finds its frames by them.</summary>
+    // Span bounds by the profiler clock, ns: the editor finds its frames by them.
     public long StartNs => _startNs;
 
     public long EndNs => _endNs;
 
-    /// <summary>
-    /// Managed memory the main thread allocated during the span, bytes. Counted by the thread counter, not by
-    /// the heap, so a garbage collection in the middle of the span does not spoil the number. A span that waits
-    /// for frames gets everything allocated while it waited. Always 0 outside the editor.
-    /// </summary>
+    // Managed memory the main thread allocated during the span, bytes. Counted by the thread counter, not by
+    // the heap, so a garbage collection in the middle of the span does not spoil the number. A span that waits
+    // for frames gets everything allocated while it waited. Always 0 outside the editor.
     public long AllocBytes
     {
         get
@@ -92,7 +88,7 @@ public class ProfilerScope : IProfilerScope
         }
     }
 
-    /// <summary>A scope that was not closed manually: closed on Finish, the duration is approximate.</summary>
+    // A scope that was not closed manually: closed on Finish, the duration is approximate.
     public bool WasUnfinished { get; private set; }
 
     public IReadOnlyList<IProfilerScope> Children => _children;

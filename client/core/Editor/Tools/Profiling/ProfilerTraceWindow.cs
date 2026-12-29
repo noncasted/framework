@@ -9,11 +9,9 @@ using UnityEngine.UIElements;
 
 namespace Internal;
 
-/// <summary>
-/// Loading trace waterfall: the scope list as a tree on the left and their spans on a shared
-/// timeline on the right. Traces are written by <see cref="ProfilerTraceStorage"/> in Play Mode,
-/// the window only reads them.
-/// </summary>
+// Loading trace waterfall: the scope list as a tree on the left and their spans on a shared
+// timeline on the right. Traces are written by ProfilerTraceStorage in Play Mode,
+// the window only reads them.
 public class ProfilerTraceWindow : EditorWindow
 {
     private static readonly ILog _log = Logs.Of<ProfilerTraceWindow>();
@@ -222,10 +220,8 @@ public class ProfilerTraceWindow : EditorWindow
         }
     }
 
-    /// <summary>
-    /// Traces from a build live in persistentDataPath and are mixed in the list with
-    /// editor ones, so the source is written right in the menu item.
-    /// </summary>
+    // Traces from a build live in persistentDataPath and are mixed in the list with
+    // editor ones, so the source is written right in the menu item.
     private static string Describe(string file)
     {
         // An empty path crashes Path.GetDirectoryName, and it can come both from the list

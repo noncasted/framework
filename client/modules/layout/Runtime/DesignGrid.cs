@@ -3,12 +3,10 @@ using UnityEngine;
 
 namespace Global.UI;
 
-/// <summary>
-/// Lays children out in a grid. The flow picks the direction the grid grows in, the line count is either
-/// fixed or derived from the container size,
-/// cells either keep the configured size or stretch to fill the container, and the two pivots
-/// align the whole grid inside the container.
-/// </summary>
+// Lays children out in a grid. The flow picks the direction the grid grows in, the line count is either
+// fixed or derived from the container size,
+// cells either keep the configured size or stretch to fill the container, and the two pivots
+// align the whole grid inside the container.
 [AddComponentMenu("Design/Design Grid")]
 public class DesignGrid : DesignLayoutBase
 {

@@ -21,10 +21,8 @@ public class ScopeLoadOptions
         RootId = GeneratedScopes.RootId(root);
     }
 
-    /// <summary>
-    /// Root with an argument. The root is passed as a method group rather than a lambda: it is used
-    /// to select the generated scope class.
-    /// </summary>
+    // Root with an argument. The root is passed as a method group rather than a lambda: it is used
+    // to select the generated scope class.
     public static ScopeLoadOptions Create<TArg>(
         ILoadedScope parent,
         Func<IScopeBuilder, TArg, UniTask> construct,
@@ -39,9 +37,7 @@ public class ScopeLoadOptions
     public IScopeServiceSceneLoader ServiceScene { get; private set; } = new NoScene();
     public bool IsMock { get; private set; }
 
-    /// <summary>
-    /// The scope is part of the mock.
-    /// </summary>
+    // The scope is part of the mock.
     public ScopeLoadOptions AsMock()
     {
         IsMock = true;

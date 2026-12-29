@@ -7,10 +7,8 @@ public interface INetworkConnection
     IConnectionReader Reader { get; }
     IConnectionWriter Writer { get; }
 
-    /// <summary>
-    /// The connection was lost not on our initiative. There is no reconnect: pending
-    /// requests have already failed with OperationCanceledException, the calling code decides what to do next.
-    /// </summary>
+    // The connection was lost not on our initiative. There is no reconnect: pending
+    // requests have already failed with OperationCanceledException, the calling code decides what to do next.
     IViewableDelegate<SocketCloseInfo> Closed { get; }
 
     NetworkTraffic Traffic { get; }

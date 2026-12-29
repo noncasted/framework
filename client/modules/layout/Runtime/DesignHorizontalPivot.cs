@@ -1,6 +1,6 @@
 namespace Global.UI;
 
-/// <summary>Horizontal alignment. <see cref="Right"/> also reverses the order along a horizontal axis.</summary>
+// Horizontal alignment. Right also reverses the order along a horizontal axis.
 public enum DesignHorizontalPivot
 {
     Left,

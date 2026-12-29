@@ -2,9 +2,9 @@ namespace Global.UI;
 
 public enum DesignGridCellSizing
 {
-    /// <summary>Cells use the configured cell size.</summary>
+    // Cells use the configured cell size.
     Fixed,
 
-    /// <summary>Cells are stretched so the lines fill the container.</summary>
+    // Cells are stretched so the lines fill the container.
     FitContainer
 }

@@ -1,6 +1,6 @@
 namespace Global.UI;
 
-/// <summary>Vertical alignment. <see cref="Bottom"/> also reverses the order along a vertical axis.</summary>
+// Vertical alignment. Bottom also reverses the order along a vertical axis.
 public enum DesignVerticalPivot
 {
     Top,

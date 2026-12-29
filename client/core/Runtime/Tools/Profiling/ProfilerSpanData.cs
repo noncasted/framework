@@ -13,19 +13,19 @@ public class ProfilerSpanData
     public double DurationMs;
     public int Frames;
 
-    /// <summary>Engine frames the span took.</summary>
+    // Engine frames the span took.
     public int StartFrame;
 
     public int EndFrame;
 
-    /// <summary>Span bounds by the profiler clock, ns: samples of its frames are fetched by them.</summary>
+    // Span bounds by the profiler clock, ns: samples of its frames are fetched by them.
     public long StartNs;
 
     public long EndNs;
 
     public bool Unfinished;
 
-    /// <summary>Managed memory the main thread allocated during the span, bytes.</summary>
+    // Managed memory the main thread allocated during the span, bytes.
     public long AllocBytes;
 
     public double EndMs => StartMs + DurationMs;
