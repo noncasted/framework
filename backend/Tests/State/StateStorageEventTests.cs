@@ -12,6 +12,41 @@ namespace Framework.Tests.State;
 public class StateStorageEventTests
     (OrleansTestClusterFixture fixture) : IntegrationTestBase<OrleansTestClusterFixture>(fixture)
 {
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task MixedDelete_UsesCallerTransaction(bool commit)
+    {
+        var storage = GetSiloService<IStateStorage>();
+        var events = GetSiloService<IEventStorage>();
+        var id = Guid.NewGuid();
+        var direct = Identity<SimpleTestState>();
+        var aggregate = Identity<EventTestAggregate>();
+        var stream = $"event_test:{id:D}";
+        await storage.Write(direct, SimpleTestState.Of(19));
+        await events.Append(stream, new CounterIncremented { Amount = 7 });
+
+        var token = TestContext.Current.CancellationToken;
+        await using var connection = await Database.DataSource.OpenConnectionAsync(token);
+        await using var transaction = await connection.BeginTransactionAsync(token);
+        await storage.Delete(new StateDeleteRequest { Identities = [direct, aggregate], Transaction = transaction });
+        if (commit)
+            await transaction.CommitAsync(token);
+        else
+            await transaction.RollbackAsync(token);
+
+        (await storage.Read<SimpleTestState>(direct)).Counter.Should().Be(commit ? 0 : 19);
+        (await storage.Read<EventTestAggregate>(aggregate)).Counter.Should().Be(commit ? 0 : 7);
+        await using var session = GetSiloService<IDocumentStore>().QuerySession();
+        (await session.Events.FetchStreamAsync(stream, token: token)).Should().HaveCount(commit ? 0 : 1);
+
+        StateIdentity Identity<T>() where T : IStateValue
+        {
+            var info = storage.Registry.Get<T>();
+            return new StateIdentity { Key = id, Type = info.Name, TableName = info.TableName, Extension = null };
+        }
+    }
+
     [Fact]
     public async Task ReadBatch_EventState_ReturnsAggregates()
     {

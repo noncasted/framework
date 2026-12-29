@@ -196,20 +196,18 @@ public class StateStorage : IStateStorage
 				directIdentities.Add(identity);
 		}
 
-		if (eventStreamIds.Count == 0 && directIdentities.Count == 0)
+		if (request.Transaction is { } supplied)
+		{
+			await DeleteRows(supplied);
 			return;
+		}
 
 		await using var connection = await _dbSource.Value.OpenConnectionAsync();
 		await using var transaction = await connection.BeginTransactionAsync();
 
 		try
 		{
-			if (eventStreamIds.Count != 0)
-				await _eventStorage.DeleteBatch(transaction, eventStreamIds);
-
-			if (directIdentities.Count != 0)
-				await _directStorage.Delete(new StateDeleteRequest { Identities = directIdentities, Transaction = transaction });
-
+			await DeleteRows(transaction);
 			await transaction.CommitAsync();
 		}
 		catch
@@ -224,6 +222,15 @@ public class StateStorage : IStateStorage
 			}
 
 			throw;
+		}
+
+		async Task DeleteRows(NpgsqlTransaction transaction)
+		{
+			if (eventStreamIds.Count != 0)
+				await _eventStorage.DeleteBatch(transaction, eventStreamIds);
+
+			if (directIdentities.Count != 0)
+				await _directStorage.Delete(new StateDeleteRequest { Identities = directIdentities, Transaction = transaction });
 		}
 	}
 

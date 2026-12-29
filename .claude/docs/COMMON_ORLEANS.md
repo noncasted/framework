@@ -122,6 +122,9 @@ var name = await _state.Read(s => s.Name);
 
 Inside a transaction `Write()` only records the change; it is committed with the transaction.
 
+Concurrent reads of a state in one transaction share its first load. If a rollback or takeover ends the transaction
+during that load, the pending read fails and cannot replace the next transaction's value.
+
 A state held by an open transaction (from its first `Read` in the transaction to its commit or rollback) throws
 `InvalidOperationException` on `Read` / `Write` (`EventState`: `Read` / `Append` / `Write`) outside a transaction: the memory
 holds the uncommitted changes, a direct write would store them even if the transaction rolls back. A grain whose
@@ -178,7 +181,7 @@ Snapshot table is `mt_doc_<typename lowercase>` (derived by the generator). Real
 4. Collections only: register a `StateCollection` (see below).
 5. A state keyed by the DeployId (one record per deploy) implements `Cluster.Deploy.IDeployScopedState`:
    `IDeployCleanup` finds such states in `IGrainStatesRegistry` and removes the records of old deploys.
-   It must be a direct state; the cleanup reads only the keys (`IStateStorage.ReadAllKeys`), so the rows of a
+   It must be a direct state; the cleanup scans keys (`IStateStorage.ReadAllKeys`) and reads values only for `DeployState`, so the rows of a
    `DeploymentState<T>` (an `AddressableStateValue` under the state name) are cleaned too. A `DeploymentState<T>`
    with the default identity registers `T` with `State = "deployment_state_<T name>"`, `Table = "cluster"`
    (`LiveSessionsData`, `ConnectedUsersLiveData`).
@@ -353,6 +356,10 @@ Primary key is `(key, type)` or `(key, type, extension)`. Writes are `INSERT ...
 `PostgresJsonbConverter<T>` (`backend/Common/Extensions/PostgresJsonbConverter.cs`, jsonb `0x01` version byte) exists
 but is currently not used anywhere. There is no `GrainStateStorage` / `OrleansStorage` table — Orleans storage
 providers are not used for grain state.
+
+A single `StateDeleteRequest` covers direct rows, event history archival and removal of the inline snapshots for
+registered event streams. When `Transaction` is supplied, the caller owns commit and rollback. Otherwise
+`IStateStorage.Delete` opens and completes its own transaction.
 
 ### IStateStorage API (main members)
 

@@ -8,18 +8,16 @@ public class State<T> : IGrainStateTransactionParticipant where T : class, IDire
     {
         _stateStorage = stateStorage;
         _context = context;
+        _transaction = new StateTransaction<T>(_lock, RegisterInTransaction,
+            () => _stateStorage.Read<T>(_context.GrainId), value => _value = value);
     }
 
     private readonly IStateStorage _stateStorage;
     private readonly IGrainContext _context;
     private readonly SemaphoreSlim _lock = new(1, 1);
 
+    private readonly StateTransaction<T> _transaction;
     private T? _value;
-    private Guid _currentTransactionId;
-
-    // In-flight transactional load. A reentrant grain can get two parallel calls in one transaction;
-    // the second must wait for the first load instead of returning while _value is still null.
-    private Task? _transactionLoad;
 
     public T Value => _value.ThrowIfNull();
 
@@ -51,51 +49,7 @@ public class State<T> : IGrainStateTransactionParticipant where T : class, IDire
             return;
         }
 
-        var transactionId = TransactionContextProvider.Current.Id;
-
-        if (_currentTransactionId != Guid.Empty && transactionId != _currentTransactionId)
-            throw new InvalidOperationException("Concurrent transactions are not supported.");
-
-        if (_currentTransactionId == transactionId)
-        {
-            var existingLoad = _transactionLoad;
-
-            if (existingLoad != null)
-                await existingLoad;
-
-            return;
-        }
-
-        Task load;
-
-        // Drain any in-flight standalone read/write before binding this state to the transaction.
-        await _lock.WaitAsync();
-
-        try
-        {
-            if (_currentTransactionId != Guid.Empty && transactionId != _currentTransactionId)
-                throw new InvalidOperationException("Concurrent transactions are not supported.");
-
-            if (_currentTransactionId == transactionId)
-            {
-                load = _transactionLoad ?? Task.CompletedTask;
-            }
-            else
-            {
-                // Registered before mutating _currentTransactionId: if this transaction was taken over,
-                // RecordStateChanged rejects it without leaving _currentTransactionId bound to a dead id.
-                var handler = (GrainTransactionHandler)_context.GetComponent<IGrainTransactionHandler>().ThrowIfNull();
-                handler.RecordStateChanged(transactionId, this);
-                _currentTransactionId = transactionId;
-                load = _transactionLoad = LoadInTransaction();
-            }
-        }
-        finally
-        {
-            _lock.Release();
-        }
-
-        await load;
+        await _transaction.Enter(TransactionContextProvider.Current.Id);
     }
 
     public Task Write()
@@ -108,11 +62,10 @@ public class State<T> : IGrainStateTransactionParticipant where T : class, IDire
 
         var transactionId = TransactionContextProvider.Current.Id;
 
-        if (transactionId != _currentTransactionId)
+        if (transactionId != _transaction.Id)
             throw new InvalidOperationException("Concurrent transactions are not supported.");
 
-        var handler = (GrainTransactionHandler)_context.GetComponent<IGrainTransactionHandler>().ThrowIfNull();
-        handler.RecordStateChanged(transactionId, this);
+        RegisterInTransaction(transactionId);
 
         return Task.CompletedTask;
     }
@@ -124,25 +77,19 @@ public class State<T> : IGrainStateTransactionParticipant where T : class, IDire
 
     public void OnTransactionSuccess()
     {
-        _currentTransactionId = Guid.Empty;
+        _transaction.End();
     }
 
     public void OnTransactionFailure()
     {
         _value = null;
-        _currentTransactionId = Guid.Empty;
+        _transaction.End();
     }
 
-    private async Task LoadInTransaction()
+    private void RegisterInTransaction(Guid transactionId)
     {
-        try
-        {
-            _value = await _stateStorage.Read<T>(_context.GrainId);
-        }
-        finally
-        {
-            _transactionLoad = null;
-        }
+        var handler = (GrainTransactionHandler)_context.GetComponent<IGrainTransactionHandler>().ThrowIfNull();
+        handler.RecordStateChanged(transactionId, this);
     }
 
     // Outside a transaction the change is already in memory. The writes go one at a time, each with the value of the
@@ -160,7 +107,7 @@ public class State<T> : IGrainStateTransactionParticipant where T : class, IDire
         }
         catch
         {
-            if (_currentTransactionId == Guid.Empty)
+            if (_transaction.Id == Guid.Empty)
                 _value = null;
 
             throw;
@@ -175,11 +122,11 @@ public class State<T> : IGrainStateTransactionParticipant where T : class, IDire
     // direct write would store them even if the transaction then rolls back.
     private void ThrowIfInTransaction()
     {
-        if (_currentTransactionId != Guid.Empty)
+        if (_transaction.Id != Guid.Empty)
         {
             throw new InvalidOperationException(
                 $"[State] {typeof(T).Name} of {_context.GrainId} is used outside a transaction while transaction " +
-                $"{_currentTransactionId} holds it.");
+                $"{_transaction.Id} holds it.");
         }
     }
 }

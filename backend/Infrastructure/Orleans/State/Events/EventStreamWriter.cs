@@ -1,5 +1,7 @@
-using Common.Extensions;
 using System.Data.Common;
+using System.Reflection;
+using Common;
+using Common.Extensions;
 using Marten;
 using Marten.Services;
 using Npgsql;
@@ -13,8 +15,17 @@ internal class EventStreamWriter
     {
         _store = store;
         _stateSerializer = stateSerializer;
+
+        var delete = typeof(EventStreamWriter).GetMethod(nameof(DeleteSnapshot), BindingFlags.Static | BindingFlags.NonPublic)!;
+        foreach (var mapping in store.Options.AllKnownDocumentTypes())
+        {
+            var type = mapping.DocumentType;
+            foreach (var state in type.GetCustomAttributes<GrainEventStateAttribute>())
+                _deleteSnapshot.Add(state.State, delete.MakeGenericMethod(type).CreateDelegate<Action<IDocumentOperations, string>>());
+        }
     }
 
+    private readonly Dictionary<string, Action<IDocumentOperations, string>> _deleteSnapshot = new();
     private readonly IDocumentStore _store;
     private readonly IStateSerializer _stateSerializer;
 
@@ -45,52 +56,36 @@ internal class EventStreamWriter
         await session.SaveChangesAsync();
     }
 
-    public async Task Delete(string streamId)
+    public Task Delete(string streamId) => DeleteBatch([streamId]);
+
+    public Task DeleteBatch(IReadOnlyList<string> streamIds) =>
+        Archive(streamIds, () => _store.LightweightSession());
+
+    public Task DeleteBatch(NpgsqlTransaction transaction, IReadOnlyList<string> streamIds) =>
+        Archive(streamIds, () => _store.OpenSession(SessionOptions.ForTransaction(transaction, shouldAutoCommit: false)));
+
+    private async Task Archive(IReadOnlyList<string> streamIds, Func<IDocumentSession> openSession)
     {
-        await using var session = _store.LightweightSession();
-        session.Events.ArchiveStream(streamId);
-        await session.SaveChangesAsync();
-    }
-
-    public async Task DeleteBatch(IReadOnlyList<string> streamIds)
-    {
-        if (streamIds.Count == 0)
-            return;
-
-        const int batchSize = 1000;
-
-        for (var i = 0; i < streamIds.Count; i += batchSize)
+        foreach (var batch in streamIds.Chunk(1000))
         {
-            var batch = streamIds.Skip(i).Take(batchSize).ToList();
-            await using var session = _store.LightweightSession();
+            await using var session = openSession();
 
             foreach (var streamId in batch)
+            {
                 session.Events.ArchiveStream(streamId);
+
+                // Marten archives the history but leaves the inline projection visible to snapshot reads.
+                var separator = streamId.IndexOf(':');
+                if (separator > 0 && _deleteSnapshot.TryGetValue(streamId[..separator], out var delete))
+                    delete(session, streamId);
+            }
 
             await session.SaveChangesAsync();
         }
     }
 
-    public async Task DeleteBatch(NpgsqlTransaction transaction, IReadOnlyList<string> streamIds)
-    {
-        if (streamIds.Count == 0)
-            return;
-
-        const int batchSize = 1000;
-
-        for (var i = 0; i < streamIds.Count; i += batchSize)
-        {
-            var batch = streamIds.Skip(i).Take(batchSize).ToList();
-
-            await using var session =
-                _store.OpenSession(SessionOptions.ForTransaction(transaction, shouldAutoCommit: false));
-
-            foreach (var streamId in batch)
-                session.Events.ArchiveStream(streamId);
-
-            await session.SaveChangesAsync();
-        }
-    }
+    private static void DeleteSnapshot<T>(IDocumentOperations session, string streamId) where T : class =>
+        session.Delete<T>(streamId);
 
     private object Deserialize(EventPayload payload)
     {

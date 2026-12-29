@@ -33,6 +33,16 @@ public class EventStorageSurfaceTests
     }
 
     [Fact]
+    public async Task Delete_ArchivesHistoryAndRemovesTheSnapshot()
+    {
+        var streamId = $"event_test:{Guid.NewGuid()}";
+        await Storage.Append(streamId, new CounterIncremented { Amount = 1 });
+        await Storage.Delete(streamId);
+        await ShouldBeArchived([streamId]);
+        (await Storage.TryRead<EventTestAggregate>(streamId)).Should().BeNull();
+    }
+
+    [Fact]
     public async Task DeleteBatch_Empty_DoesNothing()
     {
         var streamId = $"event_test:{Guid.NewGuid()}";
@@ -152,9 +162,9 @@ public class EventStorageSurfaceTests
         var prefix = $"event_{Guid.NewGuid():N}:";
         await Storage.Append($"{prefix}15", new CounterIncremented { Amount = 1 });
 
-        (await ToList(Storage.ReadAll<string, EventTestAggregate>(prefix, GrainKeyType.String))).Single().Key.Should().Be("15");
-        (await ToList(Storage.ReadAll<long, EventTestAggregate>(prefix, GrainKeyType.Integer))).Single().Key.Should().Be(15L);
-        (await ToList(Storage.ReadAll<long, EventTestAggregate>(prefix, GrainKeyType.IntegerAndString))).Single().Key.Should().Be(15L);
+        (await ToList(Storage.ReadAll<string, EventTestAggregate>(prefix, GrainKeyType.String, TestContext.Current.CancellationToken))).Single().Key.Should().Be("15");
+        (await ToList(Storage.ReadAll<long, EventTestAggregate>(prefix, GrainKeyType.Integer, TestContext.Current.CancellationToken))).Single().Key.Should().Be(15L);
+        (await ToList(Storage.ReadAll<long, EventTestAggregate>(prefix, GrainKeyType.IntegerAndString, TestContext.Current.CancellationToken))).Single().Key.Should().Be(15L);
     }
 
     [Fact]
@@ -295,6 +305,7 @@ public class EventStorageSurfaceTests
         command.Parameters.AddWithValue("ids", streams.ToArray());
 
         (await command.ExecuteScalarAsync(TestContext.Current.CancellationToken)).Should().Be((long)streams.Count);
+        (await Storage.ReadBatch<Guid, EventTestAggregate>(streams)).Should().BeEmpty();
     }
 
     private async Task WriteInTransaction(GrainEventRecord record)
