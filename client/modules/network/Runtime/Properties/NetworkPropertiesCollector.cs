@@ -61,6 +61,13 @@ public class NetworkPropertiesCollector : IUpdatable, IScopeSetup, INetworkDirty
         if (_dirty.Count == 0)
             return;
 
+        // A closed writer drops one-way messages. Keep live writes dirty until a run can accept them.
+        if (_connection.Writer.IsClosed)
+        {
+            _dirty.RemoveAll(static entry => entry.Owner.Lifetime.IsTerminated);
+            return;
+        }
+
         try
         {
             foreach (var (owner, property) in _dirty)

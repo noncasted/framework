@@ -47,35 +47,42 @@ public class NetworkSession : INetworkSession
         if (_lifetime is { IsTerminated: false })
             throw new InvalidOperationException("[Network] [Session] Session is already started");
 
-        _lifetime = lifetime.Child();
+        lifetime.Token.ThrowIfCancellationRequested();
+        var attempt = lifetime.Child();
+        _lifetime = attempt;
 
         try
         {
             _log.Info("Starting session connection...");
-            await _connection.Connect(_lifetime, serverUrl, ticket);
+            await _connection.Connect(attempt, serverUrl, ticket);
+            attempt.Token.ThrowIfCancellationRequested();
             _log.Info("Session connection established.");
             _log.Info("Waiting for local user data...");
-            await WaitLocalUser();
+            await WaitLocalUser(attempt);
+            attempt.Token.ThrowIfCancellationRequested();
 
             _log.Info("Local user data received.");
             _log.Info("Starting session services");
-            await _callbacks.InvokeSessionSetupCompleted(_lifetime);
+            await _callbacks.InvokeSessionSetupCompleted(attempt);
+            attempt.Token.ThrowIfCancellationRequested();
         }
         catch
         {
-            _lifetime.Terminate();
-            _lifetime = null;
+            if (ReferenceEquals(_lifetime, attempt))
+                _lifetime = null;
+
+            attempt.Terminate();
             throw;
         }
     }
 
     // The server sends the local user right after the authorization. A connection lost before it never brings
     // it, and a server that does not send it is a failed entry, not an endless wait.
-    private async UniTask WaitLocalUser()
+    private async UniTask WaitLocalUser(IReadOnlyLifetime attempt)
     {
         await UniTask
               .WaitUntil(() => Users.Local != null || _networkConnection.Writer.IsClosed == true,
-                  cancellationToken: _lifetime.Token)
+                  cancellationToken: attempt.Token)
               .Timeout(LocalUserTimeout, DelayType.Realtime);
 
         if (Users.Local == null)

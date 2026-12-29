@@ -23,7 +23,7 @@ public class NetworkSessionTests
         var start = session.Start(lifetime, "ws://test", "ticket");
         await UniTask.Yield();
 
-        writer.IsClosed = true;
+        writer.Close();
 
         Exception exception = null;
 
@@ -57,7 +57,7 @@ public class NetworkSessionTests
 
         Assert.Throws<InvalidOperationException>(() => session.Start(lifetime, "ws://test", "ticket").GetAwaiter().GetResult());
 
-        writer.IsClosed = true;
+        writer.Close();
 
         try
         {
@@ -68,6 +68,34 @@ public class NetworkSessionTests
         }
 
         lifetime.Terminate();
+    });
+
+    [UnityTest]
+    public IEnumerator Start_CancelledAttemptCannotTearDownRetry() => UniTask.ToCoroutine(async () =>
+    {
+        var users = new NetworkUsersCollection();
+        var session = new NetworkSession(new NetworkSessionCallbacks(), users, new OpenSession(),
+            new FakeConnection(new ClosableWriter()), Logs.Of<NetworkSession>());
+        var owner = new Lifetime();
+
+        try
+        {
+            var first = owner.Child();
+            var old = session.Start(first, "ws://test", "first");
+            first.Terminate();
+            var retry = session.Start(owner, "ws://test", "retry");
+            var current = session.Lifetime;
+            users.Add(new NetworkUser(1, Guid.NewGuid(), true, current.Child()));
+
+            Assert.IsTrue(await old.SuppressCancellationThrow());
+            Assert.IsFalse(await retry.SuppressCancellationThrow());
+            Assert.AreSame(current, session.Lifetime);
+            Assert.IsFalse(current.IsTerminated);
+        }
+        finally
+        {
+            owner.Terminate();
+        }
     });
 
     [Test]
@@ -96,9 +124,10 @@ public class NetworkSessionTests
 
     private class ClosableWriter : IConnectionWriter
     {
-        public bool IsClosed { get; set; }
+        public bool IsClosed { get; private set; }
         public object CurrentRun => this;
 
+        public void Close() => IsClosed = true;
         public void WriteOneWay(ReadOnlySpan<byte> message) => throw new NotSupportedException();
         public void WriteOneWay(INetworkContext value) => throw new NotSupportedException();
         public UniTask<T> WriteRequest<T>(INetworkContext commandContext) => throw new NotSupportedException();

@@ -160,6 +160,32 @@ public class NetworkPropertiesCollectorTests
         world.Lifetime.Terminate();
     });
 
+    [UnityTest]
+    public IEnumerator ClosedWriter_RetainsLiveWritesUntilOpen() => UniTask.ToCoroutine(async () =>
+    {
+        var world = new World();
+
+        try
+        {
+            world.Writer.SetClosed(true);
+            world.Object.Property.Set(5);
+            await world.Sync();
+
+            Assert.IsTrue(world.Object.Property.IsDirty);
+            Assert.AreEqual(0, world.Object.Property.Version);
+            world.Writer.SetClosed(false);
+            await world.Sync();
+
+            Assert.AreEqual(1, world.Writer.OneWays.Count);
+            Assert.IsFalse(world.Object.Property.IsDirty);
+            Assert.AreEqual(1, world.Object.Property.Version);
+        }
+        finally
+        {
+            world.Lifetime.Terminate();
+        }
+    });
+
     private static byte[] Bytes(int value)
     {
         var property = new NetworkProperty<int>(0);
@@ -248,8 +274,13 @@ public class NetworkPropertiesCollectorTests
 
         private bool _throwOnWrite;
 
-        public bool IsClosed => false;
+        public bool IsClosed { get; private set; }
         public object CurrentRun => this;
+
+        public void SetClosed(bool closed)
+        {
+            IsClosed = closed;
+        }
 
         public void SetThrowOnWrite(bool value)
         {
@@ -258,6 +289,9 @@ public class NetworkPropertiesCollectorTests
 
         public void WriteOneWay(ReadOnlySpan<byte> message)
         {
+            if (IsClosed)
+                return;
+
             if (_throwOnWrite == true)
                 throw new InvalidOperationException("write failed");
 

@@ -29,6 +29,9 @@ public class NetworkSessionCallbacks : INetworkSessionCallbacks
     public async UniTask InvokeSessionSetupCompleted(IReadOnlyLifetime lifetime)
     {
         foreach (var callback in _setupCompleted)
+        {
+            lifetime.Token.ThrowIfCancellationRequested();
             await callback.OnSessionSetupCompleted(lifetime);
+        }
     }
 }

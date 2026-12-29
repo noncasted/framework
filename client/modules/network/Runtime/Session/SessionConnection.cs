@@ -34,6 +34,7 @@ public class SessionConnection : ISessionConnection
 
         _log.Info("Connecting to the session at {ServerUrl}", serverUrl);
         await _connection.Run(lifetime, serverUrl);
+        lifetime.Token.ThrowIfCancellationRequested();
         _log.Info("Connection started, authenticating...");
 
         var response = await _connection.Request<SharedSessionAuth.Response>(auth);
