@@ -2,3 +2,14 @@
 
 Steps for the games from the commits after the last tag, the format is in [README](README.md). A new step is added at the end in the same
 commit as the change. At a release the steps move to `<version>.md`, only this header stays here.
+
+### 1. Check ASP.NET Core validation on .NET 10 hosts
+
+Who: games with a .NET 10 backend.
+
+Search: `git grep -nE 'dotnet/aspnet:|RuntimeFrameworkVersion|Microsoft.Extensions.Validation' -- '*Dockerfile*' '*.csproj' '*.props'`
+
+Do: the console now pins `Microsoft.Extensions.Validation` 10.0.16. Remove duplicate package pins from the game.
+Check `dotnet --list-runtimes` in framework-dependent hosts and update ASP.NET Core 10.0.0–10.0.15 to 10.0.16
+or a later patch. Rebuild self-contained hosts with a patched runtime and redeploy affected hosts.
+See [Microsoft's advisory](https://github.com/advisories/GHSA-rqwp-67g9-2w53).
