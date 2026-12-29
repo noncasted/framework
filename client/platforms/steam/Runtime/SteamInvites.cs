@@ -17,6 +17,9 @@ public class SteamInvites : IPlatformInvites, IScopeSetup
     {
         _connectKey = options.InviteConnectKey;
         _log = log;
+#if UNITY_STANDALONE
+        _presence = new PlatformLobbyPresence(UpdatePresence, () => SetConnect(string.Empty));
+#endif
     }
 
     // The connect string is "<key> <code>" (SteamOptions.InviteConnectKey): two words of the command line when
@@ -27,8 +30,9 @@ public class SteamInvites : IPlatformInvites, IScopeSetup
 
     private readonly ViewableProperty<string> _joinRequest = new(null);
 
-    // The current ShowInLobby; null when the user is in no lobby.
-    private object _shown;
+#if UNITY_STANDALONE
+    private readonly PlatformLobbyPresence _presence;
+#endif
 
     public InviteKind Invite => InviteKind.Dialog;
     public bool IsInstantMultiplayer => false;
@@ -60,31 +64,7 @@ public class SteamInvites : IPlatformInvites, IScopeSetup
         ThrowIfNoCode(lobbyCode);
 
 #if UNITY_STANDALONE
-        var show = new object();
-        _shown = show;
-
-        isJoinable.ViewTrue(lifetime, joinableLifetime =>
-        {
-            if (_shown != show)
-                return;
-
-            if (SteamFriends.SetRichPresence("connect", $"{_connectKey} {lobbyCode}") == false)
-                throw new InvalidOperationException("[Steam] The rich presence is not set");
-
-            joinableLifetime.Listen(() =>
-            {
-                if (_shown != show)
-                    return;
-
-                SteamFriends.ClearRichPresence();
-            });
-        });
-
-        lifetime.Listen(() =>
-        {
-            if (_shown == show)
-                _shown = null;
-        });
+        _presence.Show(lifetime, lobbyCode, isJoinable);
 #else
         throw new PlatformNotSupportedException("[Steam] Steamworks is only in standalone builds");
 #endif
@@ -126,6 +106,18 @@ public class SteamInvites : IPlatformInvites, IScopeSetup
     }
 
 #if UNITY_STANDALONE
+    private void UpdatePresence(string code, bool joinable)
+    {
+        SetConnect(joinable ? $"{_connectKey} {code}" : string.Empty);
+    }
+
+    // An empty value deletes just this key. Other rich presence belongs to the game.
+    private static void SetConnect(string value)
+    {
+        if (!SteamFriends.SetRichPresence("connect", value))
+            throw new InvalidOperationException("[Steam] The rich presence is not set");
+    }
+
     private void OnJoinRequested(GameRichPresenceJoinRequested_t request)
     {
         var code = FindCode(request.m_rgchConnect.Split(' ', StringSplitOptions.RemoveEmptyEntries), _connectKey);

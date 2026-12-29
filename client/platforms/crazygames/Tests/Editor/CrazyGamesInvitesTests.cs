@@ -247,6 +247,19 @@ public class CrazyGamesInvitesTests
     }
 
     [Test]
+    public void ExpiredShow_PreservesCurrentLobby()
+    {
+        var joinable = new ViewableProperty<bool>(true);
+        _invites.ShowInLobby(_scope, Code, joinable);
+        _invites.ShowInLobby(new TerminatedLifetime(), "WXYZ", new ViewableProperty<bool>(true));
+        joinable.Set(false);
+
+        CollectionAssert.IsEmpty(_sdk.Calls);
+        Assert.AreEqual(2, _sdk.RoomUpdates.Count);
+        AssertRoom(_sdk.RoomUpdates[1], Code, false);
+    }
+
+    [Test]
     public void ShowInLobbyWithoutCode_Throws()
     {
         var lobby = new Lifetime();

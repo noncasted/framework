@@ -15,6 +15,7 @@ public class CrazyGamesInvites : IPlatformInvites, IScopeSetup
     public CrazyGamesInvites(ICrazyGamesSdk sdk)
     {
         _sdk = sdk;
+        _presence = new PlatformLobbyPresence(UpdateRoom, sdk.LeftRoom);
         _onJoinRoom = OnJoinRoom;
     }
 
@@ -23,14 +24,12 @@ public class CrazyGamesInvites : IPlatformInvites, IScopeSetup
     private static readonly ILog _log = Logs.Of<CrazyGamesInvites>();
 
     private readonly ICrazyGamesSdk _sdk;
+    private readonly PlatformLobbyPresence _presence;
 
     // Made once: the same delegate is removed from the SDK at the end.
     private readonly Action<Dictionary<string, string>> _onJoinRoom;
 
     private readonly ViewableProperty<string> _joinRequest = new(null);
-
-    // The current ShowInLobby; null when the user is in no room of the platform.
-    private object _shown;
 
     public InviteKind Invite => InviteKind.Link;
     public bool IsInstantMultiplayer => _sdk.IsInstantMultiplayer;
@@ -66,33 +65,10 @@ public class CrazyGamesInvites : IPlatformInvites, IScopeSetup
         _joinRequest.Set(null);
     }
 
-    // The room is the lobby: its code is the room id and the invite param. Each change of isJoinable updates the
-    // room with the whole room data (the SDK rejects a joinable room without its invite params), the end of the lifetime leaves it. The latest show wins: at a hand-over of two lobbies (a presence and a
-    // room) the ends come in either order, and the end of a show replaced by a newer one neither leaves the room nor
-    // updates it.
     public void ShowInLobby(IReadOnlyLifetime lifetime, string lobbyCode, IViewableProperty<bool> isJoinable)
     {
         ThrowIfNoCode(lobbyCode);
-
-        var show = new object();
-        _shown = show;
-
-        UpdateRoom(lobbyCode, isJoinable.Value);
-
-        isJoinable.Advise(lifetime, (_, value) =>
-        {
-            if (_shown == show)
-                UpdateRoom(lobbyCode, value);
-        });
-
-        lifetime.Listen(() =>
-        {
-            if (_shown != show)
-                return;
-
-            _shown = null;
-            _sdk.LeftRoom();
-        });
+        _presence.Show(lifetime, lobbyCode, isJoinable);
     }
 
     // CrazyGames has no dialog to pick the friends: Invite == Link.
