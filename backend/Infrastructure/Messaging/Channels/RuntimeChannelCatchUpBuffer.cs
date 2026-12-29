@@ -24,6 +24,7 @@ internal class RuntimeChannelCatchUpBuffer
     private int _size;
     private SequencedMessage?[] _buffer;
     private long _sequenceNumber;
+    private long _oldest = 1;
 
     public ChannelPosition Position => new() { Sequence = _sequenceNumber, Epoch = _epoch };
 
@@ -33,8 +34,8 @@ internal class RuntimeChannelCatchUpBuffer
             return;
 
         var next = new SequencedMessage?[size];
-        var oldest = Math.Max(1, _sequenceNumber - _size + 1);
-        var keepFrom = Math.Max(oldest, _sequenceNumber - size + 1);
+        // Growing the ring cannot restore messages evicted at a smaller capacity.
+        var keepFrom = Math.Max(_oldest, _sequenceNumber - size + 1);
 
         for (var seq = keepFrom; seq <= _sequenceNumber; seq++)
         {
@@ -46,11 +47,13 @@ internal class RuntimeChannelCatchUpBuffer
 
         _size = size;
         _buffer = next;
+        _oldest = keepFrom;
     }
 
     public SequencedMessage Add(object message)
     {
         _sequenceNumber++;
+        _oldest = Math.Max(_oldest, _sequenceNumber - _size + 1);
         var sequenced = new SequencedMessage { Sequence = _sequenceNumber, Payload = message, Epoch = _epoch };
         _buffer[_sequenceNumber % _size] = sequenced;
         return sequenced;
@@ -83,13 +86,8 @@ internal class RuntimeChannelCatchUpBuffer
             };
         }
 
-        var oldestInBuffer = _sequenceNumber - _size + 1;
-
-        if (oldestInBuffer < 1)
-            oldestInBuffer = 1;
-
-        var gapDetected = lastSeenSequence < oldestInBuffer - 1;
-        var startSequence = Math.Max(lastSeenSequence + 1, oldestInBuffer);
+        var gapDetected = lastSeenSequence < _oldest - 1;
+        var startSequence = Math.Max(lastSeenSequence + 1, _oldest);
 
         var messages = new List<SequencedMessage>();
 
@@ -113,7 +111,7 @@ internal class RuntimeChannelCatchUpBuffer
 
             _logger.LogWarning(
                 "[Messaging] [Channel] Gap detected on {ChannelName}: requested seq {RequestedSeq}, oldest available {OldestSeq}, current seq {CurrentSeq}",
-                _channelName, lastSeenSequence, oldestInBuffer, _sequenceNumber);
+                _channelName, lastSeenSequence, _oldest, _sequenceNumber);
         }
 
         return new CatchUpResult

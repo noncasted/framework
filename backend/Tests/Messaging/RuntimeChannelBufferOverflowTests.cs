@@ -10,6 +10,23 @@ public class RuntimeChannelBufferOverflowTests
     (OrleansTestClusterFixture fixture) : IntegrationTestBase<OrleansTestClusterFixture>(fixture)
 {
     [Fact]
+    public async Task CatchUp_GrowthAfterEviction_StillSignalsTheGap()
+    {
+        var channel = GetGrain<IRuntimeChannel>(Guid.NewGuid().ToString());
+        using var small = OverrideConfig<IRuntimeChannelConfig, RuntimeChannelOptions>(new() { CatchUpBufferSize = 2 });
+        for (var i = 1; i <= 5; i++)
+            await channel.Publish(new TestMessage { Sequence = i });
+
+        using var large = OverrideConfig<IRuntimeChannelConfig, RuntimeChannelOptions>(new() { CatchUpBufferSize = 8 });
+        var missed = await channel.CatchUp(1);
+        missed.GapDetected.Should().BeTrue();
+        missed.Messages.Select(message => message.Sequence).Should().Equal(4L, 5L);
+        (await channel.CatchUp(3)).GapDetected.Should().BeFalse();
+        await channel.Publish(new TestMessage { Sequence = 6 });
+        (await channel.CatchUp(2)).GapDetected.Should().BeTrue();
+    }
+
+    [Fact]
     public async Task CatchUp_BufferOverflow_DetectsGap()
     {
         var channelId = Guid.NewGuid().ToString();
