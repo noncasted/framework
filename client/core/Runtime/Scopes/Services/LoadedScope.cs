@@ -65,21 +65,29 @@ public class LoadedScope : ILoadedScope
 
     private async UniTaskVoid RunDispose(UniTaskCompletionSource completion)
     {
+        Exception failure = null;
+
         try
         {
             await DisposeOnce();
-            completion.TrySetResult();
         }
         catch (Exception exception)
         {
-            completion.TrySetException(exception);
+            failure = exception;
         }
+
+        // The parent must still find this child while its teardown is suspended.
+        _parent?._children.Remove(this);
+        _parent = null;
+
+        if (failure == null)
+            completion.TrySetResult();
+        else
+            completion.TrySetException(failure);
     }
 
     private async UniTask DisposeOnce()
     {
-        _parent?._children.Remove(this);
-
         var teardown = new ScopeTeardown();
 
         // The last loaded child goes first. A child removes itself from the list, so the list is copied.

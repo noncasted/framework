@@ -82,8 +82,8 @@ public class GameLoopScopeLoaderTests
 
     private sealed class FakeScope : ILoadedScope
     {
-        public int DisposeCount;
-        public Exception DisposeError;
+        public int DisposeCount { get; private set; }
+        public Exception DisposeError { get; init; }
 
         public IContainer Container => throw new NotSupportedException();
         public IReadOnlyLifetime Lifetime => throw new NotSupportedException();

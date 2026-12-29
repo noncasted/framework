@@ -176,6 +176,26 @@ public class ScopeLoaderTests
     });
 
     [UnityTest]
+    public IEnumerator ParentDispose_WaitsForChildAlreadyUnloading() => UniTask.ToCoroutine(async () =>
+    {
+        var loader = new ServiceScopeLoader();
+        var parent = await loader.Load(new ScopeLoadOptions(null, ScopeLoaderRoots.Parent));
+        var child = (LoadedScope)await loader.Load(new ScopeLoadOptions(parent, ScopeLoaderRoots.Child));
+        var gate = new UniTaskCompletionSource();
+        child.EventLoop.AddAfterDispose(() => gate.Task);
+
+        var childDispose = child.Dispose();
+        var parentDispose = parent.Dispose();
+        var waiting = parentDispose.Status == UniTaskStatus.Pending && !parent.Lifetime.IsTerminated;
+        gate.TrySetResult();
+        await childDispose;
+        await parentDispose;
+
+        Assert.IsTrue(waiting, "Parent released before the child's final callback completed");
+        Assert.IsTrue(parent.Lifetime.IsTerminated);
+    });
+
+    [UnityTest]
     public IEnumerator ChildDisposedFirst_ParentDoesNotDisposeItAgain() => UniTask.ToCoroutine(async () =>
     {
         var loader = new ServiceScopeLoader();

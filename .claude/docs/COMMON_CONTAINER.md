@@ -51,6 +51,7 @@ public static async UniTask Construct(IScopeBuilder builder)
 - Scene for the scope objects: `WithRuntimeScene(name)` (empty scene created at runtime), `WithAssetScene(contentScene)` (a `ContentScene` of a content bundle, `CONTENT.md`), or nothing (`NoScene`: `builder.Instantiate` / `Binder.MoveToModules` throw).
 - `AsMock()` marks a scope as part of a mock; installers read `builder.IsMock`.
 - `ILoadedScope.Dispose()` disposes the child scopes, terminates the lifetime, unloads the scope scenes, disposes the container and only then releases asset groups (`AddAfterDispose`): lifetime listeners run in an order not tied to assets (session entities die before remote users) and may still read the catalogues.
+  A parent also waits for a child whose disposal has already started, including its final asynchronous callbacks.
 
 Loading order inside `ServiceScopeLoader.Load` (`tools/framework/client/core/Runtime/Scopes/Services/ServiceScopeLoader.cs`):
 
