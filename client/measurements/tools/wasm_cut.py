@@ -394,6 +394,14 @@ def compute_closure(roots, edges, max_depth=-1):
     return visited
 
 
+# Unity calls these through the function table when native ETC2 support is missing.
+# Keep their direct dependencies even for projects replacing the default policy.
+_ETC2_DECODER = re.compile(
+    r'::(?:ETC2Block|EACBlock|DecompressETC2(?:Dispatch)?)<'
+    r'|::(?:Get64BitBlock|Get128BitBlock(?:Start|End)|ReadNoBlock|DecompressNoBlock)\('
+)
+
+
 def evaluate_policy(symbol_map, observed, *, scope=None, policy=None, extra_retained=()):
     policy = policy or load_policy()
     scope = scope or policy.get('defaultScope', 'engine-bcl-1hop')
@@ -406,7 +414,7 @@ def evaluate_policy(symbol_map, observed, *, scope=None, policy=None, extra_reta
         cat: int(depth) for cat, depth in scope_cfg.get('closureDepthByCategory', {}).items()
     }
     native_res = [re.compile(p) for p in policy.get('protectedNativePatterns', ())]
-    unbounded_res = [re.compile(p) for p in policy.get('unboundedNativePatterns', ())]
+    unbounded_res = [_ETC2_DECODER, *(re.compile(p) for p in policy.get('unboundedNativePatterns', ()))]
     protected_asms = set(policy.get('protectedAssemblies', ())) if scope_cfg.get('protectAssemblies') else set()
 
     functions = {int(k): v for k, v in symbol_map['functions'].items()}

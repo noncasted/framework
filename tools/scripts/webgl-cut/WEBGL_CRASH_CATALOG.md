@@ -84,6 +84,16 @@ These crashes occurred **even on unstripped Unity builds** and directly drove pr
 
 ## 6. Systemic Prevention Built Into `webgl-cut`
 
+### ETC2 software texture decoding
+
+When WebGL2 lacks `WEBGL_compressed_texture_etc`, Unity can dispatch through function pointers to
+`EACBlock` (alpha) and `ETC2Block` (color). A GPU that supports ETC2 can skip both during training.
+The common policy keeps the dispatch, readers, block decoders and their direct-call closure even
+with a custom project policy. Bare traps can collapse to one shared stub. Confirm the original
+function on the matching indexed build.
+
+### Pipeline checks
+
 Every framework project using `tools/framework/tools/scripts/webgl-cut/pipeline.py` automatically receives:
 
 1. **Canonical Policy (`wasm_cut_policy.json`, default `engine-bcl-1hop`):**
@@ -116,4 +126,5 @@ When wiring a new game's `.claude/webgl-cut.json` adapter, include these fault/l
 6. **Host / DOM lifecycle:** `unityInstance.Quit()` teardown, `unityInstance.SetFullscreen(1/0)`, `Ctrl+V` paste event, `WEBGL_lose_context` + restore, `lockPointer` without user gesture, and non-whitelisted host (`SiteLock`, validate-only).
 7. **GL error collector:** `?glcheck` + synthetic `GL.recordError(0x0502)` → parsed with `0` traps.
 8. **Mobile emulation & heap budget:** mobile UA + touch emulation before navigation; enforce `maxWasmUsedMB` / `maxWasmMB` on cold boot.
-9. **Real-device gate (`device-lab`):** run the indexed `round-1` build on real Android Chrome and real iOS/iPadOS Safari before uploading the bare `ship` build.
+9. **ETC2 fallback:** `gl-no-etc2` runs in training, indexed validation and bare validation. The shared capture masks both extension APIs before Unity starts. The runner requires a fresh draw recorded in the profile or trap manifest. An adapter with ETC2 assets should also check for the Unity decompression warning and exercise gameplay.
+10. **Real-device gate (`device-lab`):** run the winning indexed build on real Android Chrome and real iOS/iPadOS Safari before uploading the bare `ship` build.

@@ -51,6 +51,17 @@ def _build_wasm(bodies, names=None, data_segments=None, extra_name_sub9=False):
 
 
 class WasmCutTests(unittest.TestCase):
+    def test_indirect_etc2_decoders_survive_custom_policy_and_cold_profile(self):
+        names = ['EACBlock<WriteChannelRGBA8888<3u>>', 'ETC2Block<AlphaMode, WriteRGB888>',
+                 'DecompressETC2<4u>', 'DecompressETC2Dispatch<4u>', 'Get64BitBlock',
+                 'Get128BitBlockStart', 'Get128BitBlockEnd', 'ReadNoBlock', 'DecompressNoBlock']
+        functions = {str(i): dict(name='(anonymous namespace)::' + name + '()', category='native', size=1)
+                     for i, name in enumerate(names + ['First', 'Second', 'Cold'], 1)}
+        symbols = dict(functions=functions, edges={'1': [10], '10': [11]})
+        for policy in (wasm_cut.load_policy(), {'scopes': {'engine-bcl-1hop': {'closureDepth': 0}}}):
+            result = wasm_cut.evaluate_policy(symbols, set(), scope='engine-bcl-1hop', policy=policy)
+            self.assertEqual(result['keep'], set(range(1, 12)))
+
     def test_encode_sleb_nonneg_boundaries(self):
         for value in (0, 1, 63, 64, 127, 128, 16383, 16384, 57215):
             encoded = wasm_cut.encode_sleb_nonneg(value)

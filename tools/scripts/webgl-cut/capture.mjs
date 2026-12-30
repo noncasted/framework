@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { brotliDecompressSync } from 'node:zlib';
+import { fallbackSource } from './texture-fallback.mjs';
 
 function extractRolesFromConsole(lines) {
     const roles = [];
@@ -50,14 +51,17 @@ export function capture(build, out, scenario) {
     }
     verifyFile('.wasm.br', info.wasm);
     if (info.framework !== undefined) verifyFile('.framework.js.br', info.framework);
+    const fallback = process.env.WEBGL_CUT_NO_ETC2;
     return {
         isCG: fs.readFileSync(path.join(build, 'index.html'), 'utf8').includes('content="crazygames"'),
-        source: observe,
+        source: fallback ? fallbackSource + observe : observe,
         async save(page, index, suffix = '') {
             const rawRoles = extractRolesFromConsole(page.console?.lines);
             const role = rawRoles.at(-1) ?? (scenario.startsWith('solo-') ? 'solo' : 'page' + index);
             const roles = [...new Set(rawRoles)];
             const base = { original: info.original, wasm: info.wasm, framework: info.framework, scenario, role, roles, index };
+            if (fallback && await page.session.evaluate('window.__cutDrewWithoutEtc2 === true'))
+                base.noEtc2 = fallback;
             const output = path.join(out, 'page' + index + suffix);
             if (page.connections) fs.writeFileSync(output + '.connections.json', JSON.stringify(page.connections));
             if (info.kind === 'instrumented') {

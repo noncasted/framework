@@ -107,7 +107,7 @@ framework.slnx`, then backend, common, `ContainerGenerator.Verify`, `analyzers-v
 its `Library`) and PlayMode (second copy in `.build/test-all/playmode`, kept between runs). It prints a table stage / time /
 tests / result, the failed tests and the logs (`.build/test-all/logs`); any failure gives a non-zero code. It leaves
 `Analyzers/ContainerGenerator.dll` alone: after a change of the generator the Unity stages use the committed dll until a
-Release build replaces it. The expected numbers: backend 1986, common 100, Verify 228, analyzers-verify 138, inspect-tests 17, control 33, telemetry 94, deploy 44, measurements 25, merge-check 17, thermal 15, perf-gate 63, webgl-cut 35, wasm-cut 13, webgl-cut-js 6, devvit 60, reddit-pack 10, EditMode 1792 (47 skipped), PlayMode 160 (24 of them skipped, the end to end tests of the telemetry without their host);
+Release build replaces it. The expected numbers: backend 1986, common 100, Verify 228, analyzers-verify 138, inspect-tests 17, control 33, telemetry 94, deploy 44, measurements 25, merge-check 17, thermal 15, perf-gate 63, webgl-cut 35, wasm-cut 14, webgl-cut-js 10, devvit 60, reddit-pack 10, EditMode 1792 (47 skipped), PlayMode 160 (24 of them skipped, the end to end tests of the telemetry without their host);
 the script does not check them, a smaller number is a lost test.
 
 `tools/scripts/test-telemetry-transport.sh` runs those 24 against a real backend: it starts `ClientTelemetry.TestHost` (needs Docker) and takes

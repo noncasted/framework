@@ -15,11 +15,13 @@
 //     checkAudio?: boolean, allowNonZeroInTrain?: boolean, allowNonZeroInValidate?: boolean }
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { capture } from './capture.mjs';
+import { fallbackId, withTextureFallback } from './texture-fallback.mjs';
 import { verifyVisuals } from './visual.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -268,8 +270,10 @@ export async function runSuite(options) {
         capture(build, '', 'suite-preflight');
     }
     fs.mkdirSync(out, { recursive: true });
-    const plan = adapter.buildPlan(platform, mode, { build, root: cwd }).filter((c) => selectedGroups.has(c.group));
-    if (!plan.length) throw new Error(`No cases selected for groups: ${[...selectedGroups].join(',')}`);
+    const cases = adapter.buildPlan(platform, mode, { build, root: cwd });
+    const selected = cases.filter(c => selectedGroups.has(c.group));
+    if (!selected.length) throw new Error(`No cases selected for groups: ${[...selectedGroups].join(',')}`);
+    const plan = allowNegative ? selected : withTextureFallback(cases, selected);
 
     function isTransientInfraFailure(logPath, caseDir) {
         const text = fs.existsSync(logPath) ? fs.readFileSync(logPath, 'utf8') : '';
@@ -298,7 +302,8 @@ export async function runSuite(options) {
             const args = typeof item.args === 'function'
                 ? item.args({ build, caseDir, port: portBase, metaPort: portBase + 1 })
                 : item.args;
-            const env = { SIZE_PORT: String(portBase), ...(item.env || {}) };
+            const fallback = !allowNegative && item.id === fallbackId ? randomUUID() : '';
+            const env = { SIZE_PORT: String(portBase), ...(item.env || {}), WEBGL_CUT_NO_ETC2: fallback };
             const res = await runChild(item.command || 'node', args, env, logPath, cwd);
             const profiles = collectFiles(caseDir, '.profile');
 
@@ -314,6 +319,14 @@ export async function runSuite(options) {
                     check.ok = true;
                 } else {
                     check.reasons.push(`Training case exited ${res.exitCode} (profiles=${profiles.length})`);
+                }
+            }
+            if (fallback) {
+                const files = mode === 'train' ? profiles.map(p => p + '.json') : collectFiles(caseDir, '.trap.json');
+                const observed = files.some(file => fs.existsSync(file) && JSON.parse(fs.readFileSync(file)).noEtc2 === fallback);
+                if (!observed || res.exitCode !== 0) {
+                    check.ok = false;
+                    check.reasons.push('gl-no-etc2 requires a successful WebGL2 draw without ETC2 using shared capture.mjs');
                 }
             }
             if (!check.ok && check.traps.length === 0 && attempt === 1 && isTransientInfraFailure(logPath, caseDir)) {

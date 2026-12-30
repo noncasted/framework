@@ -72,6 +72,7 @@ The game adapter exports:
 - `verifyCaseExtra(item, caseDir, ctx)` *(optional)*: game-specific assertions (verdict files, save persistence, etc.).
 
 **Mandatory fault & lifecycle coverage for every adapter** (see `WEBGL_CRASH_CATALOG.md` §7):
+- Every suite except the forced negative probe runs `gl-no-etc2`, even with a group filter. The runner repeats the first normal `boot` case unless the adapter defines that id. Use the shared `capture.mjs`, inject its source before the loader and save after rendering. The case must actually draw with `WEBGL_compressed_texture_etc` hidden. For ETC2 content, define the case explicitly and verify that Unity decompressed a texture and the game became playable.
 - Mobile emulation (`Emulation.setUserAgentOverride` + `Emulation.setTouchEmulationEnabled` **before** navigation) so mobile-only branches (`AutoFrameRate`, `AdaptiveResolution`, touch controls, `PlayerPrefs`) are profiled.
 - Privacy-shield storage throws (`window.caches` / `window.indexedDB` `SecurityError`), corrupt cloud save JSON, rejecting `SDK.init()`, rejected `decodeAudioData()`.
 - Lazy bundle HTTP 503 + corrupt `Cache API` entry + missing `DecompressionStream` on raw `.bundle.gz` + unrecoverable boot/transition abort showing visible Reload UI (including on bare Portal HTML without `index.html`).

@@ -17,6 +17,7 @@ iPad 7 (A10, 3 GB) is iPadOS 18.2.1; the Android phone is a Mali-G52 MC2 with Ch
 | A sprite drawn by a `MeshRenderer` is invisible, only its light / glow is seen | [G6](#g6-unity_spritecolor-is-zero-outside-a-spriterenderer) |
 | A sprite outline turns into blocks or vanishes with a shared material | [G7](#g7-texel-size-and-getdimensions) |
 | Textures load slowly on iOS, large CPU spike at load | [G4](#g4-compressed-textures-on-ios) |
+| Cut traps at startup after `ETC2 ... decompressing texture` | [G4](#g4-compressed-textures-on-ios) |
 | `memory access out of bounds` from a mesh update | [R1](#r1-meshsetvertexbufferdata-crashes-the-player) |
 | `targetFrameRate` does something unexpected / 30 FPS cap | [R2](#r2-targetframerate-on-webgl) |
 | High render CPU with few draws (Android especially) | [A1](#a1-the-cost-of-a-gl-call-through-angle), [R3](#r3-tilemaps-cost-cpu-every-frame), [R4](#r4-render-targets-recreated-every-frame) |
@@ -109,6 +110,11 @@ iPad 7 (A10, 3 GB) is iPadOS 18.2.1; the Android phone is a Mali-G52 MC2 with Ch
   the reads); a mask computed per tap (a threshold) cannot. pixel-swarm Occlusion 17 -> 9 reads, Outline 26 -> 18 (e8a88090).
 
 ### G4. Compressed textures on iOS
+- On any platform without `WEBGL_compressed_texture_etc`, Unity can decompress ETC2 in software.
+  A Cut-only `RuntimeError: unreachable` after the decompression warning can be a stripped indirect
+  call to an EAC or ETC2 block decoder. Compare the same export's Lean and indexed players with the
+  `gl-no-etc2` case. Resolve the indexed trap against its packed symbols. A bare stub may be shared
+  by several different decoders. See the [Cut crash catalog](../../tools/scripts/webgl-cut/WEBGL_CRASH_CATALOG.md).
 - iOS has no DXT: Unity decompresses DXT textures on the CPU at load. A WebGL build that targets iOS uses ASTC (or ships
   both).
 

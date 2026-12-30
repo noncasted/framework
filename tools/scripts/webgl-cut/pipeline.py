@@ -569,9 +569,11 @@ def run_pipeline(args):
         print("[pipeline] Stage 3a: Instrumenting packed build")
         instrument(packed, train_dir)
         print(f"[pipeline] Stage 3b: Running automated training suite ({args.groups})")
-        _, train_report = run_suite_cmd(
+        train_exit, train_report = run_suite_cmd(
             project_root, adapter, train_dir, train_runs, "train", args.groups, concurrency, False, args.base_port
         )
+        if train_exit or train_report["summary"]["failed"]:
+            raise RuntimeError(f"Training failed, refusing partial coverage: {train_runs}")
         profile_paths = [Path(p) for p in train_report.get("profiles", [])]
         if not profile_paths:
             raise RuntimeError("Training suite produced zero coverage profiles")
